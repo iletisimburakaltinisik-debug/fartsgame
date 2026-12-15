@@ -181,11 +181,12 @@ function hero(rig, tc) {
   G.put(bk, G.cone(0.07, 0.3, 4, 'b'), gold, 0, 2.2 * s, 0);
   const hs = P.orcHead(rig.bones.head, d, { skin: SKIN, tusk: 1.3 });
   const h = rig.bones.head, J = 0.08 * s;
-  G.put(h, G.box(hs * 1.05, hs * 0.26, hs * 0.95), M.iron, 0, hs * 1.0, J, [0.1, 0, 0]);
-  G.put(h, G.box(hs * 1.08, hs * 0.07, hs * 0.98), gold, 0, hs * 0.88, J, [0.1, 0, 0]);
+  // Helm: a dome hugging the existing skull (top at ~0.97 hs), not a second head box.
+  G.put(h, G.sphere(hs * 0.56, 10, 6), M.iron, 0, hs * 0.66, J - hs * 0.02, null, [0.92, 0.6, 0.9]);
+  G.put(h, G.box(hs * 1.0, hs * 0.07, hs * 0.92), gold, 0, hs * 0.7, J, [0.1, 0, 0]);   // gold band at the helm rim
   for (const sx of [1, -1]) {
-    G.put(h, G.cone(hs * 0.16, hs * 0.9, 5, 'b'), M.tusk, sx * hs * 0.52, hs * 1.05, J, [0, 0, -sx * 0.7]);   // horns
-    G.put(h, G.cone(hs * 0.06, hs * 0.2, 4, 'b'), gold, sx * hs * 1.0, hs * 1.7, J, [0, 0, -sx * 0.7]);
+    G.put(h, G.cone(hs * 0.16, hs * 0.8, 5, 'b'), M.tusk, sx * hs * 0.44, hs * 0.92, J, [0, 0, -sx * 0.7]);   // horns rising out of the helm sides
+    G.put(h, G.cone(hs * 0.06, hs * 0.2, 4, 'b'), gold, sx * hs * 0.72, hs * 1.22, J, [0, 0, -sx * 0.7]);   // gold horn tips
   }
   paint(h, hs, T, J);
   // massive cleaver
