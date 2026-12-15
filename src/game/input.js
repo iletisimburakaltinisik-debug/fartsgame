@@ -36,9 +36,10 @@ export class Input {
       box.min.set(x0, y0, z0); box.max.set(x1, y1, z1);
       if (ray.intersectBox(box, hitV)) { const d = hitV.distanceTo(ray.origin); if (d < bd) { bd = d; best = e; } }
     };
-    for (const u of w.units) { if (u.dead) continue; const r = Math.max(u.selRadius, 0.5); test(u, u.x - r, u.gy, u.z - r, u.x + r, u.gy + u.height + 0.2, u.z + r); }
-    for (const it of w.items) test(it, it.x - 0.6, it.gy, it.z - 0.6, it.x + 0.6, it.gy + 1.3, it.z + 0.6);
-    for (const b of w.buildings) if (!b.dead) test(b, b.gx, b.gy, b.gz, b.gx + b.w, b.gy + Math.max(2, b.height), b.gz + b.d);
+    const fg = g.fog;
+    for (const u of w.units) { if (u.dead || (fg && !fg.unitVisible(u))) continue; const r = Math.max(u.selRadius, 0.5); test(u, u.x - r, u.gy, u.z - r, u.x + r, u.gy + u.height + 0.2, u.z + r); }
+    for (const it of w.items) if (!fg || fg.vis(it.x, it.z)) test(it, it.x - 0.6, it.gy, it.z - 0.6, it.x + 0.6, it.gy + 1.3, it.z + 0.6);
+    for (const b of w.buildings) if (!b.dead && (!fg || fg.buildingKnown(b))) test(b, b.gx, b.gy, b.gz, b.gx + b.w, b.gy + Math.max(2, b.height), b.gz + b.d);
     for (const m of w.mines) if (!m.dead) test(m, m.gx, m.gy, m.gz, m.gx + 3, m.gy + 3, m.gz + 3);
     const gp = g.cam.ground(nx, ny, tmp3);
     if (gp) {

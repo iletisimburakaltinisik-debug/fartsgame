@@ -130,6 +130,7 @@ export function dropItem(w, itemId, x, z) {
   holder.position.set(x, gy, z); w.scene.add(holder);
   const it = { kind: 'item', owner: -1, id: -(++w.itemSerial), itemId, x, z, gy, mesh: holder, model, dead: false, radius: 0.5, height: 0.9, t: Math.random() * 6, selected: false, def: { name: ITEM_VISUALS[itemId]?.name || itemId, faction: 'neutral', role: 'item' } };
   w.items.push(it);
+  w.physics?.onItemDrop(it);
   w.fx.burst(x, gy + 0.4, z, { color: ITEM_VISUALS[itemId]?.color ?? 0xffffff, count: 10, speed: 1, life: 0.6, up: 2, gravity: 2 });
   return it;
 }

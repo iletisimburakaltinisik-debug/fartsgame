@@ -11,10 +11,12 @@ import { AI } from './ai.js';
 import { Sfx } from './audio.js';
 import { FACTIONS } from '../contracts.js';
 import { getArt } from './art.js';
+import { Fog } from './fog.js';
+import { Physics } from './physics.js';
 
 export class Game {
   constructor(canvas, opts, overlay) {
-    this.canvas = canvas; this.opts = opts; this.overlay = overlay;
+    this.canvas = canvas; this.opts = opts; this.physics = null; this.overlay = overlay;
     this.me = 0; this.sel = []; this.groups = {}; this.paused = false; this.menuOpen = false; this.speed = opts.speed || 1;
     this.sfx = new Sfx();
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -33,7 +35,10 @@ export class Game {
       this.sun = createLights(this.scene);
     }
     this.world = new World(this.scene, opts);
-    createTerrain(this.scene, this.world.map, art?.TERRAIN);
+    this.fog = this.world.fog = new Fog(this.world, this.me, opts.fog !== false);
+    this.world.fx.vis = this.fog.enabled ? (x, z) => this.fog.vis(x, z) : null;
+    for (const m of this.world.mines) this.fog.patchObject(m.mesh);
+    createTerrain(this.scene, this.world.map, art?.TERRAIN, this.fog);
     this.props = new StaticProps(this.scene, this.world);
     this.cam = new RTSCamera(innerWidth / innerHeight, this.world.W, this.world.H);
     this.cam.heightAt = (x, z) => this.world.heightAt(x, z);
@@ -49,6 +54,8 @@ export class Game {
     this.world.on((t, d) => this.onWorld(t, d));
     this.jumpToBase();
     if (opts.cam) this.cam.jump(opts.cam[0], opts.cam[1] - 4), opts.cam[2] && (this.cam.dist = opts.cam[2]);
+    if (opts.physics) { try { this.physics = this.world.physics = new Physics(this.world); } catch (e) { console.warn('[physics] disabled', e); this.physics = null; } }
+    this.fog.settle();
     this.last = performance.now();
     this.frames = 0; this.running = true;
   }
@@ -106,8 +113,9 @@ export class Game {
   fastForward(seconds) {
     const n = Math.floor(seconds / 0.05);
     this.world.quiet = true;
-    for (let i = 0; i < n && !this.world.over; i++) this.world.step(0.05);
+    for (let i = 0; i < n && !this.world.over; i++) { this.world.step(0.05); if (i % 20 === 19) this.fog.scan(); }
     this.world.quiet = false;
+    this.fog.settle();
   }
   start() { requestAnimationFrame(() => this.frame()); }
   frame() {
@@ -125,7 +133,9 @@ export class Game {
     else { this.sun.position.set(t.tx + 22, t.ty + 42, t.tz + 14); this.sun.target.position.set(t.tx, t.ty, t.tz); }
     const sc = Math.min(48, 20 + t.dist * 0.6); const c = this.sun.shadow.camera;
     if (c.right !== sc) { c.left = -sc; c.right = sc; c.top = sc; c.bottom = -sc; c.updateProjectionMatrix(); }
+    this.fog.update(this.paused ? 0 : dt);
     this.visuals.update(this.paused ? 0 : dt);
+    this.physics?.update(this.paused ? 0 : dt * this.speed);
     if (this.input.ghost && !this.input.ghost.group.visible) this.input.ghost.group.visible = false;
     this.renderer.render(this.scene, this.cam.cam);
     this.visuals.drawBars(this.barsCtx, this.bars.width, this.bars.height);

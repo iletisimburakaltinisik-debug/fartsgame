@@ -47,6 +47,8 @@ export class Visuals {
     for (const u of w.units) this.syncUnit(u, dt);
     for (const b of w.buildings) this.syncBuilding(b, dt);
     for (const it of w.items) this.syncItem(it, dt);
+    const fg = w.fog;
+    if (fg?.enabled) for (const p of w.projectiles) p.mesh.visible = p.owner === fg.owner || fg.vis(p.pos.x, p.pos.z);
     this.syncRings();
     w.fx.update(dt);
   }
@@ -56,6 +58,10 @@ export class Visuals {
     this.sph.center.set(u.x, u.gy + 1, u.z); this.sph.radius = 2.5;
     const vis = this.frustum.intersectsSphere(this.sph);
     let y = 0, sink = 0;
+    if (u.dead && u.ragdoll) {          // physics drives the bones; it also handles sinking and the fog
+      if (!u.ragdoll.owned) root.visible = !this.g.fog || this.g.fog.unitVisible(u);
+      return;
+    }
     if (u.dead) {
       if (u.anim !== 'die') { u.anim = 'die'; if (a) { try { a.play('die', { fade: 0.1 }); } catch { /* ignore */ } } }
       if (!a) { root.rotation.z = Math.min(Math.PI / 2, u.dieT * 5); y = 0.2; }
@@ -93,14 +99,17 @@ export class Visuals {
     if (u.isHero) { const au = root.getObjectByName('aura') || root.children.find((c) => c.name?.toLowerCase().includes('aura')); if (au) { const k = 1 + Math.sin(this.t * 2 + u.id) * 0.06; au.scale.set(k, 1, k); } }
     root.position.set(u.x, u.gy + y, u.z);
     root.rotation.y = u.facing;
-    root.visible = vis || u.selected;
-    if (a && (vis || u.selected)) a.update(dt);
+    const seen = !this.g.fog || this.g.fog.unitVisible(u);
+    root.visible = seen && (vis || u.selected);
+    if (a && seen && (vis || u.selected)) a.update(dt);
   }
 
   syncItem(it, dt) {
-    it.mesh.position.y = it.gy + 0.15 + (Math.sin(it.t * 2.4) * 0.5 + 0.5) * 0.18;
-    it.model.rotation.y += dt * 1.3;
-    it.mesh.visible = Math.hypot(it.x - this.g.cam.tx, it.z - this.g.cam.tz) < 80;
+    if (!it.phys) {
+      it.mesh.position.y = it.gy + 0.15 + (Math.sin(it.t * 2.4) * 0.5 + 0.5) * 0.18;
+      it.model.rotation.y += dt * 1.3;
+    }
+    it.mesh.visible = Math.hypot(it.x - this.g.cam.tx, it.z - this.g.cam.tz) < 80 && (!this.g.fog || this.g.fog.vis(it.x, it.z));
   }
 
   syncBuilding(b, dt) {
@@ -173,13 +182,15 @@ export class Visuals {
     };
     ctx.font = 'bold 14px Georgia, serif'; ctx.textAlign = 'center';
     for (const f of world.floaters) {
+      if (g.fog && !g.fog.vis(f.x, f.z)) continue;
       v.set(f.x, f.y + f.t * 1.2, f.z).project(cam);
       if (v.z > 1) continue;
       ctx.globalAlpha = Math.max(0, 1 - f.t); ctx.fillStyle = '#000'; ctx.fillText(f.text, (v.x * 0.5 + 0.5) * w + 1, (-v.y * 0.5 + 0.5) * h + 1);
       ctx.fillStyle = f.color; ctx.fillText(f.text, (v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h); ctx.globalAlpha = 1;
     }
-    for (const u of world.units) if (!u.dead && (u.selected || u.hp < u.maxHp || u.isHero)) bar(u, u.isHero ? 44 : 34, u.gy + u.height + 0.35);
-    for (const b of world.buildings) if (!b.dead && (b.selected || b.hp < b.maxHp || !b.built)) bar(b, Math.max(50, b.w * 16), b.gy + b.height + 0.4);
+    const fg = g.fog;
+    for (const u of world.units) if (!u.dead && (!fg || fg.unitVisible(u)) && (u.selected || u.hp < u.maxHp || u.isHero)) bar(u, u.isHero ? 44 : 34, u.gy + u.height + 0.35);
+    for (const b of world.buildings) if (!b.dead && (!fg || b.owner === fg.owner || b.fogVis || !fg.enabled) && (b.selected || b.hp < b.maxHp || !b.built)) bar(b, Math.max(50, b.w * 16), b.gy + b.height + 0.4);
     for (const e of g.sel) if (e.kind === 'mine' || e.kind === 'tree') {
       v.set(e.x, world.heightAt(e.x, e.z) + (e.kind === 'mine' ? 3.4 : 3), e.z).project(cam);
       ctx.fillStyle = '#ffe9a0'; ctx.font = '12px Georgia, serif'; ctx.textAlign = 'center';

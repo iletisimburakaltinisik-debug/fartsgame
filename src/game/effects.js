@@ -22,6 +22,7 @@ export class Effects {
   }
 
   emit(x, y, z, vx, vy, vz, life, r, g, b, gravity = 0) {
+    if (this.vis && !this.vis(x, z)) return;   // fog of war: no sparks in the dark
     const i = this.head; this.head = (this.head + 1) % CAP;
     const k = i * 3;
     this.pos[k] = x; this.pos[k + 1] = y; this.pos[k + 2] = z;

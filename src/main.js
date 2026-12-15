@@ -3,6 +3,7 @@ import { loadAssets, assetStatus } from './game/assets.js';
 import { loadArt, getArt } from './game/art.js';
 import { Overlay } from './game/overlay.js';
 import { Game } from './game/game.js';
+import { loadPhysics } from './game/physics.js';
 
 const q = new URLSearchParams(location.search);
 const overlay = new Overlay();
@@ -12,11 +13,12 @@ async function begin(cfg) {
   loading.style.display = 'flex';
   await loadAssets();
   await loadArt();
+  const physics = q.get('physics') !== '0' && (await loadPhysics());
   try { getArt()?.applyUITheme?.(document.documentElement); } catch { /* optional */ }
   await new Promise((r) => setTimeout(r, 30));
   const opts = {
     playerFaction: cfg.playerFaction, aiFaction: cfg.aiFaction,
-    seed: +(q.get('seed') || 1), aivsai: q.get('aivsai') === '1', speed: +(q.get('speed') || 1),
+    seed: +(q.get('seed') || 1), aivsai: q.get('aivsai') === '1', speed: +(q.get('speed') || 1), fog: q.get('fog') !== '0', physics,
     cam: q.get('cam') ? q.get('cam').split(',').map(Number) : null,
   };
   const game = new Game(document.getElementById('game'), opts, overlay);

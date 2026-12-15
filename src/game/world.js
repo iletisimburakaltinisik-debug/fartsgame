@@ -120,6 +120,7 @@ export class World {
   removeTree(t) {
     if (t.dead) return; t.dead = true;
     this.treeGrid[t.j * this.W + t.i] = null; this.grid.release(t.i, t.j, 1, 1); this.treeCount--;
+    this.physics?.onTreeFall(t);
     this.treeVis?.remove(t); this.mapVersion = (this.mapVersion || 0) + 1;
   }
 
@@ -428,6 +429,7 @@ export class World {
       t.order = { type: 'idle' }; t.path = null; t.atk = null; t.selected = false;
       if (!t.summoned) this.corpses.push({ x: t.x, z: t.z, t: 0 });
       this.emit('sound', { name: 'death', x: t.x, z: t.z });
+      this.physics?.onUnitDeath(t, killer);
       this.recalcSupply();
     } else {
       this.removeBuilding(t, true);
@@ -437,7 +439,7 @@ export class World {
     b.dead = true; b.selected = false;
     this.grid.release(b.gx, b.gz, b.w, b.d);
     // Re-block tree/mine cells that overlap? (buildings are only placed on free cells so nothing to restore)
-    if (collapse) { this.fx.dust(b.x, b.z, Math.max(b.w, b.d) / 2 + 0.5, 60); this.fx.ring(b.x, b.z, Math.max(b.w, b.d), 0x998877, 0.9); this.emit('sound', { name: 'collapse', x: b.x, z: b.z }); }
+    if (collapse) { this.physics?.onBuildingCollapse(b); this.fx.dust(b.x, b.z, Math.max(b.w, b.d) / 2 + 0.5, 60); this.fx.ring(b.x, b.z, Math.max(b.w, b.d), 0x998877, 0.9); this.emit('sound', { name: 'collapse', x: b.x, z: b.z }); }
     else { this.scene.remove(b.mesh); b.dieT = 99; }
     this.recalcSupply();
     this.checkVictory();
@@ -473,10 +475,12 @@ export class World {
       tmp.copy(a).sub(p.pos);
       const d = tmp.length(), step = p.speed * dt;
       if (d <= step + 0.1) {
+        let missed = false;
         if (!p.target.dead) {
-          if (this.highGroundMiss(p.src, p.target)) { this.floatText(p.target.x, a.y + 0.8, p.target.z, 'miss', '#dddddd'); }
+          if (this.highGroundMiss(p.src, p.target)) { missed = true; this.floatText(p.target.x, a.y + 0.8, p.target.z, 'miss', '#dddddd'); }
           else this.damage(p.target, p.damage, p.src);
         }
+        this.physics?.onProjectileHit(p, a, missed);
         this.fx.burst(a.x, a.y, a.z, { color: p.kind === 'shadow' ? 0xaa55ff : p.kind === 'spirit' ? 0x88ccff : p.kind === 'fireball' ? 0xff8822 : 0xcccccc, count: 5, speed: 1.2, life: 0.35, up: 1, gravity: 3 });
         this.emit('sound', { name: 'hit', x: a.x, z: a.z });
         this.scene.remove(p.mesh); disposeVisual(p.mesh); this.projectiles.splice(i, 1); continue;
@@ -510,7 +514,7 @@ export class World {
     // cleanup
     for (let i = this.units.length - 1; i >= 0; i--) {
       const u = this.units[i];
-      if (u.dead) { u.dieT += dt; if (u.dieT > 4.5) { this.scene.remove(u.model.root); u.animator?.dispose?.(); disposeVisual(u.model.root); this.units.splice(i, 1); } }
+      if (u.dead) { u.dieT += dt; if (u.dieT > 4.5) { if (!this.physics?.adopt(u)) { this.scene.remove(u.model.root); u.animator?.dispose?.(); disposeVisual(u.model.root); } this.units.splice(i, 1); } }
     }
     for (let i = this.buildings.length - 1; i >= 0; i--) {
       const b = this.buildings[i];

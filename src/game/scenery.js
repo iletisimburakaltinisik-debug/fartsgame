@@ -66,7 +66,7 @@ export function paintTerrain(map, T = FALLBACK_TERRAIN) {
   }
 }
 
-export function createTerrain(scene, map, T) {
+export function createTerrain(scene, map, T, fog) {
   paintTerrain(map, T);
   const W = map.W, H = map.H, S = W + 1, vh = map.terrain.vh;
   // flat-shaded, non-indexed. Cliff cells are subdivided (SUB x SUB) and painted per face:
@@ -107,10 +107,12 @@ export function createTerrain(scene, map, T) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const tmat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  fog?.applyTo(tmat);
+  const mesh = new THREE.Mesh(g, tmat);
   mesh.receiveShadow = true; scene.add(mesh);
   // outer skirt
-  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1c5a26 }));
+  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), fog ? fog.applyTo(new THREE.MeshLambertMaterial({ color: 0x1c5a26 })) : new THREE.MeshLambertMaterial({ color: 0x1c5a26 }));
   skirt.position.set(W / 2, -0.05, H / 2); skirt.receiveShadow = true; scene.add(skirt);
   return mesh;
 }
@@ -138,7 +140,7 @@ export class StaticProps {
       const leaf = kind === 'tree' ? (getArt()?.TERRAIN?.treeLeaf || null) : null;
       const leafCols = leaf ? leaf.map((c) => { const k = new THREE.Color(c); const m = Math.max(k.r, k.g, k.b) || 1; return k.multiplyScalar(1 / m); }) : null;
       const insts = meshes.map((m) => {
-        const inst = new THREE.InstancedMesh(m.geometry, m.material, list.length);
+        const inst = new THREE.InstancedMesh(m.geometry, this.world.fog?.enabled ? this.world.fog.applyTo(m.material.clone()) : m.material, list.length);
         inst.castShadow = true; inst.receiveShadow = false; inst.frustumCulled = false;
         const mc = m.material.color; inst.userData.tint = !!(leafCols && mc && mc.g > mc.r * 1.05 && mc.g >= mc.b);
         this.scene.add(inst);
