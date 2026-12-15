@@ -13,7 +13,7 @@ export function getMat(color, o = {}) {
   if (m) return m;
   m = new THREE.MeshStandardMaterial({
     color,
-    flatShading: true,
+    flatShading: false,
     roughness: o.roughness ?? 0.85,
     metalness: o.metalness ?? 0.0,
   });
@@ -54,4 +54,33 @@ export function mulberry32(a) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 6: vertex-coloured, textured, shared materials. The skinned character meshes bake their colours into the
+// vertices, so ONE material per surface kind serves every unit and every colour (<= 6 draw calls per unit).
+// ---------------------------------------------------------------------------
+const vcCache = new Map();
+/** vcMaterial('skin' | 'cloth' | 'leather' | 'metal' | 'bone' | 'wood' | 'fur' | 'matte' | 'eyes', opts) */
+export function vcMaterial(kind, opts = {}) {
+  if (kind === 'skin' && opts.normalScale === undefined) opts = { ...opts, normalScale: 0.1, repeat: 0.6 };
+  if (kind === 'cloth' && opts.normalScale === undefined) opts = { ...opts, normalScale: 0.3, repeat: 3.2 };
+  if (kind === 'leather' && opts.normalScale === undefined) opts = { ...opts, normalScale: 0.35, repeat: 2.2 };
+  if (kind === 'metal' && opts.normalScale === undefined) opts = { ...opts, normalScale: 0.25, repeat: 1.5, metalness: 0.5, roughness: 0.38 };
+  if (kind === 'fur' && opts.normalScale === undefined) opts = { ...opts, normalScale: 0.5, repeat: 3 };
+  const key = kind + JSON.stringify(opts);
+  let m = vcCache.get(key);
+  if (m) return m;
+  if (kind === 'skin' && opts.normalScale === undefined) opts = { ...opts, normalScale: 0.1, repeat: 0.6 };
+  const base = kind === 'eyes'
+    ? makeMaterial(0xffffff, 'matte', { roughness: 0.18, textured: false })
+    : makeMaterial(0xffffff, kind, opts);
+  m = base.clone();
+  m.vertexColors = true;
+  m.flatShading = false;
+  if (kind === 'eyes') { m.roughness = 0.18; m.metalness = 0; }
+  m.userData.shared = true;
+  m.userData.vc = kind;
+  vcCache.set(key, m);
+  return m;
 }
