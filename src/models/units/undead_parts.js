@@ -34,12 +34,13 @@ export function skeleton(kit, o = {}) {
   const add = (g, hex) => kit.add('bone', g, { color: hex ?? IVORY[(rnd() * 4) | 0] });
   const hips = P('hips'), neck = P('neck'), head = P('head'), chest = P('chest');
   const rad = o.rad ?? Math.round(8 * q);
+  const armoured = o.armoured === true;
   // --- spine --------------------------------------------------------------------------------------------------
-  const N = 12, y0 = hips.y + 0.03 * s, y1 = head.y - 0.012 * s;
+  const N = 10, y0 = hips.y + 0.03 * s, y1 = head.y - 0.012 * s;
   const zc = (t) => -(0.012 + 0.034 * Math.sin(Math.PI * clamp(t * 1.12, 0, 1))) * s;
   const cord = [];
-  for (let i = 0; i < N; i++) {
-    const t = i / (N - 1), y = lerp(y0, y1, t), r = lerp(0.025, 0.014, t) * s * k;
+  for (let i = 0; i < (armoured ? 3 : N); i++) {
+    const t = armoured ? 0.8 + i * 0.1 : i / (N - 1), y = lerp(y0, y1, t), r = lerp(0.025, 0.014, t) * s * k;
     add(ellipsoid([0, y, zc(t)], [r, (y1 - y0) / N * 0.46, r * 0.9], { w: 8, h: 5 }));
     cord.push([0, y, zc(t) - 0.013 * s]);
   }
@@ -47,10 +48,10 @@ export function skeleton(kit, o = {}) {
   // --- ribcage ----------------------------------------------------------------------------------------------------
   const yT = neck.y - 0.045 * s, dy = 0.028 * s;
   const WF = [0.55, 0.72, 0.86, 0.95, 1, 1, 0.97, 0.9, 0.82, 0.7];
-  const nRib = q < 0.75 ? 6 : 8;
+  const nRib = armoured ? 0 : q < 0.75 ? 5 : 6;
   const zFront = 0.004 * s + 0.058 * s;
   for (let i = 0; i < nRib; i++) {
-    const wf = WF[i * 10 / 8 | 0], y = yT - i * dy * 1.25, rx = 0.118 * s * wf * (0.85 + 0.15 * k), rz = 0.058 * s * (0.75 + 0.25 * wf);
+    const wf = WF[Math.round(i * 9 / (nRib - 1))], y = yT - i * dy * (10 / nRib), rx = 0.118 * s * wf * (0.85 + 0.15 * k), rz = 0.058 * s * (0.75 + 0.25 * wf);
     for (const sg of [1, -1]) {
       const pts = [];
       for (let j = 0; j <= 9; j++) {
@@ -60,7 +61,7 @@ export function skeleton(kit, o = {}) {
       add(tube(pts, (t) => 0.0078 * s * k * (1 - 0.25 * t), { radial: 4, step: 0.04 * s, capRings: 1 }));
     }
   }
-  add(tube([[0, neck.y - 0.035 * s, zFront + 0.004 * s], [0, neck.y - 0.045 * s - (nRib - 1.6) * dy * 1.25, zFront + 0.01 * s]], (t) => [0.021 * s * k * (1 - 0.35 * t), 0.0085 * s * k], { radial: 10, step: 0.02, capRings: 3, ref: [1, 0, 0], fwd: [0, 0, 1] }), 0xe6dcb8);
+  if (nRib) add(tube([[0, neck.y - 0.035 * s, zFront + 0.004 * s], [0, neck.y - 0.045 * s - (nRib - 0.6) * dy * (10 / nRib), zFront + 0.01 * s]], (t) => [0.021 * s * k * (1 - 0.35 * t), 0.0085 * s * k], { radial: 10, step: 0.02, capRings: 3, ref: [1, 0, 0], fwd: [0, 0, 1] }), 0xe6dcb8);
   // --- pelvis --------------------------------------------------------------------------------------------------------
   for (const sg of [1, -1]) {
     const il = ellipsoid([sg * 0.088 * s, hips.y + 0.035 * s, -0.012 * s], [0.05 * s * k, 0.066 * s, 0.024 * s * k], { w: 9, h: 6 });
@@ -89,13 +90,15 @@ export function skeleton(kit, o = {}) {
       // fist hand: back-of-hand block, metacarpals, curled fingers, thumb
       const hy = W.y;
       add(ellipsoid([W.x, hy - 0.04 * s, W.z], [0.014 * s * k, 0.024 * s, 0.03 * s], { w: 8, h: 5 }));
-      for (let i = 0; i < 4; i++) {
-        const z = (1.5 - i) * 0.0105 * s * k * 1.15;
+      const nF = q < 0.6 ? 0 : q < 0.7 ? 2 : 3;
+      if (nF === 0) add(ellipsoid([W.x, hy - 0.1 * s, W.z], [0.02 * s * k, 0.03 * s, 0.032 * s], { w: 8, h: 5 }));
+      for (let i = 0; i < nF; i++) {
+        const z = (nF === 2 ? (0.5 - i) * 2.4 : (1 - i) * 1.5) * 0.0105 * s * k * 1.15;
         add(tube([[W.x, hy - 0.035 * s, W.z + z], [W.x + sx * 0.003 * s, hy - 0.072 * s, W.z + z]], 0.0052 * s * k, { radial: 6, step: 0.02, capRings: 2 }));
         const fp = spline([[W.x + sx * 0.003 * s, hy - 0.072 * s, W.z + z], [W.x + sx * 0.011 * s, hy - 0.1 * s, W.z + z], [W.x - sx * 0.0 * s, hy - 0.124 * s, W.z + z], [W.x - sx * 0.016 * s, hy - 0.116 * s, W.z + z], [W.x - sx * 0.024 * s, hy - 0.094 * s, W.z + z]], 8);
         add(tube(fp, (t) => 0.0058 * s * k * (1 - 0.22 * t), { radial: 4, step: 0.03, capRings: 1 }));
       }
-      add(tube(spline([[W.x - sx * 0.008 * s, hy - 0.038 * s, W.z + 0.022 * s], [W.x - sx * 0.02 * s, hy - 0.07 * s, W.z + 0.04 * s], [W.x - sx * 0.026 * s, hy - 0.102 * s, W.z + 0.032 * s]], 6), 0.0066 * s * k, { radial: 4, step: 0.03, capRings: 1 }));
+      if (nF) add(tube(spline([[W.x - sx * 0.008 * s, hy - 0.038 * s, W.z + 0.022 * s], [W.x - sx * 0.02 * s, hy - 0.07 * s, W.z + 0.04 * s], [W.x - sx * 0.026 * s, hy - 0.102 * s, W.z + 0.032 * s]], 6), 0.0066 * s * k, { radial: 4, step: 0.03, capRings: 1 }));
     }
     // --- legs ---------------------------------------------------------------------------------------------------
     if (o.legs !== false) {
@@ -104,14 +107,16 @@ export function skeleton(kit, o = {}) {
       const fem = [[H.x - sx * 0.016 * s, H.y - 0.006 * s, 0], [H.x + sx * 0.01 * s, H.y - 0.05 * s, 0], [Kn.x, lerp(H.y, Kn.y, 0.5), 0.014 * s], [Kn.x, Kn.y + 0.026 * s, 0.004 * s]];
       add(tube(spline(fem, 14), (t) => 0.0185 * s * k * (1 + 0.45 * Math.exp(-Math.pow(t / 0.14, 2)) + 0.5 * Math.exp(-Math.pow((1 - t) / 0.13, 2))), { radial: 7, step: 0.04, capRings: 2 }));
       add(ellipsoid([Kn.x, Kn.y, Kn.z], [0.031 * s * k, 0.025 * s * k, 0.029 * s * k], { w: 8, h: 6 }));
-      add(ellipsoid([Kn.x, Kn.y + 0.004 * s, Kn.z + 0.03 * s], [0.017 * s, 0.02 * s, 0.011 * s], { w: 8, h: 5 }));
+      if (q >= 0.6) add(ellipsoid([Kn.x, Kn.y + 0.004 * s, Kn.z + 0.03 * s], [0.017 * s, 0.02 * s, 0.011 * s], { w: 8, h: 5 }));
       add(longBone([Kn.x, Kn.y - 0.018 * s, Kn.z + 0.004 * s], [A.x, A.y + 0.022 * s, A.z], 0.0145 * s * k, 1.5, 1.4, { radial: 7 }));
-      add(longBone([Kn.x + sx * 0.024 * s, Kn.y - 0.03 * s, Kn.z - 0.008 * s], [A.x + sx * 0.022 * s, A.y + 0.02 * s, A.z - 0.006 * s], 0.0078 * s * k, 1.4, 1.5, { radial: 6 }));
+      if (q >= 0.6) add(longBone([Kn.x + sx * 0.024 * s, Kn.y - 0.03 * s, Kn.z - 0.008 * s], [A.x + sx * 0.022 * s, A.y + 0.02 * s, A.z - 0.006 * s], 0.0078 * s * k, 1.4, 1.5, { radial: 6 }));
       // foot: talus, heel, midfoot, five metatarsal + toe rays
-      add(ellipsoid([A.x, A.y - 0.025 * s, A.z + 0.005 * s], [0.026 * s * k, 0.024 * s, 0.032 * s], { w: 8, h: 5 }));
-      add(ellipsoid([A.x, A.y - 0.085 * s, A.z - 0.035 * s], [0.02 * s * k, 0.03 * s, 0.042 * s], { w: 8, h: 5 }));
-      add(ellipsoid([A.x, A.y - 0.09 * s, A.z + 0.045 * s], [0.026 * s * k, 0.018 * s, 0.03 * s], { w: 8, h: 5 }));
-      for (let j = 0; j < 5; j++) {
+      if (q >= 0.6) add(ellipsoid([A.x, A.y - 0.025 * s, A.z + 0.005 * s], [0.026 * s * k, 0.024 * s, 0.032 * s], { w: 8, h: 5 }));
+      if (q >= 0.6) add(ellipsoid([A.x, A.y - 0.085 * s, A.z - 0.035 * s], [0.02 * s * k, 0.03 * s, 0.042 * s], { w: 8, h: 5 }));
+      if (q >= 0.6) add(ellipsoid([A.x, A.y - 0.09 * s, A.z + 0.045 * s], [0.026 * s * k, 0.018 * s, 0.03 * s], { w: 8, h: 5 }));
+      if (q < 0.6) add(ellipsoid([A.x, A.y - 0.1 * s, A.z + 0.07 * s], [0.026 * s * k, 0.02 * s, 0.09 * s], { w: 8, h: 5 }));
+      else for (let jj = 0; jj < 3; jj++) {
+        const j = jj * 2;
         const x = A.x - sx * 0.022 * s + sx * j * 0.011 * s, y = A.y - 0.119 * s;
         add(tube([[lerp(A.x, x, 0.6), A.y - 0.1 * s, A.z + 0.06 * s], [x, y, A.z + 0.15 * s], [x + sx * 0.002 * s, y - 0.003 * s, A.z + (0.205 - j * 0.006) * s]],
           (t) => (0.009 - 0.003 * t) * s * k, { radial: 5, step: 0.045, capRings: 1 }));
@@ -132,7 +137,7 @@ export function skull(kit, o = {}) {
   const Q = (x, y, z) => [hp.x + x * hs, hp.y + y * hs, hp.z + z * hs];
   const R = [0.45 * hs, 0.5 * hs, 0.5 * hs], C = Q(0, 0.5, -0.02);
   const surf = (x, y) => { const xn = (x * hs) / R[0], yn = (hp.y + y * hs - C[1]) / R[1]; return -0.02 + (R[2] / hs) * Math.sqrt(Math.max(0.02, 1 - xn * xn - yn * yn)); };
-  const g = ellipsoid(C, R, { w: 36, h: 24 });
+  const g = ellipsoid(C, R, o.lite ? { w: 24, h: 16 } : { w: 30, h: 20 });
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {   // narrow the lower face, pull the maxilla forward
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -172,8 +177,9 @@ export function skull(kit, o = {}) {
   kit.add('bone', mergeGeos(rims.map((x) => prepare(x, 0xd8cca4))), { bones: ['head'] });
   // upper teeth
   const teeth = [], lower = [];
-  for (let i = 0; i < 9; i++) {
-    const u = (i / 8 - 0.5) * 2, x = u * 0.17, z = 0.285 - u * u * 0.11;
+  const nT = o.lite ? 5 : 7;
+  for (let i = 0; i < nT; i++) {
+    const u = (i / (nT - 1) - 0.5) * 2, x = u * 0.17, z = 0.285 - u * u * 0.11;
     teeth.push(ellipsoid(Q(x, 0.075, z), [0.027 * hs, 0.05 * hs, 0.022 * hs], { w: 6, h: 4 }));
     lower.push(ellipsoid(Q(x, -0.015, z + 0.01), [0.025 * hs, 0.044 * hs, 0.021 * hs], { w: 6, h: 4 }));
   }
@@ -295,6 +301,7 @@ export function finishKit(kit, teamColor, makeMaterial, vcMaterial, THREE_DS) {
   for (const m of meshes) {
     const b = m.userData.bucket;
     if (b === 'cloth') m.material = vcMaterial('cloth', { side: THREE_DS, repeat: 2, normalScale: 0.18 });
+    else if (b === 'fur') m.material = vcMaterial('fur', { repeat: 4, normalScale: 0.3 });
     else if (b === 'team') m.material = makeMaterial(teamColor ?? 0xd9822b, 'cloth', { side: THREE_DS, repeat: 2, normalScale: 0.18 });
   }
   return meshes;

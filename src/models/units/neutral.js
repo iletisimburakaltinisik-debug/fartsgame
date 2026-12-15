@@ -19,7 +19,6 @@ function bandit(rig) {
   for (const s of ['L', 'R']) {
     B.arm(s); B.hand(s);
     B.arm(s, { off: 0.011 * sc, s0: 0, s1: 0.95, bucket: 'cloth', color: SHIRT, bones: B.armBones(s) });
-    B.arm(s, { off: 0.018 * sc, s0: 0.72, s1: 0.97, bucket: 'leather', color: 0x4a2e16, capA: 'rim', bones: ['lowerArm_' + s, 'hand_' + s] });   // bracer
     B.leg(s, { off: 0.011 * sc, s0: 0, s1: 0.97, bucket: 'cloth', color: PANTS });
     B.foot(s, { kind: 'boot', bucket: 'leather', color: 0x3a2414, shaft: 0.13 * sc, off: 0.002 });
     B.leg(s, { off: 0.018 * sc, s0: 0.74, s1: 1.0, bucket: 'leather', color: 0x3a2414, capA: 'rim', bones: ['lowerLeg_' + s, 'foot_' + s] });
@@ -84,20 +83,21 @@ function golem(rig) {
   let n = 0;
   const stone = (g, o = {}) => { lumpy(g, { amp: o.amp ?? 0.04, freq: o.freq ?? 9, seed: 3 + n }); kit.add('skin', g, { color: o.color ?? STONE[n++ % 4], bones: o.bones }); return g; };
   const rock = (c, size, o = {}) => stone(bbox(c, size, Math.min(size[0], size[1], size[2]) * 0.3, 4), o);
+  const hs = d.headSize;
   const hp = P('hips'), ch = P('chest'), ne = P('neck'), hd = P('head');
   // torso: massive chest block and pelvis
   rock([0, ch.y + d.chestLength * 0.3, 0.0], [d.torsoWidth * 2.0, d.chestLength * 1.25, d.torsoDepth * 2.3], { bones: ['hips', 'spine', 'chest', 'neck'] });
   rock([0, hp.y + 0.05 * sc, 0], [d.torsoWidth * 1.5, 0.3 * sc, d.torsoDepth * 1.8], { bones: ['hips', 'spine'] });
   rock([0, ch.y - 0.05 * sc, 0.0], [d.torsoWidth * 1.4, 0.3 * sc, d.torsoDepth * 1.7], { bones: ['hips', 'spine', 'chest'] });
+  rock([0, ne.y + 0.02 * sc, hd.z], [hs * 1.1, hs * 0.7, hs * 1.0], { bones: ['chest', 'neck', 'head'] });
   // head: small boulder with brow slab, jaw slab and glowing eyes
-  const hs = d.headSize;
-  const head = ellipsoid([0, hd.y + hs * 0.4, hd.z + 0.05], [hs * 0.8, hs * 0.7, hs * 0.8], { w: 20, h: 14 }); stone(head, { bones: ['head', 'neck'], amp: 0.03 });
-  rock([0, hd.y + hs * 0.62, hd.z + hs * 0.6], [hs * 1.4, hs * 0.22, hs * 0.5], { bones: ['head'] });
-  rock([0, hd.y + hs * 0.05, hd.z + hs * 0.5], [hs * 0.9, hs * 0.25, hs * 0.5], { bones: ['jaw'] });
-  for (const sx of [1, -1]) kit.add(glowBucket(GLOWC), ellipsoid([sx * hs * 0.28, hd.y + hs * 0.45, hd.z + hs * 0.7], [hs * 0.12, hs * 0.07, hs * 0.07], { w: 10, h: 6 }), { color: GLOWC, bones: ['head'] });
+  const head = ellipsoid([0, hd.y + hs * 0.2, hd.z + 0.05], [hs * 0.8, hs * 0.7, hs * 0.8], { w: 20, h: 14 }); stone(head, { bones: ['head', 'neck'], amp: 0.03 });
+  rock([0, hd.y + hs * 0.42, hd.z + hs * 0.6], [hs * 1.4, hs * 0.22, hs * 0.5], { bones: ['head'] });
+  rock([0, hd.y - hs * 0.15, hd.z + hs * 0.5], [hs * 0.9, hs * 0.25, hs * 0.5], { bones: ['jaw'] });
+  for (const sx of [1, -1]) kit.add(glowBucket(GLOWC), ellipsoid([sx * hs * 0.28, hd.y + hs * 0.25, hd.z + hs * 0.7], [hs * 0.12, hs * 0.07, hs * 0.07], { w: 10, h: 6 }), { color: GLOWC, bones: ['head'] });
   // moss
   const rr = rng(9);
-  for (let i = 0; i < 9; i++) { const a = rr() * 6.28; kit.add('skin', ellipsoid([Math.cos(a) * hs * 0.45, hd.y + hs * (1.05 + rr() * 0.1), hd.z + Math.sin(a) * hs * 0.4], [hs * 0.2, hs * 0.09, hs * 0.2], { w: 10, h: 6 }), { color: MOSS, bones: ['head'] }); }
+  for (let i = 0; i < 9; i++) { const a = rr() * 6.28; kit.add('skin', ellipsoid([Math.cos(a) * hs * 0.45, hd.y + hs * (0.85 + rr() * 0.1), hd.z + Math.sin(a) * hs * 0.4], [hs * 0.2, hs * 0.09, hs * 0.2], { w: 10, h: 6 }), { color: MOSS, bones: ['head'] }); }
   // crystal core on the chest + back crystals
   const cc = [0, ch.y + d.chestLength * 0.55, d.torsoDepth * 1.18];
   kit.add(glowBucket(GLOWC), ellipsoid(cc, [0.09 * sc, 0.12 * sc, 0.06 * sc], { w: 12, h: 8 }), { color: GLOWC, bones: ['chest'] });
@@ -109,11 +109,11 @@ function golem(rig) {
     // shoulder boulder with moss
     stone(ellipsoid([J.x + sx * 0.03 * sc, J.y + 0.02 * sc, J.z], [0.2 * sc, 0.16 * sc, 0.18 * sc], { w: 18, h: 12 }), { bones: ['chest', 'shoulder_' + s, 'upperArm_' + s], amp: 0.05 });
     kit.add('skin', ellipsoid([J.x + sx * 0.03 * sc, J.y + 0.14 * sc, J.z], [0.14 * sc, 0.05 * sc, 0.13 * sc], { w: 10, h: 6 }), { color: MOSS, bones: ['chest', 'shoulder_' + s, 'upperArm_' + s] });
-    stone(tube([J, E], (t) => 0.115 * sc * (1 - 0.1 * t), { radial: 14, step: 0.08, capRings: 3 }), { bones: ['shoulder_' + s, 'upperArm_' + s, 'lowerArm_' + s], amp: 0.04 });
-    stone(tube([E.clone().add(V(0, 0.0, 0)), W.clone().lerp(E, 0.0)], (t) => lerp(0.13, 0.16, t) * sc, { radial: 14, step: 0.08, capRings: 3 }), { bones: ['upperArm_' + s, 'lowerArm_' + s, 'hand_' + s], amp: 0.045 });
+    stone(tube([J, E], (t) => 0.115 * sc * (1 - 0.1 * t), { radial: 12, step: 0.1, capRings: 2 }), { bones: ['shoulder_' + s, 'upperArm_' + s, 'lowerArm_' + s], amp: 0.04 });
+    stone(tube([E.clone().add(V(0, 0.0, 0)), W.clone().lerp(E, 0.0)], (t) => lerp(0.13, 0.16, t) * sc, { radial: 12, step: 0.1, capRings: 2 }), { bones: ['upperArm_' + s, 'lowerArm_' + s, 'hand_' + s], amp: 0.045 });
     stone(ellipsoid([W.x, W.y - 0.1 * sc, W.z], [0.19 * sc, 0.19 * sc, 0.19 * sc], { w: 16, h: 12 }), { bones: ['lowerArm_' + s, 'hand_' + s], amp: 0.05 });
-    stone(tube([H, K], (t) => lerp(0.15, 0.125, t) * sc, { radial: 14, step: 0.08, capRings: 3 }), { bones: ['hips', 'upperLeg_' + s, 'lowerLeg_' + s], amp: 0.04 });
-    stone(tube([K, A], (t) => lerp(0.125, 0.115, t) * sc, { radial: 14, step: 0.08, capRings: 3 }), { bones: ['upperLeg_' + s, 'lowerLeg_' + s, 'foot_' + s], amp: 0.04 });
+    stone(tube([H, K], (t) => lerp(0.15, 0.125, t) * sc, { radial: 12, step: 0.1, capRings: 2 }), { bones: ['hips', 'upperLeg_' + s, 'lowerLeg_' + s], amp: 0.04 });
+    stone(tube([K, A], (t) => lerp(0.125, 0.115, t) * sc, { radial: 12, step: 0.1, capRings: 2 }), { bones: ['upperLeg_' + s, 'lowerLeg_' + s, 'foot_' + s], amp: 0.04 });
     stone(ellipsoid([K.x, K.y, K.z + 0.03], [0.14 * sc, 0.1 * sc, 0.14 * sc], { w: 12, h: 8 }), { bones: ['upperLeg_' + s, 'lowerLeg_' + s], amp: 0.03 });
     rock([A.x, A.y * 0.45, A.z + 0.07 * sc], [0.24 * sc, A.y * 0.9, 0.42 * sc], { bones: ['lowerLeg_' + s, 'foot_' + s] });
     kit.add(glowBucket(GLOWC), ellipsoid([K.x, K.y + 0.0, K.z + 0.15 * sc], [0.025 * sc, 0.04 * sc, 0.02 * sc], { w: 6, h: 4 }), { color: GLOWC, bones: ['lowerLeg_' + s] });

@@ -18,8 +18,8 @@ function setup(rig, tc, name, o = {}) {
   const pre = o.prefix ?? '';
   const kit = new Kit(rig, { teamColor: tc, prefix: pre, name });
   const B = createBody(kit, PROFILES.human, { skin: 0xeee6c6 });
-  skeleton(kit, { thick: o.thick ?? 1, seed: o.seed ?? 3, quality: o.quality ?? 1 });
-  const sk = skull(kit, { glow: o.glow ?? GLOW, size: o.size ?? 1.12 });
+  skeleton(kit, { thick: o.thick ?? 1, seed: o.seed ?? 3, quality: o.quality ?? 1, armoured: o.armoured });
+  const sk = skull(kit, { glow: o.glow ?? GLOW, size: o.size ?? 1.12, lite: (o.quality ?? 1) < 0.6 });
   const d = B.d, s = d.height / 1.75;
   return { kit, B, sk, d, s, pre };
 }
@@ -31,7 +31,7 @@ function sleeve(U, S, color, { r = 0.038, cuff = 0.045, len = 1.0 } = {}) {
   const J = kit.pos('upperArm_' + S), E = kit.pos('lowerArm_' + S), W = kit.pos('hand_' + S);
   const end = E.clone().lerp(W, len);
   const pts = spline([J.clone().add(V(0, 0.01 * s, 0)), E, end], 14);
-  const g = tube(pts, (t) => (lerp(r, r * 0.8, Math.min(1, t * 1.6)) + cuff * s * Math.pow(Math.max(0, t - 0.62) / 0.38, 2)) * s, { radial: 16, step: 0.025, capA: 'sphere', capB: 'none', thick: 0.01 });
+  const g = tube(pts, (t) => (lerp(r, r * 0.8, Math.min(1, t * 1.6)) + cuff * s * Math.pow(Math.max(0, t - 0.62) / 0.38, 2)) * s, { radial: 12, step: 0.04, capA: 'sphere', capB: 'none', thick: 0.01 });
   const p = g.attributes.position, rr = rng(5);
   for (let i = 0; i < p.count; i++) { if (p.getY(i) < end.y + 0.05 * s) p.setY(i, p.getY(i) + Math.sin(Math.atan2(p.getZ(i) - end.z, p.getX(i) - end.x) * 3) * 0.02 * s * (end.y + 0.05 * s - p.getY(i)) * 10 - rr() * 0.01); }
   smoothNormals(g);
@@ -91,7 +91,7 @@ function worker(rig, tc) {
   const ROBEW = 0x5b4a6a;
   B.torso({ off: 0.028 * s, bucket: 'cloth', color: ROBEW, ops: [], capA: 'rim', capB: 'rim', y0: B.hipsY - 0.01, y1: B.chestY + d.chestLength * 0.95, bones: B.SK.torso });
   bodyRobe(B, { color: ROBEW, y0: B.hipsY + 0.02, y1: 0.16 * s, flare: 0.5, amp: 0.045 });
-  rags(U, (i) => (i % 2 ? 0x4a3a5a : 0x6a5878), { n: 10, y0: 0.2 * s + 0.0, len: 0.2, spread: 1.6, rx: 0.2, rz: 0.19, w: 0.1, angle0: -2.9, angle1: 2.9, front: 1, seed: 8 });
+  rags(U, (i) => (i % 2 ? 0x4a3a5a : 0x6a5878), { n: 6, y0: 0.2 * s + 0.0, len: 0.2, spread: 1.6, rx: 0.2, rz: 0.19, w: 0.1, angle0: -2.9, angle1: 2.9, front: 1, seed: 8 });
   for (const S of ['L', 'R']) sleeve(U, S, ROBEW, { r: 0.036, cuff: 0.04, len: 0.92 });
   hood(U, 0x6a5890);
   bodyBelt(B, { color: 0x5a4026, buckle: 0x9a8a60, pouch: 1 });
@@ -150,15 +150,22 @@ function necromancer(rig, tc) {
   // layered robe: inner dark robe, outer long robe, stole in team colour
   B.torso({ off: 0.03 * s, bucket: 'cloth', color: ROBE_D, ops: [], capA: 'rim', capB: 'rim', y0: B.hipsY - 0.01, y1: B.chestY + d.chestLength * 1.0, bones: B.SK.torso });
   bodyRobe(B, { color: ROBE, y0: B.hipsY + 0.03, y1: 0.06 * s, flare: 1.15, amp: 0.05, folds: 11 });
-  rags(U, (i) => (i % 2 ? ROBE_L : ROBE_D), { n: 12, y0: 0.16 * s, len: 0.26, spread: 1.7, rx: 0.2, rz: 0.19, w: 0.1, angle0: -3.0, angle1: 3.0, seed: 4 });
+  rags(U, (i) => (i % 2 ? ROBE_L : ROBE_D), { n: 6, y0: 0.16 * s, len: 0.26, spread: 1.7, rx: 0.2, rz: 0.19, w: 0.1, angle0: -3.0, angle1: 3.0, seed: 4 });
   for (const S of ['L', 'R']) sleeve(U, S, ROBE, { r: 0.04, cuff: 0.08, len: 0.86 });
-  // high collar fanning behind the head
-  for (const [x, z, ry] of [[0, -0.12, 0], [0.13, -0.07, 0.8], [-0.13, -0.07, -0.8]]) {
-    const hp = kit.pos('neck');
-    const g = grid(4, 5, (u, v) => [(u - 0.5) * 0.17 * s, hp.y + 0.0 + v * 0.26 * s, -0.01 * s - v * v * 0.05 * s + 0.0], { uvRep: [1, 1] });
-    rotAbout(g, [0, hp.y, 0], [-0.1, ry, 0]); g.translate(x * s, 0, z * s * 0.6); smoothNormals(g);
-    kit.add('cloth', g, { color: ROBE_L, bones: ['chest', 'neck', 'head'] });
-    kit.add('glow:' + PURP.toString(16), tube([[x * s + (-0.07 * s) * Math.cos(ry), hp.y + 0.255 * s, z * s * 0.6 - 0.05 * s], [x * s + 0.07 * s * Math.cos(ry), hp.y + 0.255 * s, z * s * 0.6 - 0.05 * s]], 0.005 * s, { radial: 5, step: 0.05, capRings: 2 }), { color: PURP, bones: ['chest', 'neck', 'head'] });
+  // shaped, layered high collar: two flared shells, raised at the back, open at the front, glowing trim
+  {
+    const nk = kit.pos('neck');
+    for (let j = 0; j < 2; j++) {
+      const y0 = nk.y - 0.03 * s + j * 0.05 * s, hgt = (0.15 + j * 0.05) * s;
+      const rxf = (t) => lerp(0.1, 0.17 + 0.03 * j, t) * s, rzf = (t) => lerp(0.085, 0.12 + 0.02 * j, t) * s;
+      const g = tube([[0, y0, 0], [0, y0 + hgt, 0]], (t) => [rxf(t), rzf(t), 0, -0.015 * s * t], { radial: 24, step: 0.03, capA: 'none', capB: 'none', ref: [1, 0, 0], fwd: [0, 0, 1] });
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const z = p.getZ(i), t = (p.getY(i) - y0) / hgt; if (z < 0) p.setY(i, p.getY(i) + Math.pow(-z / (0.13 * s), 1.3) * 0.1 * s * t * (1 + j * 0.5)); else p.setY(i, p.getY(i) - Math.min(1, z / (0.08 * s)) * 0.045 * s * t); }
+      smoothNormals(g);
+      kit.add('cloth', g, { color: j ? ROBE_L : ROBE_D, bones: ['chest', 'neck', 'head'] });
+      const rim = []; for (let i = 0; i <= 28; i++) { const a = i / 28 * Math.PI * 2, x = Math.cos(a) * rxf(1), z = Math.sin(a) * rzf(1) - 0.015 * s; rim.push([x, y0 + hgt + (z < 0 ? Math.pow(-(z + 0.015 * s) / (0.13 * s), 1.3) * 0.1 * s * (1 + j * 0.5) : -Math.min(1, z / (0.08 * s)) * 0.045 * s), z]); }
+      kit.add(glowBucket(PURP), tube(rim, 0.006 * s, { radial: 5, step: 0.04, capRings: 1 }), { color: PURP, bones: ['chest', 'neck', 'head'] });
+    }
   }
   bodyTabard(B, { bucket: 'team', len: 0.95, width: 0.42, flare: 0.15, y0: B.chestY + d.chestLength * 0.85, trim: true, trimColor: 0xb8a0e0 });
   bodyCape(B, { bucket: 'team', len: 0.95, width: 0.9, flare: 0.9 });
@@ -179,7 +186,7 @@ function necromancer(rig, tc) {
 
 function rider(rig, tc) {
   const mount = buildHorse(rig, { teamColor: tc, skeletal: true, glow: GLOW });
-  const U = setup(rig, tc, 'ud_rider', { prefix: 'rider_', thick: 1.1, seed: 12, quality: 0.8 });
+  const U = setup(rig, tc, 'ud_rider', { prefix: 'rider_', thick: 1.1, seed: 12, quality: 0.5, armoured: true });
   const { kit, B, d, s, sk } = U;
   const ARM = 0x6a6a86, ARMD = 0x3e3a56;
   ironCap(U, ARM, { crest: 0x5a2fa0 });
@@ -210,7 +217,7 @@ function hero(rig, tc) {
   // royal robe: layered dark purple, gold hem
   B.torso({ off: 0.03 * s, bucket: 'cloth', color: ROBE_D, ops: [], capA: 'rim', capB: 'rim', y0: B.hipsY - 0.01, y1: B.chestY + d.chestLength * 1.0, bones: B.SK.torso });
   bodyRobe(B, { color: ROBE, y0: B.hipsY + 0.03, y1: 0.08 * s, flare: 1.0, amp: 0.05, folds: 13 });
-  rags(U, (i) => (i % 2 ? ROBE_L : 0x2a1e44), { n: 12, y0: 0.18 * s, len: 0.24, spread: 1.7, rx: 0.2, rz: 0.19, w: 0.1, angle0: -3.0, angle1: 3.0, seed: 14 });
+  rags(U, (i) => (i % 2 ? ROBE_L : 0x2a1e44), { n: 8, y0: 0.18 * s, len: 0.24, spread: 1.7, rx: 0.2, rz: 0.19, w: 0.1, angle0: -3.0, angle1: 3.0, seed: 14 });
   // gorget and plate pauldrons with gold edges and bone spikes
   kit.add('metal', tube([[0, B.neckY - 0.01 * s, 0], [0, B.neckY + 0.07 * s, 0]], (t) => [0.14 * s * (1 - 0.35 * t), 0.1 * s * (1 - 0.3 * t)], { radial: 24, step: 0.02, capA: 'rim', capB: 'rim', thick: 0.01, ref: [1, 0, 0], fwd: [0, 0, 1] }), { color: ARM, bones: ['chest', 'neck'] });
   for (const S of ['L', 'R']) {
@@ -234,9 +241,13 @@ function hero(rig, tc) {
   for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + 0.1, h = (i % 3 === 0 ? 0.8 : i % 3 === 1 ? 0.5 : 0.62) * hs;
     kit.add('bone', tube([[C[0] + Math.cos(a) * R[0] * 1.02, cy, C[2] + Math.sin(a) * R[2] * 1.0], [C[0] + Math.cos(a) * R[0] * 0.97 + Math.sin(i) * 0.02 * hs, cy + h, C[2] + Math.sin(a) * R[2] * 0.95]], (t) => 0.07 * hs * (1 - 0.92 * t) + 0.005, { radial: 8, step: 0.02, capRings: 3, capA: 'flat' }), { color: 0xf0e9cc, bones: ['head'] }); }
   kit.add(glowBucket(GLOW), ellipsoid([C[0], cy, C[2] + R[2] * 1.05], [0.07 * hs, 0.08 * hs, 0.04 * hs], { w: 12, h: 8 }), { color: GLOW, bones: ['head'] });
-  for (const sx of [1, -1]) {   // eye flames
-    const fp = [[sx * 0.18 * hs, 0.58 * hs, 0.38 * hs], [sx * 0.2 * hs, 0.78 * hs, 0.4 * hs], [sx * 0.17 * hs, 1.05 * hs, 0.34 * hs]].map((p) => [hp.x + p[0], hp.y + p[1], hp.z + p[2]]);
-    kit.add(glowBucket(GLOW), tube(fp, (t) => 0.06 * hs * (1 - t) + 0.003, { radial: 8, step: 0.02, capRings: 3, capA: 'sphere' }), { color: GLOW, bones: ['head'] });
+  for (const sx of [1, -1]) {   // ghost-green eye flames: three licking tongues per eye, white-hot core
+    for (let k = 0; k < 3; k++) {
+      const lean = (k - 1) * 0.12, hh = (0.8 + (k === 1 ? 0.3 : 0)) * hs;
+      const fp = [[sx * 0.18 * hs, 0.58 * hs, 0.36 * hs], [sx * (0.2 + lean) * hs, 0.58 * hs + hh * 0.45, 0.46 * hs], [sx * (0.17 + lean * 1.8) * hs, 0.58 * hs + hh, 0.3 * hs]].map((p) => [hp.x + p[0], hp.y + p[1], hp.z + p[2]]);
+      kit.add(glowBucket(GLOW), tube(spline(fp, 8), (t) => 0.075 * hs * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.1)) * (1 - 0.5 * t) + 0.004, { radial: 8, step: 0.03, capRings: 2, capA: 'sphere' }), { color: GLOW, bones: ['head'] });
+    }
+    kit.add(glowBucket(0xe8fff0), ellipsoid([hp.x + sx * 0.18 * hs, hp.y + 0.58 * hs, hp.z + 0.4 * hs], [0.07 * hs, 0.09 * hs, 0.05 * hs], { w: 10, h: 8 }), { color: 0xe8fff0, bones: ['head'] });
   }
   const sw = swordParts(1.2, { w: 0.065, rune: GLOW });
   holdParts(kit, 'hand_R', sw, { tilt: 1.0, scale: s * 1.15, pos: [0, -0.09 * s, 0], metalColor: 0x9a9ac0, woodColor: 0x2a1e30, glowColor: GLOW });
