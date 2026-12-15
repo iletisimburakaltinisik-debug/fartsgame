@@ -1,7 +1,7 @@
 ---
 name: rts-rigger
 description: Skeleton/rig specialist for the Three.js RTS. Builds bone hierarchies (humanoid builds, mounted horse/wolf + rider), attach helpers and the asset viewer in src/rig and src/viewer. Use for any bone, rest-pose, proportion or viewer work.
-model: sonnet
+model: haiku
 skills:
   - rts-team-workflow
   - rts-rigging

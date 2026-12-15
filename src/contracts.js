@@ -130,6 +130,7 @@ export const ATTACK_STYLES = {
   BOW: 'bow',       // draw and release (hand_L holds bow forward, hand_R pulls)
   THROW: 'throw',   // overhand throw with hand_R
   LANCE: 'lance',   // mounted thrust (rider)
+  CAST: 'cast',     // spellcaster: staff (hand_R) raised, both arms thrust forward, release a spell
   BITE: 'bite',     // creature/mount bite (unused by units now, reserved)
 };
 
@@ -177,7 +178,16 @@ export const ATTACK_STYLES = {
 // type and share them between instances; team-coloured parts use one cached
 // material per (teamColor). Cast shadows on meshes (castShadow = true).
 
-export const PROJECTILES = { ARROW: 'arrow', SPEAR: 'spear', BONE: 'bone', BOLT: 'bolt' };
+export const PROJECTILES = {
+  ARROW: 'arrow', SPEAR: 'spear', BONE: 'bone', BOLT: 'bolt',
+  FIREBALL: 'fireball',   // human mage: glowing orange orb with a short flame trail
+  SPIRIT: 'spirit',       // orc shaman: crackling blue-white lightning orb
+  SHADOW: 'shadow',       // undead necromancer: purple-black skull wisp
+};
+
+// Theme: high-fantasy medieval war — knights, wizards, orc shamans and
+// necromancers. Warcraft-like in GENRE and mood only: every name, character and
+// design here is original. Never copy another game's units, names or art.
 
 // Unit visuals: what the modeler builds and which rig/attack style it uses.
 export const UNIT_VISUALS = {
@@ -185,16 +195,19 @@ export const UNIT_VISUALS = {
   human_worker:    { faction: 'human',  name: 'Serf',            rig: 'humanoid', build: 'normal', attackStyle: 'sword', tool: 'hammer',   desc: 'peasant in a tunic and cap, carries a hammer' },
   human_swordsman: { faction: 'human',  name: 'Swordsman',       rig: 'humanoid', build: 'normal', attackStyle: 'sword', desc: 'chainmail, tabard in team colour, kite shield on hand_L, sword in hand_R, open helmet' },
   human_archer:    { faction: 'human',  name: 'Longbowman',      rig: 'humanoid', build: 'normal', attackStyle: 'bow',   projectile: 'arrow', desc: 'green hood, leather jerkin, quiver, longbow in hand_L' },
+  human_mage:      { faction: 'human',  name: 'Battle Mage',     rig: 'humanoid', build: 'normal', attackStyle: 'cast',  projectile: 'fireball', caster: true, desc: 'tall pointed wizard hat, flowing robe in team colour with gold trim, long beard, wooden staff with glowing orange crystal in hand_R' },
   human_knight:    { faction: 'human',  name: 'Knight',          rig: 'mounted',  mount: 'horse', riderBuild: 'normal', attackStyle: 'lance', desc: 'plate armour, great helm with plume, lance, barded horse with team-colour caparison' },
   // Orc Clans
   orc_worker:      { faction: 'orc',    name: 'Drudge',          rig: 'humanoid', build: 'bulky',  attackStyle: 'sword', tool: 'pickaxe',  desc: 'hunched green orc, loincloth, pickaxe' },
   orc_brute:       { faction: 'orc',    name: 'Brute',           rig: 'humanoid', build: 'bulky',  attackStyle: 'axe2h', desc: 'big orc, tusks, spiked shoulder pad, huge two-handed axe' },
   orc_thrower:     { faction: 'orc',    name: 'Spear Thrower',   rig: 'humanoid', build: 'bulky',  attackStyle: 'throw', projectile: 'spear', desc: 'lean-ish orc, mohawk, bundle of spears on back' },
+  orc_shaman:      { faction: 'orc',    name: 'Storm Shaman',    rig: 'humanoid', build: 'bulky',  attackStyle: 'cast',  projectile: 'spirit', caster: true, desc: 'old hunched orc, wolf-skull headdress with feathers, fur mantle, totem staff with crackling blue orb, war paint' },
   orc_wolfrider:   { faction: 'orc',    name: 'Wolf Rider',      rig: 'mounted',  mount: 'wolf', riderBuild: 'bulky', attackStyle: 'sword', desc: 'orc on a big grey wolf, wields a curved blade' },
   // Undead Legion
   undead_worker:   { faction: 'undead', name: 'Gravedigger',     rig: 'humanoid', build: 'thin',   attackStyle: 'sword', tool: 'shovel',   desc: 'hooded skeletal figure in tattered robe, shovel' },
   undead_skeleton: { faction: 'undead', name: 'Skeleton Warrior',rig: 'humanoid', build: 'thin',   attackStyle: 'sword', desc: 'bare bones skeleton, rusty sword, round broken shield, glowing eyes' },
   undead_archer:   { faction: 'undead', name: 'Bone Archer',     rig: 'humanoid', build: 'thin',   attackStyle: 'bow',   projectile: 'bone', desc: 'skeleton with tattered cloak and a bone bow' },
+  undead_necromancer:{ faction: 'undead', name: 'Necromancer',   rig: 'humanoid', build: 'thin',   attackStyle: 'cast',  projectile: 'shadow', caster: true, desc: 'gaunt skeletal sorcerer in a high-collared black-purple robe, bone crown, scythe-staff topped with a glowing purple skull' },
   undead_rider:    { faction: 'undead', name: 'Dread Rider',     rig: 'mounted',  mount: 'horse', riderBuild: 'thin', attackStyle: 'lance', desc: 'armoured skeleton on a skeletal horse with ghostly green glow' },
 };
 
@@ -203,14 +216,17 @@ export const BUILDING_VISUALS = {
   human_hall:      { faction: 'human',  name: 'Keep',            footprint: [5, 5], desc: 'stone keep with towers, banners in team colour' },
   human_barracks:  { faction: 'human',  name: 'Barracks',        footprint: [4, 4], desc: 'timber-framed hall with stone base, weapon rack' },
   human_farm:      { faction: 'human',  name: 'Farm',            footprint: [3, 3], desc: 'thatched cottage with a small fenced field' },
+  human_sanctum:   { faction: 'human',  name: 'Arcane Sanctum',  footprint: [4, 4], desc: 'white-stone wizard tower with a blue conical roof, floating runes/crystals, trains Battle Mages' },
   human_tower:     { faction: 'human',  name: 'Guard Tower',     footprint: [2, 2], desc: 'round stone tower with crenellations', projectile: 'arrow' },
   orc_hall:        { faction: 'orc',    name: 'War Lodge',       footprint: [5, 5], desc: 'huge hide-and-timber lodge with spikes and skulls' },
   orc_barracks:    { faction: 'orc',    name: 'Fighting Pit',    footprint: [4, 4], desc: 'palisade ring with spiked logs, war drums' },
   orc_farm:        { faction: 'orc',    name: 'Hide Hut',        footprint: [3, 3], desc: 'round hut of hides on bent poles' },
+  orc_spiritlodge: { faction: 'orc',    name: 'Spirit Lodge',    footprint: [4, 4], desc: 'hide tent around a great totem pole with glowing blue eyes, bone chimes, trains Storm Shamans' },
   orc_tower:       { faction: 'orc',    name: 'Lookout',         footprint: [2, 2], desc: 'rickety wooden lookout platform with spikes', projectile: 'spear' },
   undead_hall:     { faction: 'undead', name: 'Bone Citadel',    footprint: [5, 5], desc: 'dark spired citadel of bone and black stone, green glow' },
   undead_barracks: { faction: 'undead', name: 'Ossuary',         footprint: [4, 4], desc: 'crypt with bone arches and a sunken doorway' },
   undead_farm:     { faction: 'undead', name: 'Tombstone Field', footprint: [3, 3], desc: 'cluster of graves and a small mausoleum' },
+  undead_altar:    { faction: 'undead', name: 'Altar of Shadows',footprint: [4, 4], desc: 'black stone altar ringed by bone pillars, purple flames, trains Necromancers' },
   undead_tower:    { faction: 'undead', name: 'Spirit Spire',    footprint: [2, 2], desc: 'twisted obelisk with a floating green orb', projectile: 'bolt' },
 };
 

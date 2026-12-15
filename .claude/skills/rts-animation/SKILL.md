@@ -52,7 +52,9 @@ src/anim/animator.js    Animator class around THREE.AnimationMixer
 * Attack styles: `sword` (wind-up back, diagonal slash across), `axe2h`
   (both arms overhead, chop down, torso follows), `bow` (hand_L forward
   holding bow, hand_R draws back to the chin, release), `throw` (arm back,
-  step, overhand release), `lance` (couch and thrust forward).
+  step, overhand release), `lance` (couch and thrust forward), `cast`
+  (wizard: staff raised overhead in hand_R, lean back gathering power, then
+  both arms thrust forward to release — hitTime at the thrust).
 
 ## Animator class
 

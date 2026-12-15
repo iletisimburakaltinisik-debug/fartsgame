@@ -1,0 +1,97 @@
+// Adapter between the game and the asset team's modules. Falls back to simple
+// placeholder shapes when a module is missing or throws, so the game always runs.
+import * as THREE from 'three';
+import { UNIT_VISUALS, BUILDING_VISUALS, PROP_VISUALS, CELL_SIZE } from '../contracts.js';
+
+let Models = null, Anim = null;
+export const assetStatus = { models: 'placeholder', anim: 'none', errors: [] };
+
+export async function loadAssets() {
+  try { Models = await import('../models/index.js'); assetStatus.models = 'ok'; }
+  catch (e) { assetStatus.errors.push('models: ' + e.message); console.warn('[assets] models unavailable', e); }
+  try { Anim = await import('../anim/index.js'); assetStatus.anim = 'ok'; }
+  catch (e) { assetStatus.errors.push('anim: ' + e.message); console.warn('[assets] anim unavailable', e); }
+}
+
+const matCache = new Map();
+function mat(color) {
+  if (!matCache.has(color)) matCache.set(color, new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.8 }));
+  return matCache.get(color);
+}
+
+function placeholderUnit(id, teamColor) {
+  const v = UNIT_VISUALS[id];
+  const mounted = v.rig === 'mounted';
+  const g = new THREE.Group();
+  const h = mounted ? 2.4 : 1.8;
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(mounted ? 0.5 : 0.35, h - 0.8, 3, 8), mat(teamColor));
+  body.position.y = h / 2; body.castShadow = true; g.add(body);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.4), mat(0x222222));
+  nose.position.set(0, h * 0.75, 0.4); g.add(nose);
+  return { root: g, rig: null, unitTypeId: id, attackStyle: v.attackStyle, height: h, radius: mounted ? 0.9 : 0.45, strideSpeed: 1.4, projectileBone: null };
+}
+
+export function makeUnitVisual(id, teamColor) {
+  let model = null;
+  if (Models) {
+    try { model = Models.buildUnitModel(id, teamColor); }
+    catch (e) { console.warn('[assets] buildUnitModel failed', id, e); }
+  }
+  if (!model) model = placeholderUnit(id, teamColor);
+  let animator = null;
+  if (Anim && model.rig) {
+    try { animator = Anim.createAnimator(model); }
+    catch (e) { console.warn('[assets] createAnimator failed', id, e); }
+  }
+  return { model, animator };
+}
+
+export function makeBuildingVisual(id, teamColor) {
+  if (Models) {
+    try { return Models.buildBuildingModel(id, teamColor); }
+    catch (e) { console.warn('[assets] buildBuildingModel failed', id, e); }
+  }
+  const [w, d] = BUILDING_VISUALS[id].footprint;
+  const role = id.split('_')[1];
+  const h = { hall: 6, barracks: 4, farm: 2.5, tower: 6 }[role];
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w * CELL_SIZE * 0.9, h, d * CELL_SIZE * 0.9), mat(0x8a7a6a));
+  m.position.y = h / 2; m.castShadow = m.receiveShadow = true; g.add(m);
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(w * 0.5, 0.5, d * 0.5), mat(teamColor));
+  flag.position.y = h + 0.25; g.add(flag);
+  g.userData = { footprint: [w, d], height: h, buildingTypeId: id };
+  return g;
+}
+
+export function makePropVisual(id, seed) {
+  if (Models) {
+    try { return Models.buildPropModel(id, seed); }
+    catch (e) { console.warn('[assets] buildPropModel failed', id, e); }
+  }
+  const g = new THREE.Group();
+  const [w, d] = PROP_VISUALS[id].footprint;
+  if (id === 'tree') {
+    const t = new THREE.Mesh(new THREE.ConeGeometry(0.6, 2.6, 6), mat(0x2f6b2f)); t.position.y = 1.8; t.castShadow = true; g.add(t);
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.6, 5), mat(0x5a3a1a)); s.position.y = 0.3; g.add(s);
+  } else if (id === 'goldmine') {
+    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4), mat(0x8a7a50)); m.position.y = 0.6; m.castShadow = true; g.add(m);
+    const gold = new THREE.Mesh(new THREE.OctahedronGeometry(0.4), mat(0xffd700)); gold.position.set(0, 1.9, 0); g.add(gold);
+  } else {
+    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5), mat(0x777777)); r.position.y = 0.3; g.add(r);
+  }
+  g.userData = { footprint: [w, d], height: 2 };
+  return g;
+}
+
+export function makeProjectileVisual(kind) {
+  if (Models) {
+    try { return Models.buildProjectileModel(kind); }
+    catch (e) { console.warn('[assets] buildProjectileModel failed', kind, e); }
+  }
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.8), mat(kind === 'bolt' ? 0x66ff99 : 0xdddddd));
+  return m;
+}
+
+export function disposeVisual(obj) {
+  if (Models?.disposeModel) { try { Models.disposeModel(obj); return; } catch { /* ignore */ } }
+}

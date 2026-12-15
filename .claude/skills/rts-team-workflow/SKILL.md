@@ -5,8 +5,9 @@ description: Shared workflow for the Three.js RTS asset team (rigger, modeler, a
 
 # RTS team workflow
 
-You are part of a small team building an original Three.js RTS (Humans, Orcs,
-Undead). The lead writes the game engine in `src/game/`. You build assets in
+You are part of a small team building an original high-fantasy medieval
+Three.js RTS (Humans, Orcs, Undead, with wizards). The lead manages and
+reviews; the engineer writes the game in `src/game/`. You build assets in
 code. Read these first, every time:
 
 1. `src/contracts.js` — names, conventions, APIs. **It is the law.** Never rename
@@ -21,7 +22,8 @@ code. Read these first, every time:
 | `src/rig/`, `src/viewer/`, `viewer.html` | rigger |
 | `src/models/` | modeler |
 | `src/anim/` | animator |
-| `src/game/`, `src/main.js`, `src/contracts.js`, `tools/`, `index.html` | lead |
+| `src/game/`, `src/main.js`, `index.html` | engineer |
+| `src/contracts.js`, `tools/`, `docs/PLAN.md`, `.claude/` | lead (manager, writes no game code) |
 
 Only write inside your own folders. If you need something from another
 member's module that is not there yet, code against the contract and write a
@@ -48,7 +50,7 @@ short entry in `docs/TEAM_NOTES.md` (append only, prefix with your role).
   reported as SKIP, not failures. Fix every FAIL in your area.
 * Visual check: `viewer.html` (built by the rigger). Each member has its own
   dev-server port so servers do not clash: lead 5199, rigger 5201, modeler
-  5202, animator 5203. Start `npx vite --port <yours> --strictPort &` once, then screenshot with Playwright (Chromium is
+  5202, animator 5203, engineer 5204. Start `npx vite --port <yours> --strictPort &` once, then screenshot with Playwright (Chromium is
   pre-installed; `require('playwright')` works, never run `playwright install`):
 
   ```js

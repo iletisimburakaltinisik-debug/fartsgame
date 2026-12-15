@@ -1,6 +1,6 @@
 ---
 name: rts-modeling
-description: Modeler role for the Three.js RTS — builds procedural low-poly 3D models for the 12 units, 12 buildings, props and projectiles of the Human, Orc and Undead factions, bound to the rigger's skeletons. Use when creating or changing anything in src/models/.
+description: Modeler role for the Three.js RTS — builds procedural low-poly 3D models for the 15 units, 15 buildings, props and projectiles of the Human, Orc and Undead factions, bound to the rigger's skeletons. Use when creating or changing anything in src/models/.
 ---
 
 # Modeling — src/models/
@@ -45,6 +45,10 @@ src/models/buildings/*.js   src/models/props.js   src/models/projectiles.js
 * Readable silhouettes at RTS zoom (camera ~25 m away, looking down 50°):
   exaggerate heads, weapons, shoulder pads, helmets. Team colour on a large
   visible area (tabard, cloak, caparison, banner, shoulder pad).
+* Theme: high-fantasy medieval with wizards, classic-RTS mood (chunky
+  proportions, big hands/shoulders/weapons, bright readable colours). Casters
+  (Battle Mage, Storm Shaman, Necromancer) need a glowing staff tip
+  (emissive) and a magical silhouette (hat/headdress/crown).
 * Faction look: Humans — steel, blue/gold, tidy. Orcs — green skin, brown
   leather, red, bone spikes, chunky. Undead — bone white, dark purple/black
   cloth, glowing green (`emissive`) eyes and details.
@@ -61,7 +65,7 @@ src/models/buildings/*.js   src/models/props.js   src/models/projectiles.js
 * Team colour on banners/flags/roof trim.
 * Props: `tree` (varies by seed — trunk + 2–4 foliage cones/icosahedrons),
   `goldmine`, `rock`. Use a seeded RNG (mulberry32) so seeds are stable.
-* Projectiles point along +Z, ~0.6–1.2 m long; `bolt` is a glowing green orb.
+* Projectiles point along +Z, ~0.6–1.2 m long; `bolt` is a glowing green orb; `fireball`, `spirit`, `shadow` are emissive spell orbs (orange / blue-white / purple) with a small trail.
 
 ## Performance
 

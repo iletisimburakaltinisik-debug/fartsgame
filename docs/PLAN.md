@@ -10,7 +10,10 @@ procedural (generated in code); there are no downloaded assets.
   provided by the hall and farm-type buildings.
 * Each faction has: hall (town centre, trains workers, resource drop-off),
   barracks (trains army), farm (supply), tower (static defence).
-* Each faction has 4 units: worker, melee, ranged, mounted.
+* Theme: high-fantasy medieval war with wizards, in the classic RTS style
+  (original names and designs only).
+* Each faction has 5 units: worker, melee, ranged, caster (wizard), mounted,
+  and 5 buildings: hall, barracks, farm, magic building, tower.
 * Win by destroying every enemy building; lose if all of yours are destroyed.
 * Controls: left click / drag box to select, right click to move / attack /
   gather / repair-build, WASD or screen edge to pan, mouse wheel to zoom,
@@ -42,8 +45,9 @@ game spawns unit -> models.buildUnitModel(typeId, teamColor)
 
 | Role | Agent | Owns | Skill |
 |------|-------|------|-------|
-| Lead / game core | main session | `src/game/`, `src/main.js`, `src/contracts.js`, `tools/` | — |
-| Rigger (skeleton) | `rts-rigger` (sonnet) | `src/rig/`, `src/viewer/`, `viewer.html` | `rts-rigging` |
+| Lead / manager | main session (plans, reviews, commits — writes no game code) | `src/contracts.js`, `tools/`, `docs/`, `.claude/` | — |
+| Game-core engineer | `rts-engineer` (sonnet) | `src/game/`, `src/main.js`, `index.html` | `rts-game-core` |
+| Rigger (skeleton) | `rts-rigger` (haiku) | `src/rig/`, `src/viewer/`, `viewer.html` | `rts-rigging` |
 | Modeler | `rts-modeler` (sonnet) | `src/models/` | `rts-modeling` |
 | Animator | `rts-animator` (sonnet) | `src/anim/` | `rts-animation` |
 
