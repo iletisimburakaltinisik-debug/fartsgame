@@ -30,7 +30,7 @@ function worker(rig, tc) {
   const hs = P.orcHead(rig.bones.head, d, { skin: SKIN });
   G.put(rig.bones.head, G.box(hs * 1.0, hs * 0.14, hs * 0.96), T, 0, hs * 0.86, 0);   // bandana
   P.hold(rig.bones.hand_R, P.pickaxe(), 0.9, s * 1.1);
-  return { strideSpeed: 1.3 };
+  return {};
 }
 
 function brute(rig, tc) {
@@ -53,7 +53,7 @@ function brute(rig, tc) {
   G.put(h, G.box(hs * 1.02, hs * 0.18, hs * 0.96), M.iron, 0, hs * 0.92, 0);                // iron brow band
   for (const sx of [1, -1]) G.put(h, G.cone(hs * 0.1, hs * 0.5, 4, 'b'), M.bone, sx * hs * 0.5, hs * 0.95, 0, [0, 0, -sx * 0.5]);  // horns
   P.hold(rig.bones.hand_R, P.axe2h(M.steelD, M.woodD), 0.8, s * 1.15, 0, 0, 0.0);
-  return { strideSpeed: 1.25 };
+  return {};
 }
 
 function thrower(rig, tc) {
@@ -71,7 +71,7 @@ function thrower(rig, tc) {
   G.put(bk, G.cyl(0.07, 0.07, 0.1, 6), M.leatherD, 0, 0.0, 0);
   rig.bones.chest.add(bk);
   P.hold(rig.bones.hand_R, P.spear(1.5), 1.2, s);
-  return { strideSpeed: 1.35, projectileBone: 'hand_R' };
+  return { projectileBone: 'hand_R' };
 }
 
 function shaman(rig, tc) {
@@ -103,7 +103,7 @@ function shaman(rig, tc) {
     G.put(h, G.box(hs * 0.1, hs * 1.1, hs * 0.03, 'b'), fcol[i], Math.sin(a) * hs * 0.6, hs * 1.15, -hs * 0.3, [-0.35, 0, -a]);
   }
   P.hold(rig.bones.hand_R, P.totemStaff({ orb: 0x60b8ff, len: 1.9 }), 0.1, s);
-  return { strideSpeed: 1.2, projectileBone: 'hand_R', height: d.height * 1.3 };
+  return { projectileBone: 'hand_R', height: d.height * 1.3 };
 }
 
 function wolfrider(rig, tc) {
@@ -122,7 +122,7 @@ function wolfrider(rig, tc) {
   const h = B('head');
   G.put(h, G.box(hs * 1.02, hs * 0.16, hs * 0.96), M.iron, 0, hs * 0.9, 0);
   P.hold(B('hand_R'), P.sword(0.95, { curved: true, blade: M.steelD, guard: M.bone }), 1.1, s * 1.15);
-  return { strideSpeed: 3.2, projectileBone: 'rider_hand_R', radius: 0.85 };
+  return { projectileBone: 'rider_hand_R', radius: 0.85 };
 }
 
 export const ORC_UNITS = {

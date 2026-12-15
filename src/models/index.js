@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { UNIT_VISUALS, BUILDING_VISUALS } from '../contracts.js';
 import { createRig } from '../rig/index.js';
+import { strideSpeed as animStrideSpeed } from '../anim/index.js';
 import { buildPropModel as buildProp } from './props.js';
 import { buildProjectileModel as buildProjectile } from './projectiles.js';
 import { buildBuilding } from './buildings/index.js';
@@ -10,6 +11,21 @@ import { ORC_UNITS } from './units/orc.js';
 import { UNDEAD_UNITS } from './units/undead.js';
 
 const UNIT_BUILDERS = { ...HUMAN_UNITS, ...ORC_UNITS, ...UNDEAD_UNITS };
+
+// Fallback ground speeds (m/s at speed 1) matching the walk clips in src/anim,
+// used only if animStrideSpeed() throws or returns a bad value.
+const FALLBACK_STRIDE = {
+  'humanoid:normal': 1.68, 'humanoid:bulky': 1.72, 'humanoid:thin': 1.66,
+  'mounted:horse': 5.9, 'mounted:wolf': 4.25,
+};
+
+function strideFor(rig, v) {
+  try {
+    const s = animStrideSpeed(rig, v.attackStyle);
+    if (Number.isFinite(s) && s > 0) return s;
+  } catch (e) { /* fall through to table */ }
+  return v.rig === 'mounted' ? FALLBACK_STRIDE[`mounted:${v.mount}`] : FALLBACK_STRIDE[`humanoid:${v.build}`];
+}
 
 export function buildUnitModel(unitTypeId, teamColor = 0x2a6fdb) {
   const v = UNIT_VISUALS[unitTypeId];
@@ -26,7 +42,7 @@ export function buildUnitModel(unitTypeId, teamColor = 0x2a6fdb) {
     root, rig, unitTypeId, attackStyle: v.attackStyle,
     height: extra.height ?? rig.dims.height,
     radius: extra.radius ?? Math.max(0.4, (rig.dims.shoulderWidth || 0.8) * 0.6),
-    strideSpeed: extra.strideSpeed ?? (v.rig === 'mounted' ? 3.0 : 1.4),
+    strideSpeed: strideFor(rig, v),
   };
   if (extra.projectileBone) model.projectileBone = extra.projectileBone;
   else if (v.projectile) model.projectileBone = 'hand_R';

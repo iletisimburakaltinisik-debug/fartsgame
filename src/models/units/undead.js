@@ -34,7 +34,7 @@ function worker(rig, tc) {
   G.put(h, G.cone(hs * 0.4, hs * 0.6, 5, 'b'), robeL, 0, hs * 0.45, -hs * 0.6, [-1.35, 0, 0]);
   G.put(h, G.cyl(hs * 0.66, hs * 0.66, hs * 0.1, 8), T, 0, hs * 0.42, 0);   // team band on the hood
   P.hold(rig.bones.hand_R, P.shovel(), 0.9, s * 1.15);
-  return { strideSpeed: 1.4 };
+  return {};
 }
 
 function skeleton(rig, tc) {
@@ -56,7 +56,7 @@ function skeleton(rig, tc) {
   G.put(sh, G.sphere(0.07 * s, 5, 4), M.rust, 0.05, 0, 0);
   G.put(sh, G.box(0.08, 0.12 * s, 0.06), M.black, 0.05, 0.2 * s, 0.1 * s, [0, 0, 0.4]);  // crack
   sh.position.set(0.15, -d.lowerArmLength * 0.5, 0.02); rig.bones.lowerArm_L.add(sh);
-  return { strideSpeed: 1.45 };
+  return {};
 }
 
 function archer(rig, tc) {
@@ -72,7 +72,7 @@ function archer(rig, tc) {
   P.hold(rig.bones.hand_L, P.bow(1.35, bone, getMat(GLOW, { emissive: GLOW, emissiveIntensity: 0.8 })), Math.PI / 2, s);
   const q = P.quiver(tc);
   q.position.set(0.05, d.chestLength * 0.45, -d.torsoDepth * 0.9); q.rotation.set(-0.15, 0, 0.3); rig.bones.chest.add(q);
-  return { strideSpeed: 1.5, projectileBone: 'hand_L' };
+  return { projectileBone: 'hand_L' };
 }
 
 function necromancer(rig, tc) {
@@ -99,7 +99,7 @@ function necromancer(rig, tc) {
   }
   G.put(h, G.ico(hs * 0.1, 0), glowMat(0xb060ff, 2.0), 0, hs * 0.98, hs * 0.5);
   P.hold(rig.bones.hand_R, P.scytheStaff({ orb: 0xb060ff, len: 2.1 }), 0.1, s);
-  return { strideSpeed: 1.3, projectileBone: 'hand_R', height: d.height * 1.25 };
+  return { projectileBone: 'hand_R', height: d.height * 1.25 };
 }
 
 function rider(rig, tc) {
@@ -120,7 +120,7 @@ function rider(rig, tc) {
   G.put(h, G.dome(hs * 0.62, 8, 4), armor, 0, hs * 0.6, 0, null, [1, 1, 1.05]);
   G.put(h, G.box(hs * 0.1, hs * 0.5, hs * 0.6), armor, 0, hs * 1.05, -hs * 0.05);
   P.hold(B('hand_R'), P.lance(tc), 1.45, s);
-  return { strideSpeed: 3.0, projectileBone: 'rider_hand_R', radius: 0.9 };
+  return { projectileBone: 'rider_hand_R', radius: 0.9 };
 }
 
 export const UNDEAD_UNITS = {

@@ -18,7 +18,7 @@ function worker(rig, tc) {
   G.put(rig.bones.head, G.dome(hs * 0.58, 8, 4), getMat(0x8a6a44), 0, hs * 0.62, 0, null, [1, 0.8, 1.08]);
   G.put(rig.bones.head, G.cyl(hs * 0.62, hs * 0.62, 0.025, 8), teamMat(tc), 0, hs * 0.66, 0.03);
   P.hold(rig.bones.hand_R, P.hammer(), 1.0, s * 1.15);
-  return { strideSpeed: 1.4 };
+  return {};
 }
 
 function swordsman(rig, tc) {
@@ -37,7 +37,7 @@ function swordsman(rig, tc) {
   const sh = P.kiteShield(tc, 0.55 * s, 0.8 * s);
   const la = rig.bones.lowerArm_L;
   sh.position.set(0.17, -d.lowerArmLength * 0.55, 0.05); la.add(sh);
-  return { strideSpeed: 1.4 };
+  return {};
 }
 
 function archer(rig, tc) {
@@ -55,7 +55,7 @@ function archer(rig, tc) {
   const q = P.quiver(tc);
   q.position.set(0.05, d.chestLength * 0.45, -d.torsoDepth * 0.9); q.rotation.set(-0.15, 0, 0.3); rig.bones.chest.add(q);
   P.hold(rig.bones.hand_L, P.bow(1.35), Math.PI / 2, s);
-  return { strideSpeed: 1.45, projectileBone: 'hand_L' };
+  return { projectileBone: 'hand_L' };
 }
 
 function mage(rig, tc) {
@@ -72,7 +72,7 @@ function mage(rig, tc) {
   P.wizardHat(rig.bones.head, hs, TD, M.gold, 1.15);
   const staff = P.crystalStaff({ orb: 0xff8a20, len: 2.0 });
   P.hold(rig.bones.hand_R, staff, 0.12, s);
-  return { strideSpeed: 1.3, projectileBone: 'hand_R', height: d.height * 1.35 };
+  return { projectileBone: 'hand_R', height: d.height * 1.35 };
 }
 
 function knight(rig, tc) {
@@ -93,7 +93,7 @@ function knight(rig, tc) {
   P.hold(B('hand_R'), P.lance(tc), 1.45, s);
   const sh = P.kiteShield(tc, 0.5 * s, 0.7 * s);
   sh.position.set(0.17, -d.lowerArmLength * 0.55, 0.05); B('lowerArm_L').add(sh);
-  return { strideSpeed: 3.0, projectileBone: 'rider_hand_R', radius: 0.9 };
+  return { projectileBone: 'rider_hand_R', radius: 0.9 };
 }
 
 export const HUMAN_UNITS = {

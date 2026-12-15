@@ -86,7 +86,7 @@ export function buildHorse(rig, { teamColor, coat = 0xd8d4cc, mane = 0x3a3028, c
     G.put(b.torso, G.box(0.46, 0.18, 0.1), M.steel, 0, 0.15, 0.5);                         // peytral
     G.put(b.body, G.box(0.56, 0.1, 0.8), td, 0, 0.3, 0.2);
   }
-  return { strideSpeed: 3.0 };
+  return {};
 }
 
 export function buildWolf(rig, { teamColor, coat = 0x8a8f98, belly = 0xc8ccd0, harness = true }) {
@@ -127,5 +127,5 @@ export function buildWolf(rig, { teamColor, coat = 0x8a8f98, belly = 0xc8ccd0, h
     G.put(b.torso, G.box(0.64, 0.07, 0.07), M.leatherD, 0, 0.05, 0.3);
     for (const sx of [1, -1]) G.put(b.torso, G.cone(0.04, 0.2, 4, 'b'), M.bone, sx * 0.3, 0.12, 0.3, [0, 0, -sx * 0.5]);
   }
-  return { strideSpeed: 3.2 };
+  return {};
 }
