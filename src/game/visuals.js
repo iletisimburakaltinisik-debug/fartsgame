@@ -60,7 +60,7 @@ export class Visuals {
       if (u.atk) want = 'attack'; else if (u.moving) want = 'walk'; else if (u.working) want = 'work';
       if (want === 'attack') {
         if (u.animSerial !== u.atkSerial) { u.animSerial = u.atkSerial; u.anim = 'attack'; if (a) { try { a.play('attack', { fade: 0.08, duration: u.atk.dur }); } catch { /* ignore */ } } }
-      } else if (want === 'walk') this.setAnim(u, 'walk', { speed: (u.speedCap ? Math.min(u.speedCap, u.def.speed) : u.def.speed) / (u.model.strideSpeed || 1.4) });
+      } else if (want === 'walk') this.setAnim(u, 'walk', { speed: Math.min(1.5, Math.max(0.5, (u.speedCap ? Math.min(u.speedCap, u.def.speed) : u.def.speed) / (u.model.strideSpeed || u.animator?.strideSpeed || 1.7))) });
       else this.setAnim(u, want, { fade: 0.2 });
       if (u.anim === 'attack' && want !== 'attack') { u.anim = ''; }
       if (!a) { // placeholder motion

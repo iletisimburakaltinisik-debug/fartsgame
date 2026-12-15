@@ -35,7 +35,7 @@ export class World {
 
   on(fn) { this.listeners.push(fn); }
   emit(type, data = {}) { for (const l of this.listeners) l(type, data); }
-  msg(owner, text) { if (owner === 0 || this.opts.aivsai) this.emit('msg', { text, owner }); }
+  msg(owner, text) { if (this.quiet) return; if (owner === 0 || this.opts.aivsai) this.emit('msg', { text, owner }); }
 
   // ---------------- map setup ----------------
   setupMap() {
@@ -64,6 +64,7 @@ export class World {
         const x = hall.x + dx * 4 + Math.cos(a) * 1.2 * dz * 1.4, z = hall.z + dz * 4 + Math.sin(a * 2) * 1.5 * dx;
         const w = this.spawnUnit(tech.worker, p.id, x, z);
         w.facing = Math.atan2(-dx, -dz);
+        if (hall.rally?.res) this.orderGather([w], hall.rally.res);
       }
     }
     this.recalcSupply();

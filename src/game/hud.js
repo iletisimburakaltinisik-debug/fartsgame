@@ -4,7 +4,7 @@ import { FACTIONS } from '../contracts.js';
 
 const ROLE_COLOR = { worker: '#8a7a50', melee: '#7a8aa8', ranged: '#6a9a5a', caster: '#9a6ad0', mounted: '#b0703a', hall: '#a08850', barracks: '#8a6a4a', farm: '#8aa050', magic: '#7a5ad0', tower: '#8a8a90' };
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-const glyph = (name) => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+const glyph = (name) => { const p = name.split(/\s+/); return (p.length > 1 ? p.map((w) => w[0]).join('') : name.slice(0, 2)).slice(0, 2); };
 
 export class HUD {
   constructor(game) {
@@ -29,6 +29,8 @@ export class HUD {
 
   setMenu(m) { if (this.menu !== m) { this.menu = m; this.refreshCard(true); } }
   toast(text, alert = false) {
+    const dup = this.toastList.find((t) => t.d.textContent === text);
+    if (dup) { dup.t = 3.5; dup.d.style.opacity = 1; return; }
     const d = document.createElement('div'); d.className = 'toast' + (alert ? ' alert' : ''); d.textContent = text;
     this.el.toasts.appendChild(d);
     this.toastList.push({ d, t: 3.5 });

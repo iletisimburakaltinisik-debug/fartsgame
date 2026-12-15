@@ -97,7 +97,9 @@ export class Game {
   // ----- loop -----
   fastForward(seconds) {
     const n = Math.floor(seconds / 0.05);
+    this.world.quiet = true;
     for (let i = 0; i < n && !this.world.over; i++) this.world.step(0.05);
+    this.world.quiet = false;
   }
   start() { requestAnimationFrame(() => this.frame()); }
   frame() {

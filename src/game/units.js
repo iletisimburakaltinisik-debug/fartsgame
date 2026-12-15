@@ -259,7 +259,7 @@ export function separateUnits(w, dt) {
       let d = Math.sqrt(d2);
       if (d < 0.001) { dx = Math.random() - 0.5; dz = Math.random() - 0.5; d = Math.hypot(dx, dz); }
       const ov = (min - d), ux = dx / d, uz = dz / d;
-      const um = u.moving ? 0.25 : u.working ? 0.2 : 0.6, nm = n.moving ? 0.25 : n.working ? 0.2 : 0.6;
+      const um = u.moving ? 0.25 : u.working ? 0.5 : 0.6, nm = n.moving ? 0.25 : n.working ? 0.5 : 0.6;
       const tu = um / (um + nm), tn = 1 - tu;
       const lim = 3 * dt + 0.02;
       const pu = Math.min(lim, ov * tu * 0.8), pn = Math.min(lim, ov * tn * 0.8);
