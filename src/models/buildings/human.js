@@ -136,7 +136,7 @@ function farm(K) {
   K.add(rbox(1.84, 1.1, 1.44, { r: 0.04, sub: 0.6, bump: 0.01, uvs: 0.6 }), H.plaster, { y: 0.38, z: -0.75 });
   for (const x of [-0.9, 0.9]) for (const z of [-1.47, -0.03]) D.post(K, H.beam, x, 0.36, z, 1.14, 0.06, { seg: 8, wobble: 0.01 });
   beam(K, H.beam, [-0.93, 1.45, -0.02], [0.93, 1.45, -0.02], 0.1, 0.1); beam(K, H.beam, [-0.93, 0.9, -0.02], [0.93, 0.9, -0.02], 0.08, 0.08);
-  K.at({ y: 1.48, z: -0.75 }, () => D.gableRoof(K, { L: 2.1, W: 1.7, H: 1.05, over: 0.3, mat: H.thatch, wallMat: H.plaster, capMat: H.thatchD, rows: 9, lip: 0.08, tileW: 0.18, wave: 0.03, rough: 0.02, fascia: false, endOver: 0.2 }));
+  K.at({ y: 1.48, z: -0.75 }, () => D.gableRoof(K, { L: 2.1, W: 1.7, H: 1.05, over: 0.3, mat: H.thatch, rowMats: [H.thatchA, H.thatchB], wallMat: H.plaster, capMat: H.thatchD, ridgeT: 0.1, rows: 9, lip: 0.08, tileW: 0.18, wave: 0.03, rough: 0.02, fascia: false, endOver: 0.2 }));
   K.at({ z: -0.03 }, () => {
     D.archDoor(K, DM, { w: 0.54, h: 0.95, f: 0.07 });
     K.at({ x: 0.62, y: 0.55 }, () => D.rectWindow(K, { frame: H.beam, glow: H.glow, wood: TEAM_M }, { w: 0.3, h: 0.28, shutters: true }));

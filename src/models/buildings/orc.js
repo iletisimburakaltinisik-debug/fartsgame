@@ -103,6 +103,8 @@ function barracks(K) {
 
 function farm(K) {
   K.add(lathe([[0, 0], [1.42, 0], [1.4, 0.12], [0, 0.14]], 20, { bump: 0.02 }), O.dirt);
+  // stone footing ring 0.15 m high: separates the hut base from the red/brown dirt yard
+  K.add(lathe([[1.16, 0], [1.44, 0], [1.46, 0.08], [1.43, 0.15], [1.16, 0.15]], 20, { bump: 0.02, uvs: 0.6 }), O.footing);
   K.add(lathe([[1.2, 0.1], [1.26, 0.4], [1.28, 0.8], [1.2, 1.1], [1.0, 1.1]], 20, { wobble: 0.03, bump: 0.02, uvs: 0.7 }), O.hide);
   K.add(lathe([[1.28, 0.55], [1.32, 0.62], [1.34, 0.9], [1.28, 0.96]], 20, { uvs: 0.7 }), TEAM_M);
   K.at({ y: 1.0 }, () => K.add(D.coneRoof(1.55, 2.2, 20, { rows: 6, lip: 0.1, curve: 0.2, bump: 0.02, wobble: 0.03 }), O.roof));
@@ -112,6 +114,8 @@ function farm(K) {
   D.skull(K, O.bone, O.blue, 0, 1.5, 1.45, 0, 1.3, { socket: O.blue });
   for (const [x, z, h] of [[1.1, 1.0, 1.0], [-1.0, 1.1, 0.8]]) { D.post(K, O.logD, x, 0, z, h + 0.5, 0.04, { seg: 6 }); }
   K.at({ x: 1.1, y: 1.4, z: 1.0 }, () => D.banner(K, BM, { w: 0.5, h: 0.8, notch: 0.25 }));
+  // team banners 0.7 x 1.1 m on the hut front, either side of the door, hung on the wall
+  for (const s of [-1, 1]) face(K, 1.33, s * 0.55, () => K.at({ y: 1.2 }, () => D.banner(K, BM, { w: 0.7, h: 1.1, amp: 0.04, notch: 0.2 })));
   beam(K, O.logD, [-1.1, 0.9, 1.1], [-0.4, 0.9, 1.6], 0.05, 0.05);
   spikes(K, O.bone, 5, (i) => ({ x: -0.6 + i * 0.3, y: 1.12, z: 1.28, rx: 1.0 }), 0.3, 0.04);
   return { height: 3.6 };

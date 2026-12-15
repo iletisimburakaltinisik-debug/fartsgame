@@ -12,6 +12,7 @@ const glow = (c) => M(c, 'glow', { emissive: 1.25 });
 export const H = {
   stone: stone(PH.stone), stoneD: stone(0xb4aea0), stoneL: stone(0xf2eee2), white: stone(0xf6f4ee),
   plaster: matte(0xf4e8c6), beam: wood(0x70441f), wood: wood(PH.wood), woodD: wood(0x5e3b1c), door: wood(0x4a2c18),
+  thatchA: S(0xf0c850, 'fur', { repeat: 2 }), thatchB: S(0xccaa44, 'fur', { repeat: 2 }),
   slate: roofStone(PH.roof), slateD: roofStone(0x1f55b0), thatch: S(0xf0c850, 'fur', { repeat: 2 }), thatchD: S(0xc89828, 'fur', { repeat: 2 }),
   gold: metal(PH.accent), iron: metal(0x4c4c58), steel: metal(PH.metal), dark: dark(0x1a1426),
   dirt: dirt(0x9a6a38), soil: dirt(0x6a4528), crop: S(0x6fc02e, 'grass', { repeat: 1 }), wheat: S(0xe8c030, 'grass', { repeat: 1 }),
@@ -20,7 +21,7 @@ export const H = {
 };
 export const O = {
   log: bark(0x8a5528), logD: bark(0x5a3418), logL: wood(0xb07838), plank: wood(0x8a6034),
-  hide: leather(0xd8b070), hideR: leather(PO.primary), hideD: leather(0xa87a46), roof: S(PO.roof, 'cloth', { repeat: 2 }), drum: leather(0xe8d8b0),
+  hide: leather(0xd8b070), hideR: leather(PO.primary), hideD: leather(0xa87a46), roof: S(0xc4562a, 'cloth', { repeat: 2 }), footing: S(0x7a7468, 'stone', { repeat: 1 }), drum: leather(0xe8d8b0),
   bone: bone(PO.tusk), boneY: bone(PO.accent), iron: metal(0x6a6670), rust: metal(0x8a4a28), dark: dark(0x1c1410),
   dirt: dirt(0xb07838), sand: dirt(0xe0b870), stone: S(PO.stone, 'rock', { repeat: 1 }), rope: S(0xc8a060, 'cloth', { repeat: 3 }),
   blue: glow(0x60b8ff), fire: glow(0xff8a20), fireHot: glow(0xffe090),

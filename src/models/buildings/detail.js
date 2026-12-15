@@ -460,9 +460,21 @@ export function gableRoof(K, o) {
   const sl = H / (W / 2), zE = W / 2 + over, yE = -over * sl, lx = L / 2 + endOver;
   const R = rows ?? Math.max(5, Math.round(Math.hypot(zE, H - yE) / 0.27));
   const po = { rows: R, lip: lip ?? 0.05, tileW, wave, rough };
-  K.add(patch([-lx, yE, zE], [lx, yE, zE], [lx, H, 0], [-lx, H, 0], po), mat);
-  K.add(patch([lx, yE, -zE], [-lx, yE, -zE], [-lx, H, 0], [lx, H, 0], po), mat);
-  ridgeCap(K, capMat || trimMat || mat, L + endOver * 2 + 0.12, H + 0.02);
+  const slopes = [
+    [[-lx, yE, zE], [lx, yE, zE], [lx, H, 0], [-lx, H, 0]],
+    [[lx, yE, -zE], [-lx, yE, -zE], [-lx, H, 0], [lx, H, 0]],
+  ];
+  if (o.rowMats) {
+    // alternating shingle-row materials: one patch per course, row r uses rowMats[r % 2]
+    const R = po.rows, V = (a, b, t) => a.map((c, i) => c + (b[i] - c) * t);
+    for (const [A, B, C, Dd] of slopes) for (let r = 0; r < R; r++) {
+      const v0 = r / R, v1 = (r + 1) / R;
+      K.add(patch(V(A, Dd, v0), V(B, C, v0), V(B, C, v1), V(A, Dd, v1), { ...po, rows: 1 }), o.rowMats[r % 2]);
+    }
+  } else {
+    for (const [A, B, C, Dd] of slopes) K.add(patch(A, B, C, Dd, po), mat);
+  }
+  ridgeCap(K, capMat || trimMat || mat, L + endOver * 2 + 0.12, H + 0.02, o.ridgeT ? { t: o.ridgeT } : {});
   if (gables && wallMat) for (const s of [1, -1]) {
     const sh = new THREE.Shape(); sh.moveTo(-W / 2, 0); sh.lineTo(W / 2, 0); sh.lineTo(0, H); sh.lineTo(-W / 2, 0);
     const g = extrude(sh, 0.12, 0.012, 4);
