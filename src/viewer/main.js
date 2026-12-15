@@ -1,8 +1,8 @@
 // Asset viewer (rigger). Works even when src/models or src/anim are missing/broken.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { UNIT_VISUALS, BUILDING_VISUALS, PROP_VISUALS, TEAM_COLORS, HUMANOID_BUILDS, MOUNT_KINDS } from '../contracts.js';
-import { createRig, createSkeletonHelper } from '../rig/index.js';
+import { UNIT_VISUALS, BUILDING_VISUALS, PROP_VISUALS, ITEM_VISUALS, TEAM_COLORS, HUMANOID_BUILDS, MOUNT_KINDS } from '../contracts.js';
+import { createRig, createSkeletonHelper, baseHeight } from '../rig/index.js';
 
 const q = new URLSearchParams(location.search);
 const P = (k, d = null) => (q.has(k) ? q.get(k) : d);
@@ -15,9 +15,13 @@ function showError(where, e) {
 window.addEventListener('error', (e) => showError('error', e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => showError('promise', e.reason));
 
-let models = null, anim = null;
+let models = null, anim = null, art = null;
 try { models = await import(/* @vite-ignore */ new URL('../models/index.js', import.meta.url).href); } catch (e) { showError('src/models', e); }
 try { anim = await import(/* @vite-ignore */ new URL('../anim/index.js', import.meta.url).href); } catch (e) { showError('src/anim', e); }
+// src/art is optional (art director). Missing -> default lights and the old team colours.
+try { art = await import(/* @vite-ignore */ new URL('../art/index.js', import.meta.url).href); }
+catch (e) { console.info('[viewer] src/art not loaded, using default lights:', e && e.message); }
+const TEAM = (art && Array.isArray(art.TEAM_COLORS_VIVID) && art.TEAM_COLORS_VIVID.length) ? art.TEAM_COLORS_VIVID : TEAM_COLORS;
 
 // ---------------------------------------------------------------- scene
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -27,19 +31,27 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x2a303a);
-scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x4a4030, 0.9));
-const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
-sun.position.set(8, 14, 9);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 60 });
-scene.add(sun);
+let artScene = null;   // { sun, hemi, update(target) } when src/art is present
+if (art && typeof art.setupScene === 'function') {
+  try { artScene = art.setupScene(scene, renderer, { quality: 'high' }); }
+  catch (e) { showError('src/art setupScene', e); artScene = null; }
+}
+let sun = null;
+if (!artScene) {
+  scene.background = new THREE.Color(0x2a303a);
+  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x4a4030, 0.9));
+  sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
+  sun.position.set(8, 14, 9);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 60 });
+  scene.add(sun);
+}
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 500);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = false;
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x4a5a3c }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: art?.TERRAIN?.grassLow ?? 0x4a5a3c }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const gridHolder = new THREE.Group(); scene.add(gridHolder);
 function makeGrid(size) {
@@ -50,7 +62,7 @@ function makeGrid(size) {
 }
 
 const teamIdx = Math.max(0, Math.min(3, parseInt(P('team', '0')) || 0));
-let teamColor = TEAM_COLORS[teamIdx];
+let teamColor = TEAM[teamIdx];
 const frozenT = P('t') !== null ? parseFloat(P('t')) : null;
 const showSkel = P('skeleton') === '1';
 let animName = P('anim');
@@ -125,23 +137,41 @@ const items = [];   // { obj, mixerUpdate?, label, width }
 const labels = [];
 function addLabel(text, obj, y) { labels.push({ text, obj, y, el: Object.assign(document.createElement('div'), { className: 'label', textContent: text }) }); document.body.appendChild(labels.at(-1).el); }
 
-async function makeRigItem(type, opts) {
-  const rig = createRig(type, opts);
+// opts: { build, heightScale? } for humanoids (height = baseHeight(build) * heightScale,
+// the same rule the models use for heroes/creeps), or { mount, riderBuild } for mounted rigs.
+async function makeRigItem(type, opts, label) {
+  const o = { ...opts };
+  if (type === 'humanoid' && o.heightScale) o.height = baseHeight(o.build || 'normal') * o.heightScale;
+  delete o.heightScale;
+  const rig = createRig(type, o);
   addPlaceholders(rig);
   const g = new THREE.Group(); g.add(rig.root);
-  const it = { obj: g, height: rig.dims.height, width: type === 'mounted' ? 2.4 : 1.4, rig, label: type === 'mounted' ? `${opts.mount}+${opts.riderBuild}` : opts.build };
+  const defLabel = type === 'mounted' ? `${opts.mount}+${opts.riderBuild}` : `${opts.build}${opts.heightScale && opts.heightScale !== 1 ? ` x${opts.heightScale}` : ''}`;
+  const it = { obj: g, height: rig.dims.height, width: type === 'mounted' ? 2.4 : Math.max(1.4, rig.dims.shoulderWidth * 2.2), rig, label: label ?? defLabel };
   await setupAnim(it, null, rig);
   if (showSkel) { const h = createSkeletonHelper(rig); scene.add(h); }
   return it;
 }
 
+// Neutral creeps have no team colour (null -> FACTIONS.neutral palette inside the models).
+function colorFor(id) { return UNIT_VISUALS[id]?.faction === 'neutral' ? null : teamColor; }
+
 async function makeUnitItem(id) {
   if (!models) throw new Error('src/models not loaded');
-  const m = models.buildUnitModel(id, teamColor);
+  const m = models.buildUnitModel(id, colorFor(id));
   const it = { obj: m.root, height: m.height || m.rig.dims.height, width: m.rig.type === 'mounted' ? 2.4 : 1.4, rig: m.rig, model: m, label: id };
   await setupAnim(it, m, m.rig);
   if (showSkel) scene.add(createSkeletonHelper(m.rig));
   return it;
+}
+
+// Items need models.buildItemModel (modeler). Missing -> throws, shown in the error box.
+async function makeItemItem(id) {
+  if (!models) throw new Error('src/models not loaded');
+  if (typeof models.buildItemModel !== 'function') throw new Error('src/models/index.js has no buildItemModel yet');
+  const o = models.buildItemModel(id);
+  o.traverse((c) => { if (c.isMesh) c.castShadow = true; });
+  return { obj: o, height: 0.6, width: 0.6, label: id };
 }
 
 async function setupAnim(it, model, rig) {
@@ -178,6 +208,10 @@ function addAllShadows(o) { o.traverse((c) => { if (c.isMesh) c.castShadow = tru
 
 // ---------------------------------------------------------------- build
 const unitIds = Object.keys(UNIT_VISUALS), buildingIds = Object.keys(BUILDING_VISUALS), propIds = Object.keys(PROP_VISUALS);
+const itemIds = Object.keys(ITEM_VISUALS);
+// Humanoid rig variants that heroes/creeps use: distinct (build, heightScale) pairs from UNIT_VISUALS.
+const scaledRigs = [...new Map(Object.values(UNIT_VISUALS).filter((v) => v.rig === 'humanoid' && v.heightScale)
+  .map((v) => [`${v.build}x${v.heightScale}`, { build: v.build, heightScale: v.heightScale }])).values()];
 let current = [];
 async function settle(fn) { try { await fn(); } catch (e) { showError('build', e); } }
 
@@ -188,11 +222,30 @@ async function build() {
   const tryAdd = async (fn) => { try { const it = await fn(); if (it) list.push(it); } catch (e) { showError('item', e); } };
   if (gallery === 'rigs') {
     for (const b of Object.values(HUMANOID_BUILDS)) await tryAdd(() => makeRigItem('humanoid', { build: b }));
+    for (const s of scaledRigs) await tryAdd(() => makeRigItem('humanoid', s));
     for (const m of Object.values(MOUNT_KINDS)) await tryAdd(() => makeRigItem('mounted', { mount: m, riderBuild: 'normal' }));
     spacing = 3;
   } else if (gallery === 'units') {
+    // all units: 3 factions + heroes + neutral creeps, two rows
     for (const id of unitIds) await tryAdd(() => makeUnitItem(id));
-    spacing = 3;
+    const perRow = Math.ceil(list.length / 2);
+    spacing = 2.8;
+    const rowGap = 3.2;
+    list.forEach((it, i) => {
+      const r = Math.floor(i / perRow), c = i % perRow;
+      const n = Math.min(perRow, list.length - r * perRow);
+      it.obj.position.set((c - (n - 1) / 2) * spacing, 0, (r - 0.5) * rowGap);
+      scene.add(it.obj);
+      addLabel(it.label, it.obj, it.height + 0.25);
+    });
+    current = list;
+    frame(list, perRow * spacing + 1);
+    return;
+  } else if (gallery === 'items') {
+    if (!models || typeof models.buildItemModel !== 'function') {
+      showError('items', 'src/models/index.js has no buildItemModel yet (modeler), so the item gallery is empty');
+    } else for (const id of itemIds) await tryAdd(() => makeItemItem(id));
+    spacing = 1.6;
   } else if (gallery === 'buildings') {
     if (!models) showError('buildings', 'src/models not loaded');
     for (const id of buildingIds) await tryAdd(async () => {
@@ -216,6 +269,8 @@ async function build() {
       return { obj: o, height: o.userData?.height || 3, width: PROP_VISUALS[id].footprint[0], label: `${id} #${s}` };
     });
     spacing = 4;
+  } else if (P('item')) {
+    await tryAdd(() => makeItemItem(P('item')));
   } else if (P('unit')) {
     await tryAdd(() => makeUnitItem(P('unit')));
   } else if (P('building')) {
@@ -234,7 +289,8 @@ async function build() {
   } else if (P('rig') === 'mounted') {
     await tryAdd(() => makeRigItem('mounted', { mount: P('mount', 'horse'), riderBuild: P('riderBuild', 'normal') }));
   } else {
-    await tryAdd(() => makeRigItem('humanoid', { build: P('build', 'normal') }));
+    const hs = parseFloat(P('heightScale', '1'));
+    await tryAdd(() => makeRigItem('humanoid', { build: P('build', 'normal'), heightScale: hs > 0 ? hs : 1 }));
   }
   if (!['buildings'].includes(gallery)) { spacing = Math.max(spacing, 2); layout(list, spacing); }
   current = list;
@@ -271,13 +327,14 @@ function buildPanel() {
     s.onchange = () => onchange(s.value); l.appendChild(s); panel.appendChild(l);
   };
   const go = (k, v) => { const u = new URLSearchParams(location.search); if (v === '' || v == null) u.delete(k); else u.set(k, v); location.search = u.toString(); };
-  const goMode = (k, v) => { const u = new URLSearchParams(location.search); for (const x of ['unit', 'building', 'prop', 'rig', 'gallery']) u.delete(x); u.set(k, v); location.search = u.toString(); };
-  sel('gallery', ['', 'units', 'buildings', 'props', 'rigs'], P('gallery') || '', (v) => (v ? goMode('gallery', v) : go('gallery', '')));
+  const goMode = (k, v) => { const u = new URLSearchParams(location.search); for (const x of ['unit', 'building', 'prop', 'item', 'rig', 'gallery']) u.delete(x); u.set(k, v); location.search = u.toString(); };
+  sel('gallery', ['', 'units', 'buildings', 'props', 'rigs', 'items'], P('gallery') || '', (v) => (v ? goMode('gallery', v) : go('gallery', '')));
   sel('unit', ['', ...unitIds], P('unit') || '', (v) => v && goMode('unit', v));
   sel('building', ['', ...buildingIds], P('building') || '', (v) => v && goMode('building', v));
   sel('prop', ['', ...propIds], P('prop') || '', (v) => v && goMode('prop', v));
+  sel('item', ['', ...itemIds], P('item') || '', (v) => v && goMode('item', v));
   sel('anim', ['', 'idle', 'walk', 'attack', 'work', 'die'], animName || '', (v) => go('anim', v));
-  sel('team', ['0', '1', '2', '3'], String(teamIdx), (v) => go('team', v));
+  sel('team', TEAM.map((_, i) => String(i)), String(teamIdx), (v) => go('team', v));
   sel('cam', ['iso', 'front', 'side', 'top'], P('cam', 'iso'), (v) => go('cam', v));
   sel('skeleton', ['0', '1'], showSkel ? '1' : '0', (v) => go('skeleton', v));
 }
@@ -294,6 +351,7 @@ function tick() {
     if (frozenT !== null) { if (!it.frozen) { it.update(0); it.update(frozenT); it.frozen = true; } }
     else it.update(dt);
   }
+  if (artScene && artScene.update) artScene.update(controls.target);
   scene.updateMatrixWorld(true);
   renderer.render(scene, camera);
   for (const l of labels) {

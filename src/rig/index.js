@@ -18,8 +18,8 @@ export const RIG_PROPORTIONS = {
     // STOCKY ORC (~1.8 m): short thick legs (upper+lower = 0.75x normal), wide hip
     // stance, very wide shoulders and barrel chest, short neck, long heavy arms
     // (hands reach about knee height at rest). Vertical fractions sum to 1.0.
-    bulky:  { height: 1.8,  ankle: 0.08, upperLeg: 0.172, lowerLeg: 0.158, spineOff: 0.030, spineLength: 0.165, chestLength: 0.245, neckLength: 0.020, headSize: 0.130,
-              upperArm: 0.255, lowerArm: 0.233, hand: 0.100, foot: 0.150, shoulderWidth: 0.360, hipWidth: 0.160, torsoWidth: 0.280, torsoDepth: 0.170 },
+    bulky:  { height: 1.8,  ankle: 0.08, upperLeg: 0.172, lowerLeg: 0.158, spineOff: 0.030, spineLength: 0.165, chestLength: 0.255, neckLength: 0.020, headSize: 0.120,
+              upperArm: 0.255, lowerArm: 0.233, hand: 0.120, foot: 0.150, shoulderWidth: 0.360, hipWidth: 0.165, torsoWidth: 0.290, torsoDepth: 0.150 },
     thin:   { height: 1.75, ankle: 0.08, upperLeg: 0.250, lowerLeg: 0.240, spineOff: 0.025, spineLength: 0.110, chestLength: 0.130, neckLength: 0.050, headSize: 0.130,
               upperArm: 0.180, lowerArm: 0.170, hand: 0.100, foot: 0.135, shoulderWidth: 0.205, hipWidth: 0.090, torsoWidth: 0.135, torsoDepth: 0.085 },
   },
