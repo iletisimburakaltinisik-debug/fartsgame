@@ -1,162 +1,182 @@
+// Orc buildings: log walls, hide roofs, bone spikes, skulls, war banners.
 import * as THREE from 'three';
-import { getMat, glowMat, teamMat, teamDarkMat } from '../materials.js';
-import * as G from '../geo.js';
-import { C, banner, skullProp, flame } from './common.js';
+import * as D from './detail.js';
+import { O } from './common.js';
 
-const LOG = getMat(0x8a5528), LOGD = getMat(0x5a3418), LOGL = getMat(0xb07838), SPIKE = getMat(0x5a3418);
+const { rbox, lathe, beam, TEAM, TEAM_D, TEAM_M } = D;
+const BM = { team: TEAM, gold: O.boneY, wood: O.logD, goldM: O.bone };
+const face = (K, d, ry, fn) => K.at({ x: Math.sin(ry) * d, z: Math.cos(ry) * d, ry }, fn);
 
-function spikePost(g, x, z, h, r = 0.11, s = 1) {
-  G.put(g, G.cyl(r * 0.9, r, h, 6, 'b'), LOG, x, 0, z);
-  G.put(g, G.cone(r * 0.95, 0.3 * s, 6, 'b'), SPIKE, x, h, z);
+/** horizontal log along local +Y (rotate it yourself) */
+const logG = (len, r, seg = 8) => lathe([[0, 0], [r * 0.82, 0], [r, 0.03], [r, len - 0.03], [r * 0.82, len], [0, len]], seg, { wobble: 0.03, bump: 0.012, uvs: 0.9 });
+function logX(K, mat, x, y, z, len, r = 0.24) { K.add(logG(len, r), mat, { x: x - len / 2, y, z, rz: -Math.PI / 2 }); }
+function logZ(K, mat, x, y, z, len, r = 0.24) { K.add(logG(len, r), mat, { x, y, z: z - len / 2, rx: Math.PI / 2 }); }
+function spikePost(K, x, z, h, r = 0.11, y = 0, tip = 0.35) { D.post(K, O.log, x, y, z, h, r, { tip, seg: 8, wobble: 0.05 }); }
+const tie = (K, x, y, z, r, ry = 0) => K.add(new THREE.TorusGeometry(r, 0.018, 5, 14).rotateX(Math.PI / 2), O.rope, { x, y, z, ry });
+function spikes(K, mat, n, fn, len = 0.4, r = 0.07) {
+  for (let i = 0; i < n; i++) { const p = fn(i); K.add(lathe([[0, 0], [r, 0], [r * 0.8, len * 0.3], [r * 0.3, len * 0.75], [0, len]], 6, { uvs: 1.4 }), mat, p); }
 }
-function strip(g, tc, x, y, z, h = 1.3, w = 0.45, ry = 0) {
-  h *= 1.3; w *= 1.3;
-  const T = teamMat(tc);
-  G.put(g, G.box(w, h, 0.04, 't'), T, x, y, z, [0, ry, 0]);
-  G.put(g, G.box(w * 0.7, w * 0.7, 0.04), T, x, y - h, z, [0, ry, Math.PI / 4]);
-  G.put(g, G.box(w + 0.1, 0.07, 0.07), LOGD, x, y, z, [0, ry, 0]);
+function crudeDoor(K, w, h, withSkull = true) {
+  K.add(D.extrude(D.archShape(w, h), 0.1, 0.012, 10), O.dark, { z: 0.0 });
+  for (const s of [-1, 1]) D.post(K, O.logD, s * (w / 2 + 0.1), 0, 0.05, h + 0.1, 0.09, { seg: 8, tip: 0.0 });
+  beam(K, O.logD, [-w / 2 - 0.2, h + 0.05, 0.06], [w / 2 + 0.2, h + 0.05, 0.06], 0.16, 0.16);
+  K.add(D.clothGrid(6, 6, (u, v) => [-w / 2 - 0.02 + u * 0.28, h - v * h * 0.7, 0.1 + 0.03 * Math.sin(v * 7 + u * 4)]), O.hideD, { uvj: false });
+  if (withSkull) D.skull(K, O.bone, O.blue, 0, h + 0.3, 0.1, 0, 1.4, { socket: O.blue });
 }
 
-function hall(tc, g) {
-  const T = teamMat(tc);
-  G.put(g, G.box(4.4, 0.3, 4.2, 'b'), getMat(0x7a5a38), 0, 0, 0);
-  // log walls
-  for (let i = 0; i < 6; i++) { G.put(g, G.cyl(0.3, 0.3, 4.0, 6, 'c'), i % 2 ? LOG : LOGD, 0, 0.5 + i * 0.5, 1.7, [0, 0, Math.PI / 2]); G.put(g, G.cyl(0.3, 0.3, 4.0, 6, 'c'), i % 2 ? LOG : LOGD, 0, 0.5 + i * 0.5, -1.7, [0, 0, Math.PI / 2]); }
-  for (let i = 0; i < 6; i++) for (const sx of [1, -1]) G.put(g, G.cyl(0.3, 0.3, 3.2, 6, 'c'), i % 2 ? LOGD : LOG, sx * 1.9, 0.5 + i * 0.5, 0, [Math.PI / 2, 0, 0]);
-  // big hide roof (steep gable) with crossed gable beams
-  G.put(g, G.gable(4.4, 2.6, 4.3), C.orcRoof, 0, 3.4, 0);
-  G.put(g, G.gable(4.45, 0.3, 4.4), C.hide, 0, 5.75, 0);
-  for (let i = 0; i < 7; i++) G.put(g, G.cone(0.13, 0.7, 4, 'b'), C.boneY, -1.8 + i * 0.6, 5.9, 0);
-  for (const sz of [1, -1]) for (let i = 0; i < 4; i++) G.put(g, G.cone(0.1, 0.45, 4, 'b'), C.bone, -1.4 + i * 0.95, 4.2 + 0.0, sz * 1.95, [sz * 1.0, 0, 0]);
-  for (const sz of [1, -1]) for (const s2 of [1, -1]) G.put(g, G.cyl(0.07, 0.09, 2.1, 5, 'c'), LOGL, 0, 5.2, sz * 2.18, [0, 0, s2 * 0.5]);
-  G.put(g, G.cyl(0.12, 0.12, 4.4, 5), LOGD, 0, 6.05, 0, [0, 0, Math.PI / 2]);
-  for (const sx of [1, -1]) G.put(g, G.cone(0.14, 0.45, 5, 'b'), SPIKE, sx * 1.95, 5.95, 0, [0, 0, -sx * Math.PI / 2]);
-  // hide patches in red
-  for (const [x, y] of [[-1.2, 4.0], [1.0, 4.4], [0.0, 4.9]]) G.put(g, G.box(1.0, 0.7, 0.05), C.hideR, x, y, 1.15, [-0.78 + 0.0, 0, 0]);
+function hall(K) {
+  K.add(rbox(4.5, 0.3, 4.3, { r: 0.06, sub: 0.6, bump: 0.025 }), O.stone);
+  // log walls: 6 courses, notched corners (ends overshoot)
+  for (let i = 0; i < 6; i++) {
+    const y = 0.3 + i * 0.5 + 0.25, m = i % 2 ? O.log : O.logD, off = i % 2 ? 0.0 : 0.12;
+    for (const s of [1, -1]) { logX(K, m, 0, y, s * 1.75 + s * off * 0.3, 4.2, 0.26); logZ(K, m, s * 1.9 + s * off * 0.3, y + 0.25, 0, 3.8, 0.26); }
+  }
+  for (const [x, z] of [[2.05, 1.9], [-2.05, 1.9], [2.05, -1.9], [-2.05, -1.9]]) spikePost(K, x, z, 4.1, 0.17, 0, 0.5);
+  // hide roof
+  K.at({ y: 3.3 }, () => {
+    D.gableRoof(K, { L: 4.3, W: 4.2, H: 2.7, over: 0.3, mat: O.roof, wallMat: O.hide, capMat: O.logD, trimMat: O.logD, rows: 9, lip: 0.1, tileW: 0.4, wave: 0.05, rough: 0.025, endOver: 0.2 });
+    for (let i = 0; i < 6; i++) { const x = -1.9 + i * 0.76; K.add(D.lathe([[0, 0], [0.1, 0], [0.06, 0.25], [0.0, 0.62]], 6), O.boneY, { x, y: 2.65, z: 0 }); }
+    for (const sx of [1, -1]) for (const s2 of [1, -1]) {
+      beam(K, O.logL, [sx * 2.2, 1.9, -s2 * 0.7], [sx * 2.2, 3.0, s2 * 0.7], 0.14, 0.14);
+      K.add(lathe([[0, 0], [0.08, 0], [0.04, 0.25], [0, 0.5]], 6), O.bone, { x: sx * 2.2, y: 3.0, z: s2 * 0.7, rx: s2 * 0.5 });
+    }
+    // red hide patches on the slope + team hide strips
+    for (const [x, y] of [[-1.3, 1.0], [0.9, 1.5], [-0.2, 0.55]]) K.add(D.patch([x - 0.55, y - 0.3, 2.0 - y * 0.74], [x + 0.55, y - 0.3, 2.0 - y * 0.74], [x + 0.5, y + 0.3, 2.0 - (y + 0.6) * 0.74], [x - 0.5, y + 0.3, 2.0 - (y + 0.6) * 0.74], { rows: 3, lip: 0.07 }), O.hideR, { y: 0.0, z: 0.0, wear: 0.4 });
+  });
   // entrance
-  G.put(g, G.box(1.3, 1.9, 0.2, 'b'), C.door, 0, 0.3, 1.78);
-  for (const sx of [1, -1]) { spikePost(g, sx * 0.85, 2.0, 2.6, 0.13); skullProp(g, sx * 0.85, 2.4, 2.15, 0, 1.4); }
-  // corner spiked posts with team strips
-  for (const [x, z] of [[2.05, 1.9], [-2.05, 1.9], [2.05, -1.9], [-2.05, -1.9]]) spikePost(g, x, z, 3.8, 0.17, 1.3);
-  strip(g, tc, 2.1, 3.7, 1.9, 1.8, 0.7, Math.PI / 2); strip(g, tc, -2.1, 3.7, 1.9, 1.8, 0.7, Math.PI / 2);
-  strip(g, tc, 0, 3.3, 2.05, 1.6, 0.9, 0);
-  skullProp(g, 0, 3.55, 2.1, 0, 2.0);
-  for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) G.put(g, G.cone(0.08, 0.4, 4, 'b'), C.bone, sx * 2.1, 1.0 + i * 0.6, 0.8 + (i % 2) * 0.5, [0, 0, -sx * 1.2]);
-  flame(g, 0, 0.05, 2.35, 0xff7a20, 0.8);
-  return { height: 6.8 };
+  K.at({ z: 1.78 + 0.28 }, () => { crudeDoor(K, 1.0, 1.9); });
+  for (const sx of [1, -1]) { spikePost(K, sx * 1.0, 2.3, 2.7, 0.13, 0, 0.4); D.skull(K, O.bone, O.blue, sx * 1.0, 2.45, 2.42, 0, 1.5, { socket: O.blue }); }
+  D.skull(K, O.bone, O.blue, 0, 3.4, 2.1, 0, 2.2, { socket: O.blue, horns: true });
+  // team war banners (large)
+  K.at({ x: -2.15, y: 3.8, z: 1.9, ry: Math.PI / 2 }, () => D.banner(K, BM, { w: 1.0, h: 2.2, amp: 0.07 }));
+  K.at({ x: 2.15, y: 3.8, z: 1.9, ry: -Math.PI / 2 }, () => D.banner(K, BM, { w: 1.0, h: 2.2, amp: 0.07, phase: 2 }));
+  K.at({ x: 0, y: 3.15, z: 2.12 }, () => D.banner(K, BM, { w: 1.7, h: 1.0, amp: 0.06, freq: 3 }));
+  // bone spikes along the wall tops, brazier
+  spikes(K, O.bone, 8, (i) => ({ x: -1.6 + i * 0.46, y: 3.0, z: 2.0, rx: 0.9 }), 0.45, 0.06);
+  for (const s of [-1, 1]) {
+    K.add(lathe([[0, 0.5], [0.04, 0.5], [0.04, 0.0]], 6), O.iron, { x: s * 1.8, z: 2.5 });
+    K.add(lathe([[0.2, 0.5], [0.13, 0.4], [0.0, 0.38]], 10), O.iron, { x: s * 1.8, z: 2.5 });
+    D.flame(K, O.fire, s * 1.8, 0.5, 2.5, 1.1, O.fireHot);
+  }
+  tie(K, 2.05, 2.4, 1.9, 0.19); tie(K, -2.05, 2.4, 1.9, 0.19);
+  return { height: 6.9 };
 }
 
-function barracks(tc, g) {
-  const T = teamMat(tc);
-  G.put(g, G.cyl(1.85, 1.85, 0.12, 14, 'b'), getMat(0xe0b870), 0, 0);       // sand floor
-  const n = 18;
+function barracks(K) {
+  K.add(lathe([[0, 0], [2.0, 0], [2.0, 0.08], [0, 0.1]], 28, { bump: 0.02, uvs: 0.5 }), O.sand);
+  K.add(lathe([[1.45, 0.02], [1.95, 0.02], [1.95, 0.14], [1.45, 0.1]], 28, { bump: 0.03, uvs: 0.5 }), O.dirt);
+  const n = 20;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
-    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a)) - Math.PI / 2) < 0.42) continue; // gate gap at +Z
-    const x = Math.cos(a) * 1.75, z = Math.sin(a) * 1.75, h = 2.0 + (i % 3) * 0.3;
-    G.put(g, G.cyl(0.14, 0.18, h, 6, 'b'), i % 2 ? LOG : LOGD, x, 0, z);
-    G.put(g, G.cone(0.16, 0.45, 6, 'b'), SPIKE, x, h, z);
+    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a)) - Math.PI / 2) < 0.4) continue;
+    const h = 2.1 + ((i * 7) % 4) * 0.25;
+    spikePost(K, Math.cos(a) * 1.8, Math.sin(a) * 1.8, h, 0.15, 0, 0.4);
   }
-  G.put(g, G.torus(1.75, 0.07, 4, 24), LOGD, 0, 1.0, 0, [Math.PI / 2, 0, 0]);
-  // gate posts with skulls
-  for (const sx of [1, -1]) { G.put(g, G.cyl(0.18, 0.22, 3.0, 6, 'b'), LOGL, sx * 0.62, 0, 1.7); G.put(g, G.cone(0.2, 0.5, 6, 'b'), SPIKE, sx * 0.62, 3.0, 1.7); skullProp(g, sx * 0.62, 2.3, 1.86, 0, 1.4); }
-  G.put(g, G.box(1.6, 0.2, 0.2), LOGD, 0, 2.6, 1.7);
-  strip(g, tc, 0, 2.6, 1.78, 1.1, 0.7, 0);
-  // war drum + stand
-  G.put(g, G.cyl(0.55, 0.45, 0.7, 10, 'b'), LOGD, -0.7, 0.12, -0.2);
-  G.put(g, G.cyl(0.52, 0.52, 0.08, 10, 'b'), getMat(0xd8c8a0), -0.7, 0.82, -0.2);
-  G.put(g, G.torus(0.52, 0.04, 4, 10), T, -0.7, 0.62, -0.2, [Math.PI / 2, 0, 0], [1, 1, 3]);
-  G.put(g, G.cyl(0.53, 0.53, 0.12, 10, 'b'), T, -0.7, 0.45, -0.2);
-  // central banner pole + weapon rack
-  G.put(g, G.cyl(0.1, 0.12, 3.6, 6, 'b'), LOG, 0.3, 0, 0.0);
-  strip(g, tc, 0.3, 3.5, 0.0, 1.5, 0.9, 0.6);
-  skullProp(g, 0.3, 3.7, 0, 0, 1.2);
-  G.put(g, G.box(1.0, 0.06, 0.06), LOGD, 0.9, 0.9, -1.1); G.put(g, G.box(0.08, 1.0, 0.08, 'b'), LOGD, 0.4, 0, -1.1); G.put(g, G.box(0.08, 1.0, 0.08, 'b'), LOGD, 1.4, 0, -1.1);
-  for (let i = 0; i < 4; i++) { G.put(g, G.box(0.06, 0.7, 0.2, 'b'), C.iron, 0.55 + i * 0.25, 0.9, -1.1, [0, 0, 0.1]); }
-  return { height: 4.2 };
+  K.add(new THREE.TorusGeometry(1.8, 0.05, 6, 48).rotateX(Math.PI / 2), O.rope, { y: 1.0 });
+  K.add(new THREE.TorusGeometry(1.8, 0.05, 6, 48).rotateX(Math.PI / 2), O.rope, { y: 1.7 });
+  // gate
+  for (const sx of [1, -1]) { D.post(K, O.logL, sx * 0.62, 0, 1.8, 3.1, 0.2, { tip: 0.5, seg: 8 }); D.skull(K, O.bone, O.blue, sx * 0.62, 2.4, 2.02, 0, 1.6, { socket: O.blue }); }
+  beam(K, O.logD, [-0.7, 2.5, 1.8], [0.7, 2.5, 1.8], 0.2, 0.2);
+  K.at({ x: 0, y: 2.5, z: 1.92 }, () => D.banner(K, BM, { w: 1.0, h: 1.2, amp: 0.06 }));
+  // war drum with team band
+  K.at({ x: -0.75, y: 0.1, z: -0.2 }, () => {
+    K.add(lathe([[0, 0], [0.4, 0.0], [0.5, 0.2], [0.55, 0.45], [0.5, 0.65], [0.0, 0.68]], 20), O.logD);
+    K.add(lathe([[0.0, 0.72], [0.5, 0.7], [0.54, 0.68]], 20), O.drum);
+    K.add(lathe([[0.512, 0.3], [0.56, 0.32], [0.56, 0.5], [0.52, 0.52]], 20), TEAM_M);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; K.add(rbox(0.04, 0.5, 0.02, { lvl: 0, uvs: 1 }), O.rope, { x: Math.sin(a) * 0.53, y: 0.1, z: Math.cos(a) * 0.53, ry: a, rx: 0.2 }); }
+    for (const s of [-1, 1]) K.add(lathe([[0, 0], [0.025, 0], [0.025, 0.5], [0.05, 0.55], [0, 0.6]], 6), O.logL, { x: s * 0.2, y: 0.74, z: 0.1, rx: 1.3, rz: s * 0.3 });
+  });
+  // war pole
+  K.at({ x: 0.4, y: 0.1, z: 0.1 }, () => {
+    D.post(K, O.log, 0, 0, 0, 3.8, 0.1, { tip: 0.0, seg: 8 });
+    D.skull(K, O.bone, O.blue, 0, 3.95, 0, 0, 1.4, { socket: O.blue, horns: true });
+    K.at({ y: 3.6, ry: 0.6 }, () => D.banner(K, BM, { w: 0.9, h: 1.6, amp: 0.07 }));
+  });
+  // weapon rack
+  K.at({ x: 1.0, z: -1.0 }, () => {
+    for (const s of [-1, 1]) D.post(K, O.logD, s * 0.6, 0, 0, 1.1, 0.05, { seg: 6 });
+    beam(K, O.logD, [-0.6, 1.0, 0], [0.6, 1.0, 0], 0.07, 0.07);
+    for (let i = 0; i < 4; i++) { K.add(rbox(0.05, 0.75, 0.025, { r: 0.01, uvs: 1 }), O.iron, { x: -0.4 + i * 0.27, y: 0.35, z: 0.03 }); K.add(rbox(0.13, 0.06, 0.04, { r: 0.012, uvs: 1 }), O.rust, { x: -0.4 + i * 0.27, y: 0.32, z: 0.03 }); }
+  });
+  return { height: 4.3 };
 }
 
-function farm(tc, g) {
-  const T = teamMat(tc);
-  G.put(g, G.cyl(1.35, 1.4, 0.15, 10, 'b'), getMat(0xb07838), 0, 0);
-  G.put(g, G.cyl(1.2, 1.3, 1.0, 10, 'b'), C.hide, 0, 0.1);
-  G.put(g, G.cone(1.5, 2.0, 10, 'b'), C.orcRoof, 0, 1.0);
-  // crossing poles at the peak
-  for (const a of [0.3, 2.4]) G.put(g, G.cyl(0.05, 0.06, 1.8, 5, 'c'), LOGL, 0, 3.0, 0, [0.35, a, 0.35]);
-  G.put(g, G.cyl(1.32, 1.4, 0.3, 10, 'b'), T, 0, 0.9);              // team band
-  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; G.putY(g, G.box(0.4, 1.4, 0.04, 'b'), C.hideR, Math.sin(a) * 1.42, 1.04, Math.cos(a) * 1.42, a, -0.64); }
-  G.put(g, G.box(0.7, 1.0, 0.1, 'b'), C.door, 0, 0.1, 1.28);
-  skullProp(g, 0.0, 1.4, 1.35, 0, 1.0);
-  G.put(g, G.cyl(0.04, 0.04, 0.9, 4, 'b'), LOGD, 1.1, 0, 1.0); G.put(g, G.box(0.5, 0.3, 0.05), T, 1.1, 0.9, 1.0).position.x = 1.1;
+function farm(K) {
+  K.add(lathe([[0, 0], [1.42, 0], [1.4, 0.12], [0, 0.14]], 20, { bump: 0.02 }), O.dirt);
+  K.add(lathe([[1.2, 0.1], [1.26, 0.4], [1.28, 0.8], [1.2, 1.1], [1.0, 1.1]], 20, { wobble: 0.03, bump: 0.02, uvs: 0.7 }), O.hide);
+  K.add(lathe([[1.28, 0.55], [1.32, 0.62], [1.34, 0.9], [1.28, 0.96]], 20, { uvs: 0.7 }), TEAM_M);
+  K.at({ y: 1.0 }, () => K.add(D.coneRoof(1.55, 2.2, 20, { rows: 6, lip: 0.1, curve: 0.2, bump: 0.02, wobble: 0.03 }), O.roof));
+  for (const a of [0.3, 2.4]) K.add(lathe([[0, 0], [0.05, 0], [0.04, 0.6], [0, 0.7]], 6, { wobble: 0.04 }), O.logL, { y: 2.95, ry: a, rx: 0.4, rz: 0.1 });
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.5; K.add(D.clothGrid(5, 6, (u, v) => [(u - 0.5) * 0.5 * (1 - v * 0.3), -v * 0.95, 0.02 * Math.sin(u * 7)]), O.hideR, { x: Math.sin(a) * 1.3, y: 1.0, z: Math.cos(a) * 1.3, ry: a, rx: 0.0, uvj: false }); }
+  K.at({ z: 1.27 }, () => crudeDoor(K, 0.6, 0.85, false));
+  D.skull(K, O.bone, O.blue, 0, 1.5, 1.45, 0, 1.3, { socket: O.blue });
+  for (const [x, z, h] of [[1.1, 1.0, 1.0], [-1.0, 1.1, 0.8]]) { D.post(K, O.logD, x, 0, z, h + 0.5, 0.04, { seg: 6 }); }
+  K.at({ x: 1.1, y: 1.4, z: 1.0 }, () => D.banner(K, BM, { w: 0.5, h: 0.8, notch: 0.25 }));
+  beam(K, O.logD, [-1.1, 0.9, 1.1], [-0.4, 0.9, 1.6], 0.05, 0.05);
+  spikes(K, O.bone, 5, (i) => ({ x: -0.6 + i * 0.3, y: 1.12, z: 1.28, rx: 1.0 }), 0.3, 0.04);
   return { height: 3.6 };
 }
 
-function spiritlodge(tc, g) {
-  const T = teamMat(tc), blue = glowMat(0x60b8ff, 2.0);
-  G.put(g, G.cyl(1.9, 1.95, 0.15, 12, 'b'), getMat(0xb07838), 0, 0);
-  G.put(g, G.cyl(1.55, 1.7, 0.9, 12, 'b'), C.hide, 0, 0.1);
-  G.put(g, G.cone(1.8, 2.6, 12, 'b'), C.orcRoof, 0, 1.0);
-  G.put(g, G.cyl(1.66, 1.75, 0.25, 12, 'b'), T, 0, 0.9);
-  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.26; G.putY(g, G.box(0.2, 2.5, 0.05, 'b'), C.hideR, Math.sin(a) * 1.68, 1.04, Math.cos(a) * 1.68, a, -0.62); }
+function spiritlodge(K) {
+  K.add(lathe([[0, 0], [1.95, 0], [1.93, 0.14], [0, 0.16]], 24, { bump: 0.02 }), O.dirt);
+  K.add(lathe([[1.7, 0.1], [1.75, 0.5], [1.7, 1.0], [1.4, 1.0]], 24, { wobble: 0.02, bump: 0.02, uvs: 0.7 }), O.hide);
+  K.add(lathe([[1.76, 0.6], [1.82, 0.64], [1.82, 0.92], [1.74, 0.96]], 24, { uvs: 0.7 }), TEAM_M);
+  K.at({ y: 1.0 }, () => K.add(D.coneRoof(1.85, 2.5, 24, { rows: 7, lip: 0.1, curve: 0.3, bump: 0.02, wobble: 0.02 }), O.roof));
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.26; K.add(D.clothGrid(5, 6, (u, v) => [(u - 0.5) * 0.45 * (1 - v * 0.4), -v * 1.25, 0.025 * Math.sin(u * 8 + i)]), O.hideR, { x: Math.sin(a) * 1.72, y: 1.0, z: Math.cos(a) * 1.72, ry: a, uvj: false }); }
   // totem pole through the roof
-  G.put(g, G.cyl(0.3, 0.34, 5.8, 8, 'b'), LOG, 0, 0.1, 0);
-  const faces = [1.0, 2.1, 3.2, 4.3];
-  faces.forEach((y, i) => {
-    G.put(g, G.box(0.62, 0.8, 0.62), i % 2 ? LOGL : LOGD, 0, y + 1.3, 0, [0, i * 0.5, 0]);
-    G.put(g, G.box(0.2, 0.12, 0.1), blue, 0.14, y + 1.5, 0.3, [0, i * 0.5, 0]).position.set(Math.sin(i * 0.5 + 0.4) * 0.3, y + 1.5, Math.cos(i * 0.5 + 0.4) * 0.3);
-    G.put(g, G.box(0.2, 0.12, 0.1), blue, 0, y + 1.5, 0).position.set(Math.sin(i * 0.5 - 0.4) * 0.3, y + 1.5, Math.cos(i * 0.5 - 0.4) * 0.3);
-    G.put(g, G.box(0.35, 0.1, 0.1), C.dark, Math.sin(i * 0.5) * 0.32, y + 1.2, Math.cos(i * 0.5) * 0.32, [0, i * 0.5, 0]);
+  K.add(lathe([[0, 0.1], [0.34, 0.1], [0.3, 0.3], [0.28, 5.6], [0, 5.7]], 12, { wobble: 0.03, bump: 0.012, uvs: 0.8 }), O.log);
+  [1.5, 2.5, 3.5, 4.5].forEach((y, i) => {
+    K.add(rbox(0.7, 0.85, 0.7, { r: 0.1, lvl: 2, bump: 0.02, sub: 0.3 }), i % 2 ? O.logL : O.logD, { y: y - 0.1, ry: i * 0.5 });
+    K.at({ y: y + 0.28, ry: i * 0.5 }, () => {
+      for (const s of [-1, 1]) K.add(lathe([[0, 0], [0.07, 0], [0.06, 0.04], [0, 0.07]], 8).rotateX(Math.PI / 2), O.blue, { x: s * 0.14, z: 0.34, wear: 0 });
+      K.add(rbox(0.3, 0.07, 0.07, { r: 0.02 }), O.dark, { y: -0.2, z: 0.35 });
+      K.add(lathe([[0, 0], [0.05, 0], [0, 0.22]], 6), O.bone, { x: 0.1, y: -0.2, z: 0.36, rx: Math.PI });
+      K.add(lathe([[0, 0], [0.05, 0], [0, 0.22]], 6), O.bone, { x: -0.1, y: -0.2, z: 0.36, rx: Math.PI });
+    });
   });
-  // wings / top
-  for (const sx of [1, -1]) G.put(g, G.box(0.9, 0.12, 0.1), LOGD, sx * 0.5, 5.5, 0, [0, 0, sx * 0.35]);
-  G.put(g, G.cone(0.3, 0.6, 5, 'b'), C.bone, 0, 5.9, 0);
-  G.put(g, G.ico(0.22, 1), blue, 0, 6.7, 0);
-  G.put(g, G.ico(0.4, 1), glowMat(0x60b8ff, 1.0, { opacity: 0.25 }), 0, 6.7, 0, null, null, false);
+  for (const s of [1, -1]) { beam(K, O.logD, [s * 0.1, 5.3, 0], [s * 1.0, 5.55, 0], 0.12, 0.1); K.add(lathe([[0, 0], [0.07, 0], [0, 0.4]], 6), O.bone, { x: s * 1.0, y: 5.55, rz: -s * 1.2 }); }
+  K.add(lathe([[0, 5.7], [0.3, 5.7], [0.15, 6.0], [0, 6.2]], 8), O.bone);
+  K.add(D.crystal(0.2, 0.55, 8), O.blue, { y: 6.2, wear: 0 });
+  K.add(new THREE.TorusGeometry(0.42, 0.02, 6, 24).rotateX(Math.PI / 2 - 0.3), O.blue, { y: 6.55, wear: 0 });
   // bone chimes
-  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; G.put(g, G.cyl(0.03, 0.03, 0.4 + (i % 3) * 0.12, 4, 't'), C.bone, Math.sin(a) * 0.9, 4.4, Math.cos(a) * 0.9); }
-  G.put(g, G.torus(0.9, 0.04, 4, 14), LOGD, 0, 4.4, 0, [Math.PI / 2, 0, 0]);
-  // door + blue orbs + team banners
-  G.put(g, G.box(0.8, 1.2, 0.1, 'b'), C.door, 0, 0.1, 1.55, [0, 0, 0]);
-  for (const sx of [1, -1]) { G.put(g, G.cyl(0.08, 0.1, 1.5, 5, 'b'), LOG, sx * 1.0, 0, 1.8); G.put(g, G.ico(0.14, 0), blue, sx * 1.0, 1.7, 1.8); }
-  strip(g, tc, 1.5, 2.2, 1.0, 1.2, 0.5, 0.6); strip(g, tc, -1.5, 2.2, 1.0, 1.2, 0.5, -0.6);
-  return { height: 7.2 };
+  K.add(new THREE.TorusGeometry(0.95, 0.04, 6, 24).rotateX(Math.PI / 2), O.logD, { y: 4.4 });
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; K.add(D.boneGeo(0.4 + (i % 3) * 0.12, 0.025, 6), O.bone, { x: Math.sin(a) * 0.95, y: 4.4 - (0.4 + (i % 3) * 0.12), z: Math.cos(a) * 0.95, wear: 0.3 }); }
+  K.at({ z: 1.7 }, () => crudeDoor(K, 0.7, 1.1, false));
+  for (const sx of [1, -1]) { D.post(K, O.logD, sx * 1.05, 0, 1.85, 1.5, 0.08, { seg: 8, tip: 0.1 }); K.add(D.crystal(0.14, 0.34, 6), O.blue, { x: sx * 1.05, y: 1.65, z: 1.85, wear: 0 }); }
+  K.at({ x: 1.6, y: 2.3, z: 1.1, ry: 0.6 }, () => D.banner(K, BM, { w: 0.6, h: 1.3 }));
+  K.at({ x: -1.6, y: 2.3, z: 1.1, ry: -0.6 }, () => D.banner(K, BM, { w: 0.6, h: 1.3, phase: 3 }));
+  return { height: 7.0 };
 }
 
-function tower(tc, g) {
-  const T = teamMat(tc);
-  for (const [x, z] of [[0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) {
-    G.put(g, G.cyl(0.1, 0.13, 3.6, 6, 'b'), LOG, x * 0.82, 0, z * 0.82, [-z * 0.07, 0, x * 0.07]);
-  }
-  for (const y of [1.0, 2.1]) for (const [ax, az, w, ry] of [[0, 0.62, 1.5, 0], [0, -0.62, 1.5, 0], [0.62, 0, 1.5, Math.PI / 2], [-0.62, 0, 1.5, Math.PI / 2]]) {
-    G.put(g, G.box(w, 0.07, 0.07), LOGD, ax, y, az, [0, ry, 0]);
-  }
-  G.put(g, G.box(1.85, 0.16, 1.85, 'b'), LOGL, 0, 3.4, 0);
+function tower(K) {
+  for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) D.post(K, O.log, x * 0.62, 0, z * 0.62, 3.7, 0.12, { seg: 8, rx: -z * 0.05, rz: x * 0.05, tip: 0 });
+  for (const y of [0.9, 1.9, 2.8]) for (const s of [1, -1]) { beam(K, O.logD, [-0.62, y, s * 0.6], [0.62, y, s * 0.6], 0.07, 0.07); beam(K, O.logD, [s * 0.6, y, -0.62], [s * 0.6, y, 0.62], 0.07, 0.07); }
+  for (const s of [1, -1]) { beam(K, O.logD, [-0.62, 0.9, s * 0.6], [0.62, 2.8, s * 0.6], 0.06, 0.06); beam(K, O.logD, [0.62, 0.9, s * 0.6], [-0.62, 2.8, s * 0.6], 0.06, 0.06); }
+  K.add(rbox(1.9, 0.18, 1.9, { r: 0.04, uvs: 0.9, sub: 0.4 }), O.plank, { y: 3.4 });
   for (let i = 0; i < 12; i++) {
     const a = i / 12 * Math.PI * 2;
-    const x = Math.max(-0.9, Math.min(0.9, Math.cos(a) * 1.3)), z = Math.max(-0.9, Math.min(0.9, Math.sin(a) * 1.3));
-    G.put(g, G.cyl(0.05, 0.07, 0.7, 5, 'b'), LOG, x, 3.55, z);
-    G.put(g, G.cone(0.07, 0.25, 5, 'b'), C.bone, x, 4.25, z);
+    const x = Math.max(-0.9, Math.min(0.9, Math.cos(a) * 1.25)), z = Math.max(-0.9, Math.min(0.9, Math.sin(a) * 1.25));
+    D.post(K, O.log, x, 3.55, z, 0.9, 0.065, { tip: 0.3, seg: 7 });
   }
-  G.put(g, G.box(1.9, 0.3, 0.06), T, 0, 3.8, 0.94);
-  G.put(g, G.cyl(0.06, 0.08, 1.2, 5, 'b'), LOGD, 0.85, 3.5, -0.85);
-  G.put(g, G.cone(0.96, 1.0, 6, 'b'), C.orcRoof, 0, 4.6);
-  for (const s of [1, -1]) G.put(g, G.cyl(0.05, 0.05, 1.2, 5), LOGD, s * 0.7, 4.3, 0, [0, 0, 0]);
-  G.put(g, G.cone(0.05, 0.3, 4, 'b'), C.bone, 0, 5.5);
-  skullProp(g, 0, 3.7, 0.86, 0, 1.2);
-  // ladder
-  for (const sx of [0.14, -0.14]) G.put(g, G.box(0.05, 3.3, 0.05, 'b'), LOGD, sx + 0.3, 0.0, 0.92, [-0.13, 0, 0]);
-  for (let i = 0; i < 8; i++) G.put(g, G.box(0.36, 0.04, 0.05), LOGD, 0.3, 0.3 + i * 0.4, 0.92 - i * 0.052);
-  strip(g, tc, -0.7, 3.4, -0.78, 0.9, 0.35, 0);
-  return { height: 5.6 };
+  beam(K, O.logD, [-0.9, 3.95, 0.9], [0.9, 3.95, 0.9], 0.07, 0.07); beam(K, O.logD, [-0.9, 3.95, -0.9], [0.9, 3.95, -0.9], 0.07, 0.07);
+  for (const [x, z] of [[0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) D.post(K, O.logD, x, 3.55, z, 1.4, 0.06, { seg: 6 });
+  K.at({ y: 4.7 }, () => K.add(D.coneRoof(1.05, 1.0, 12, { rows: 4, lip: 0.08, bump: 0.02, wobble: 0.03 }), O.roof));
+  K.add(lathe([[0, 0], [0.04, 0], [0, 0.35]], 6), O.bone, { y: 5.65 });
+  D.skull(K, O.bone, O.blue, 0, 3.75, 1.0, 0, 1.3, { socket: O.blue });
+  K.at({ x: 0, y: 3.9, z: 1.0 }, () => D.banner(K, BM, { w: 1.3, h: 1.0, amp: 0.05, freq: 3 }));
+  K.at({ x: 1.0, y: 3.95, z: 0.0, ry: Math.PI / 2 }, () => D.banner(K, BM, { w: 0.9, h: 0.8 }));
+  for (const sx of [0.14, -0.14]) beam(K, O.logD, [sx + 0.3, 0.0, 1.0], [sx + 0.3, 3.4, 0.85], 0.06, 0.06);
+  for (let i = 0; i < 8; i++) beam(K, O.logD, [0.16, 0.3 + i * 0.4, 0.98 - i * 0.02], [0.44, 0.3 + i * 0.4, 0.98 - i * 0.02], 0.04, 0.05);
+  return { height: 5.8 };
 }
 
-export function buildOrc(id, tc, g) {
+export function buildOrc(id, K) {
   switch (id) {
-    case 'orc_hall': return hall(tc, g);
-    case 'orc_barracks': return barracks(tc, g);
-    case 'orc_farm': return farm(tc, g);
-    case 'orc_spiritlodge': return spiritlodge(tc, g);
-    case 'orc_tower': return tower(tc, g);
+    case 'orc_hall': return hall(K);
+    case 'orc_barracks': return barracks(K);
+    case 'orc_farm': return farm(K);
+    case 'orc_spiritlodge': return spiritlodge(K);
+    case 'orc_tower': return tower(K);
   }
   throw new Error(`unknown building ${id}`);
 }

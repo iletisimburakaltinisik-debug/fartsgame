@@ -1,165 +1,163 @@
+// Undead buildings: dark obsidian, bone, tattered purple cloth, ghost-green glow.
 import * as THREE from 'three';
-import { getMat, glowMat, teamMat, teamDarkMat } from '../materials.js';
-import * as G from '../geo.js';
-import { C, skullProp, flame } from './common.js';
+import * as D from './detail.js';
+import { U } from './common.js';
 
-const GREEN = 0x5dffa8, PURP = 0xb060ff;
-const glowG = () => glowMat(GREEN, 1.8), glowP = () => glowMat(PURP, 1.8);
+const { rbox, lathe, beam, TEAM, TEAM_M } = D;
+const BM = { team: TEAM, gold: U.bone, wood: U.bone, goldM: U.bone };
+const DM = { frame: U.obsL, door: U.dark, iron: U.iron, dark: U.dark, glow: U.green, wood: U.wood };
+const face = (K, d, ry, fn) => K.at({ x: Math.sin(ry) * d, z: Math.cos(ry) * d, ry }, fn);
 
-function tattered(g, tc, x, y, z, h = 1.4, w = 0.6, ry = 0) {
-  h *= 1.3; w *= 1.15;
-  const T = teamMat(tc);
-  G.put(g, G.box(w, h, 0.04, 't'), T, x, y, z, [0, ry, 0]);
-  for (let i = 0; i < 3; i++) G.put(g, G.cone(w / 6, 0.25 + (i % 2) * 0.15, 3, 'b'), T, x + (i - 1) * w * 0.33, y - h, z, [Math.PI, ry, 0]);
-  G.put(g, G.box(w + 0.1, 0.06, 0.06), C.ivory, x, y, z, [0, ry, 0]);
+/** Tattered banner: swallow-tail with jagged lower edge. */
+function tattered(K, x, y, z, w, h, ry = 0, ph = 0) { K.at({ x, y, z, ry }, () => D.banner(K, BM, { w, h, amp: 0.06, notch: 0.35, phase: ph, freq: 2 })); }
+function spire(K, x, z, r, h, rh, glow = true, mat = U.obs) {
+  K.at({ x, z }, () => {
+    D.towerBody(K, mat, r, h, { rTop: r * 0.8, seg: 8, bands: Math.max(2, Math.round(h / 1.2)), bump: 0.012 });
+    K.add(D.coneRoof(r * 1.3, rh, 8, { rows: 6, lip: 0.05, curve: 0.3 }), U.roof, { y: h });
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; K.add(lathe([[0, 0], [0.05, 0], [0, 0.4]], 5), U.bone, { x: Math.sin(a) * r * 1.2, y: h + 0.05, z: Math.cos(a) * r * 1.2, rx: Math.cos(a) * 0.5, rz: -Math.sin(a) * 0.5 }); }
+    if (glow) for (const a of [0, Math.PI]) face(K, r * 0.85, a, () => K.at({ y: h * 0.6 }, () => D.slit(K, U.green, 0.6, 0.1)));
+  });
 }
-function boneArch(g, x, y, z, w, h, ry = 0, tube = 0.07) {
-  const t = new THREE.Mesh(G.torus(w / 2, tube, 4, 10, Math.PI), C.ivory);
-  t.position.set(x, y + h - w / 2, z); t.rotation.y = ry; t.castShadow = true; g.add(t);
-  for (const sx of [1, -1]) G.put(g, G.cyl(tube, tube * 1.2, h - w / 2, 5, 'b'), C.ivory, x + Math.cos(ry) * sx * w / 2, y, z - Math.sin(ry) * sx * w / 2);
+/** Pointed bone arch: two ribs meeting at a point + skull keystone. */
+function boneArch(K, w, h, tube = 0.08) {
+  const pts = []; const hh = h - w * 0.45;
+  for (const s of [-1, 1]) {
+    D.post(K, U.bone, s * w / 2, 0, 0, hh, tube, { seg: 8, wobble: 0.02, bump: 0.01 });
+    K.add(new THREE.TorusGeometry(w * 0.55, tube * 0.9, 6, 14, Math.PI * 0.42).rotateZ(s > 0 ? Math.PI * 0.5 - Math.PI * 0.42 + Math.PI * 0.0 : Math.PI * 0.5), U.bone, { x: s * w / 2 - s * w * 0.55 * 1.0 * 0 + 0, y: hh });
+  }
 }
-function spire(g, x, z, r, h, hr, mat = C.obs, glow = true) {
-  G.put(g, G.cyl(r, r * 1.2, h, 6, 'b'), mat, x, 0.2, z);
-  G.put(g, G.cone(r * 1.3, hr, 6, 'b'), C.purpleRoof, x, h + 0.2, z);
-  if (glow) G.put(g, G.box(0.1, 0.5, 0.06), glowG(), x, h * 0.6, z + r * 0.95);
+const tomb = (K, x, z, ry, s, i) => {
+  const sh = D.archShape(0.42 * s, 0.7 * s);
+  K.add(D.extrude(sh, 0.12 * s, 0.014, 8), i % 2 ? U.obsL : U.obs, { x, y: 0.04, z, ry, rz: 0.04 * ((i % 3) - 1) });
+  K.add(D.blob(0.2 * s, { detail: 1, amp: 0.2, squash: [1, 0.35, 1.5], base: 0.0, seed: i }), U.soil, { x: x - Math.sin(ry) * 0.35 * s, y: 0.0, z: z - Math.cos(ry) * 0.35 * s });
+};
+
+function hall(K) {
+  K.add(rbox(4.6, 0.38, 4.6, { r: 0.07, sub: 0.7, bump: 0.02 }), U.obsD);
+  K.add(rbox(4.1, 2.8, 4.1, { r: 0.05, sub: 0.7, bump: 0.02 }), U.obs, { y: 0.3 });
+  K.add(rbox(4.3, 0.16, 4.3, { r: 0.04 }), U.obsL, { y: 3.0 });
+  // bone spikes on the parapet
+  for (let i = 0; i < 6; i++) for (const s of [1, -1]) { const t = -1.85 + i * 0.74; K.add(lathe([[0, 0], [0.1, 0], [0.06, 0.25], [0, 0.6]], 6), U.bone, { x: s * 2.05, y: 3.1, z: t }); K.add(lathe([[0, 0], [0.1, 0], [0.06, 0.25], [0, 0.6]], 6), U.bone, { x: t, y: 3.1, z: s * 2.05 }); }
+  K.add(rbox(2.6, 2.2, 2.6, { r: 0.05, sub: 0.7, bump: 0.02 }), U.obsL, { y: 3.1 });
+  K.add(rbox(2.8, 0.15, 2.8, { r: 0.04 }), U.obs, { y: 5.25 });
+  D.towerBody(K, U.obs, 1.0, 1.4, { rTop: 0.75, seg: 8, bands: 1, y: 5.35 });
+  K.add(D.coneRoof(1.12, 2.3, 8, { rows: 8, lip: 0.05, curve: 0.45 }), U.roof, { y: 6.75 });
+  K.add(lathe([[0, 0], [0.07, 0], [0.03, 0.3], [0, 0.6]], 6), U.bone, { y: 9.0 });
+  K.add(D.crystal(0.18, 0.5, 6), U.gem, { y: 9.35, wear: 0 });
+  for (const [x, z, hh] of [[1.8, 1.8, 4.4], [-1.8, 1.8, 3.9], [1.8, -1.8, 3.9], [-1.8, -1.8, 4.4]]) spire(K, x, z, 0.45, hh, 1.7);
+  // gate: pointed bone arch, glowing doorway, skull
+  face(K, 2.05, 0, () => {
+    K.add(D.extrude(D.archShape(1.2, 1.8), 0.1, 0, 10), U.dark, { z: 0.0 });
+    K.add(D.extrude(D.archShape(0.9, 1.6), 0.05, 0, 10), U.green, { z: 0.03, wear: 0, y: 0.02 });
+    K.add(D.archRing(1.2, 1.8, 0.16, 0.22, 0.02), U.bone, { z: 0.05 });
+    D.skull(K, U.bone, U.green, 0, 2.2, 0.2, 0, 2.2, { socket: U.green });
+    for (const s of [-1, 1]) { K.add(D.boneGeo(1.2, 0.08), U.bone, { x: s * 1.15, z: 0.3 }); D.flame(K, U.green, s * 1.15, 1.25, 0.3, 1.0); }
+    D.stoneSteps(K, U.obsL, 1.7, 2, 0.1, 0.2, 0, 0, 0.12);
+    tattered(K, -1.6, 2.95, 0.08, 0.9, 1.9, 0, 1); tattered(K, 1.6, 2.95, 0.08, 0.9, 1.9, 0, 3);
+  });
+  // glowing gothic windows on all sides
+  for (const ry of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+    face(K, 2.05, ry, () => { if (ry !== 0) for (const x of [-1.0, 1.0]) K.at({ x, y: 1.1 }, () => D.arcWindow(K, DM, { w: 0.28, h: 0.9 })); else for (const x of [-1.3, 1.3]) K.at({ x, y: 1.1 }, () => D.arcWindow(K, DM, { w: 0.28, h: 0.9 })); });
+    face(K, 1.3, ry, () => { for (const x of ry === 0 ? [-0.8, 0.8] : [-0.5, 0.5]) K.at({ x, y: 3.7 }, () => D.arcWindow(K, DM, { w: 0.3, h: 1.0 })); K.at({ y: 5.7 }, () => D.slit(K, U.green, 0.5, 0.14)); });
+  }
+  face(K, 1.3, 0, () => tattered(K, 0, 5.15, 0.08, 0.9, 1.9, 0, 2));
+  tattered(K, 2.1, 3.4, 0.5, 0.8, 1.4, Math.PI / 2, 0); tattered(K, -2.1, 3.4, 0.5, 0.8, 1.4, -Math.PI / 2, 2);
+  return { height: 9.7 };
 }
 
-function hall(tc, g) {
-  G.put(g, G.box(4.5, 0.35, 4.5, 'b'), C.obsD, 0, 0);
-  G.put(g, G.box(4.0, 2.6, 4.0, 'b'), C.obs, 0, 0.3);
-  for (let i = 0; i < 5; i++) for (const s of [1, -1]) { G.put(g, G.cone(0.14, 0.5, 4, 'b'), C.ivory, s * 2.0, 2.9, -1.6 + i * 0.8); G.put(g, G.cone(0.14, 0.5, 4, 'b'), C.ivory, -1.6 + i * 0.8, 2.9, s * 2.0); }
-  G.put(g, G.box(2.4, 2.0, 2.4, 'b'), C.obsL, 0, 2.9);
-  G.put(g, G.cyl(0.8, 1.1, 1.3, 6, 'b'), C.obs, 0, 4.9);
-  G.put(g, G.cone(1.05, 1.9, 6, 'b'), C.purpleRoof, 0, 6.2);
-  for (const [x, z] of [[1.75, 1.75], [-1.75, 1.75], [1.75, -1.75], [-1.75, -1.75]]) spire(g, x, z, 0.42, 3.8 + ((x * z) > 0 ? 0.5 : 0), 1.6);
-  // glowing windows
-  for (const x of [-1.2, 1.2]) G.put(g, G.box(0.28, 0.9, 0.1, 'b'), glowG(), x, 1.2, 2.02);
-  for (const sx of [1, -1]) G.put(g, G.box(0.1, 0.9, 0.28, 'b'), glowG(), sx * 1.22, 3.4, 0.0);
-  G.put(g, G.box(0.28, 1.0, 0.1, 'b'), glowG(), 0, 3.4, 1.22);
-  G.put(g, G.box(0.28, 0.6, 0.1, 'b'), glowG(), 0, 5.0, 0.92);
-  for (const x of [-1.2, 1.2]) G.put(g, G.box(0.28, 0.9, 0.1, 'b'), glowG(), x, 1.2, -2.02);
-  for (const sx of [1, -1]) for (const z of [-1.0, 1.0]) G.put(g, G.box(0.1, 0.9, 0.28, 'b'), glowG(), sx * 2.02, 1.2, z);
-  G.put(g, G.box(0.28, 1.0, 0.1, 'b'), glowG(), 0, 3.4, -1.22);
-  G.put(g, G.box(0.28, 0.6, 0.1, 'b'), glowG(), 0, 5.0, -0.92);
-  for (const sx of [1, -1]) G.put(g, G.box(0.1, 0.6, 0.28, 'b'), glowG(), sx * 0.92, 5.0, 0);
-  // gate: bone arch + door + skull
-  G.put(g, G.box(1.2, 1.7, 0.2, 'b'), getMat(0x201830), 0, 0.3, 2.0);
-  boneArch(g, 0, 0.3, 2.12, 1.6, 2.0, 0, 0.09);
-  skullProp(g, 0, 2.65, 2.18, 0, 2.2, C.ivory, glowG());
-  for (const sx of [1, -1]) { G.put(g, G.cyl(0.12, 0.15, 1.2, 5, 'b'), C.ivory, sx * 1.1, 0.3, 2.3); flame(g, sx * 1.1, 1.5, 2.3, GREEN, 0.8); }
-  tattered(g, tc, 1.1, 2.9, 2.08, 1.9, 0.7); tattered(g, tc, -1.1, 2.9, 2.08, 1.9, 0.7);
-  tattered(g, tc, 2.04, 3.5, 0.8, 1.4, 0.6, Math.PI / 2); tattered(g, tc, -2.04, 3.5, 0.8, 1.4, 0.6, Math.PI / 2);
-  G.put(g, G.ico(0.18, 1), glowG(), 0, 8.4, 0);
-  G.put(g, G.cone(0.08, 0.4, 4, 'b'), C.ivory, 0, 8.05, 0);
-  return { height: 8.7 };
-}
-
-function barracks(tc, g) {
-  G.put(g, G.box(3.6, 0.3, 3.5, 'b'), C.obsD, 0, 0, -0.1);
-  G.put(g, G.box(3.3, 1.7, 2.8, 'b'), C.obs, 0, 0.25, -0.35);
-  G.put(g, G.gable(3.5, 1.2, 3.2), C.purpleRoof, 0, 1.95, -0.35);
-  G.put(g, G.cyl(0.07, 0.07, 3.5, 5, 'c'), C.ivory, 0, 3.2, -0.35, [0, 0, Math.PI / 2]);
-  // sunken doorway with steps
-  G.put(g, G.box(1.3, 1.4, 0.4, 'b'), getMat(0x201830), 0, 0.02, 1.1);
-  for (let i = 0; i < 3; i++) G.put(g, G.box(1.5 - i * 0.1, 0.1, 0.25), C.obsL, 0, 0.0 + (2 - i) * 0.1, 1.3 + i * 0.22);
-  boneArch(g, 0, 0.1, 1.15, 1.7, 1.7, 0, 0.09);
-  for (const x of [-1.0, 1.0]) boneArch(g, x * 1.4, 0.1, 1.15, 1.0, 1.5, 0, 0.07);
-  skullProp(g, 0, 1.95, 1.17, 0, 1.6, C.ivory, glowG());
-  // bone ribs along the roof, skull pile
-  for (let i = 0; i < 4; i++) for (const sx of [1, -1]) G.put(g, G.cyl(0.04, 0.05, 1.5, 4, 'c'), C.ivory, sx * 0.95, 2.45, -1.4 + i * 0.8, [0, 0, -sx * 0.8]);
-  for (const [x, z, y] of [[-1.4, 1.6, 0.12], [-1.15, 1.7, 0.1], [-1.3, 1.45, 0.3], [1.4, 1.6, 0.12]]) skullProp(g, x, y + 0.1, z, 0.3, 1.1);
-  for (const sx of [-1, 1]) { G.put(g, G.box(0.1, 1.2, 0.1, 'b'), C.ivory, sx * 1.6, 0.1, 0.4); flame(g, sx * 1.6, 1.3, 0.4, GREEN, 0.6); }
-  for (const sx of [1, -1]) G.put(g, G.box(0.1, 0.6, 0.3), glowG(), sx * 1.67, 1.1, -0.9);
-  tattered(g, tc, 1.45, 2.2, 1.7, 1.2, 0.6, 0); tattered(g, tc, -1.45, 2.2, 1.7, 1.2, 0.6, 0);
-  tattered(g, tc, 0, 3.2, -1.9, 1.0, 0.8, 0);
+function barracks(K) {
+  K.add(rbox(3.7, 0.3, 3.6, { r: 0.06, sub: 0.7, bump: 0.02 }), U.obsD, { z: -0.1 });
+  K.add(rbox(3.3, 1.75, 2.8, { r: 0.05, sub: 0.7, bump: 0.02 }), U.obs, { y: 0.25, z: -0.35 });
+  K.at({ y: 2.0, z: -0.35 }, () => D.gableRoof(K, { L: 3.5, W: 3.2, H: 1.3, over: 0.25, mat: U.roof, wallMat: U.obs, capMat: U.bone, trimMat: U.bone, rows: 9, lip: 0.06 }));
+  for (let i = 0; i < 4; i++) for (const sx of [1, -1]) K.add(D.boneGeo(0.8, 0.035), U.bone, { x: sx * 0.75, y: 3.0, z: -1.3 + i * 0.85, rz: sx * 1.0 });
+  // sunken doorway
+  face(K, 1.05, 0, () => {
+    K.add(D.extrude(D.archShape(1.1, 1.5), 0.3, 0, 10), U.dark, { z: -0.05 });
+    K.add(D.archRing(1.1, 1.5, 0.15, 0.2, 0.02), U.bone, { z: 0.08 });
+    D.skull(K, U.bone, U.green, 0, 1.95, 0.15, 0, 1.7, { socket: U.green });
+    D.stoneSteps(K, U.obsL, 1.5, 3, 0.1, 0.2, 0, 0, 0.1);
+    for (const s of [-1, 1]) { K.add(D.boneGeo(1.2, 0.06), U.bone, { x: s * 1.0, z: 0.35 }); D.flame(K, U.green, s * 1.0, 1.2, 0.35, 0.8); }
+  });
+  for (const [x, z, y] of [[-1.5, 1.7, 0.1], [-1.2, 1.75, 0.1], [-1.35, 1.55, 0.3], [1.4, 1.7, 0.1], [1.2, 1.55, 0.1]]) D.skull(K, U.bone, U.green, x, y + 0.12, z, x * 2, 1.1, { socket: U.green });
+  for (const sx of [-1, 1]) face(K, 1.0, sx * Math.PI / 2 + 0.0, () => { /* side glow slits */ });
+  for (const sx of [-1, 1]) K.at({ x: sx * 1.66, y: 0.9, z: -0.35, ry: sx * Math.PI / 2 }, () => { for (const z of [-0.7, 0.7]) K.at({ x: z }, () => D.arcWindow(K, DM, { w: 0.24, h: 0.6 })); });
+  tattered(K, 1.5, 2.2, 1.12, 0.7, 1.3, 0, 1); tattered(K, -1.5, 2.2, 1.12, 0.7, 1.3, 0, 3); tattered(K, 0, 3.15, -1.9, 1.1, 1.0, 0, 2);
   return { height: 4.0 };
 }
 
-function farm(tc, g) {
-  G.put(g, G.box(2.9, 0.1, 2.9, 'b'), getMat(0x6a3a9a), 0, 0);
+function farm(K) {
+  K.add(rbox(2.9, 0.12, 2.9, { r: 0.05, sub: 0.8, bump: 0.03 }), U.ground);
   // mausoleum
-  G.put(g, G.box(1.2, 1.1, 1.0, 'b'), C.obsL, -0.5, 0.1, -0.85);
-  G.put(g, G.gable(1.5, 0.7, 1.3), C.purpleRoof, -0.5, 1.2, -0.85);
-  for (const sx of [1, -1]) G.put(g, G.cyl(0.07, 0.07, 1.1, 5, 'b'), C.ivory, -0.5 + sx * 0.5, 0.1, -0.3);
-  G.put(g, G.box(0.5, 0.8, 0.1, 'b'), getMat(0x201830), -0.5, 0.1, -0.33);
-  G.put(g, G.box(0.1, 0.2, 0.06), glowG(), -0.5, 0.95, -0.3);
-  skullProp(g, -0.5, 1.15, -0.3, 0, 0.9, C.ivory, glowG());
-  G.put(g, G.cone(0.08, 0.6, 4, 'b'), C.ivory, -0.5, 1.85, -0.85);
-  // gravestones
-  const rnd = [[0.7, -0.6, 0.2], [1.1, 0.1, -0.15], [0.5, 0.6, 0.1], [-0.8, 0.5, -0.2], [-0.2, 0.95, 0.15], [-1.2, -0.1, 0.1], [0.1, 0.2, -0.1], [1.1, 1.0, 0.0]];
-  rnd.forEach(([x, z, r], i) => {
-    const m = i % 2 ? C.stoneD : C.obsL;
-    const h = 0.55 + (i % 3) * 0.12;
-    G.put(g, G.box(0.38, h, 0.12, 'b'), m, x, 0.05, z, [0, r, 0.05 * (i % 3 - 1)]);
-    G.put(g, G.cyl(0.19, 0.19, 0.12, 6, 'c'), m, x, 0.05 + h, z, [Math.PI / 2, 0, r]);
-    G.put(g, G.cone(0.08, 0.2, 4, 'b'), C.dirt, x, 0.05, z + 0.3);
+  K.add(rbox(1.3, 1.1, 1.05, { r: 0.04, sub: 0.5, bump: 0.015 }), U.obsL, { x: -0.5, y: 0.1, z: -0.85 });
+  K.at({ x: -0.5, y: 1.2, z: -0.85 }, () => D.gableRoof(K, { L: 1.5, W: 1.3, H: 0.7, over: 0.15, mat: U.roof, wallMat: U.obsL, capMat: U.bone, trimMat: U.bone, rows: 6, lip: 0.05 }));
+  K.at({ x: -0.5, z: -0.33 }, () => {
+    K.add(D.extrude(D.archShape(0.5, 0.8), 0.1, 0, 8), U.dark, { z: 0.0, y: 0.1 });
+    K.add(D.archRing(0.5, 0.8, 0.08, 0.15, 0.015), U.bone, { y: 0.1, z: 0.03 });
+    for (const s of [-1, 1]) K.add(D.boneGeo(1.1, 0.05), U.bone, { x: s * 0.5, y: 0.1, z: 0.12 });
   });
-  G.put(g, G.box(0.06, 0.7, 0.06, 'b'), C.ivory, 0.2, 0.05, -0.3); G.put(g, G.box(0.35, 0.06, 0.06), C.ivory, 0.2, 0.55, -0.3);
-  flame(g, 1.2, 0.05, -1.1, GREEN, 0.5);
-  tattered(g, tc, 1.2, 1.6, 0.5, 1.0, 0.45, 0);
-  G.put(g, G.cyl(0.04, 0.04, 1.7, 4, 'b'), C.ivory, 1.2, 0.0, 0.5).position.set(1.2, 0, 0.5);
+  D.skull(K, U.bone, U.green, -0.5, 1.2, -0.28, 0, 1.0, { socket: U.green });
+  K.add(lathe([[0, 0], [0.06, 0], [0, 0.6]], 5), U.bone, { x: -0.5, y: 1.88, z: -0.85 });
+  const gs = [[0.75, -0.6, 0.2], [1.1, 0.15, -0.15], [0.5, 0.65, 0.1], [-0.85, 0.5, -0.2], [-0.2, 0.95, 0.15], [-1.2, -0.1, 0.1], [0.15, 0.2, -0.1], [1.05, 1.0, 0.0]];
+  gs.forEach(([x, z, r], i) => tomb(K, x, z, r, 0.9 + (i % 3) * 0.12, i));
+  K.add(D.boneGeo(0.7, 0.035), U.bone, { x: 0.2, y: 0.05, z: -0.3 }); K.add(D.boneGeo(0.35, 0.035), U.bone, { x: 0.2, y: 0.5, z: -0.3, rz: Math.PI / 2 });
+  D.flame(K, U.green, 1.2, 0.05, -1.1, 0.6);
+  K.add(lathe([[0.0, 0], [0.12, 0], [0.1, 0.3], [0.0, 0.34]], 8), U.obsD, { x: 1.2, z: -1.1 });
+  K.add(D.boneGeo(1.8, 0.035), U.bone, { x: 1.2, z: 0.5 });
+  tattered(K, 1.2, 1.75, 0.5, 0.6, 1.0, 0.0, 1);
   return { height: 3.0 };
 }
 
-function altar(tc, g) {
-  const T = teamMat(tc);
-  G.put(g, G.cyl(1.95, 2.0, 0.3, 8, 'b'), C.obsD, 0, 0);
-  G.put(g, G.cyl(1.6, 1.85, 0.35, 8, 'b'), C.obs, 0, 0.3);
-  G.put(g, G.cyl(1.2, 1.4, 0.35, 8, 'b'), C.obsL, 0, 0.65);
-  G.put(g, G.cyl(1.0, 1.0, 0.04, 8, 'b'), glowP(), 0, 1.0);
-  // central slab
-  G.put(g, G.box(1.4, 0.8, 0.8, 'b'), C.obs, 0, 1.0);
-  G.put(g, G.box(1.6, 0.14, 1.0, 'b'), C.obsL, 0, 1.8);
-  G.put(g, G.box(0.9, 0.04, 0.4), glowP(), 0, 1.95, 0);
-  flame(g, 0, 1.98, 0, PURP, 2.2);
-  // ring of curved bone pillars with purple flames
+function altar(K) {
+  K.add(lathe([[0, 0], [1.97, 0], [2.0, 0.1], [1.95, 0.3], [0, 0.3]], 24, { bump: 0.015, uvs: 0.5 }), U.obsD);
+  K.add(lathe([[0, 0.3], [1.82, 0.3], [1.85, 0.4], [1.8, 0.65], [0, 0.65]], 24, { bump: 0.015, uvs: 0.5 }), U.obs);
+  K.add(lathe([[0, 0.65], [1.38, 0.65], [1.4, 0.75], [1.3, 1.0], [0, 1.0]], 24, { uvs: 0.5 }), U.obsL);
+  K.add(lathe([[0, 1.0], [1.1, 1.0], [1.1, 1.03], [0, 1.04]], 24, { uvs: 0.5 }), U.runeG, { wear: 0 });
+  K.add(rbox(1.5, 0.8, 0.85, { r: 0.05, sub: 0.6, bump: 0.01 }), U.obs, { y: 1.0 });
+  K.add(rbox(1.7, 0.16, 1.05, { r: 0.05 }), U.obsL, { y: 1.78 });
+  K.add(rbox(1.0, 0.03, 0.4, { lvl: 0 }), U.runeG, { y: 1.95, wear: 0 });
+  for (let i = 0; i < 3; i++) K.add(D.crystal(0.08, 0.3, 5), U.purpleG, { x: -0.3 + i * 0.3, y: 1.94, rz: (i - 1) * 0.3, wear: 0 });
+  D.flame(K, U.purpleG, 0, 1.95, 0, 2.2);
   for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + Math.PI / 6, r = 1.55;
-    const x = Math.sin(a) * r, z = Math.cos(a) * r;
-    G.put(g, G.cyl(0.1, 0.17, 2.6, 6, 'b'), C.ivory, x, 0.55, z, [Math.cos(a) * 0.1, 0, -Math.sin(a) * 0.1]);
-    G.put(g, G.cone(0.12, 0.5, 5, 'b'), C.ivory, x - Math.sin(a) * 0.2, 3.1, z - Math.cos(a) * 0.2, [Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5]);
-    G.put(g, G.cyl(0.2, 0.15, 0.16, 6, 'b'), C.obsD, x, 3.05, z);
-    flame(g, x, 3.2, z, PURP, 0.9);
-    skullProp(g, x + Math.sin(a) * 0.17, 1.8, z + Math.cos(a) * 0.17, a, 1.0, C.ivory, glowP());
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6, r = 1.55, x = Math.sin(a) * r, z = Math.cos(a) * r;
+    K.add(D.boneGeo(2.7, 0.12), U.bone, { x, y: 0.65, z, rx: Math.cos(a) * 0.08, rz: -Math.sin(a) * 0.08 });
+    K.add(lathe([[0.18, 0], [0.2, 0.08], [0.12, 0.16], [0.0, 0.16]], 8), U.obsD, { x, y: 3.3, z });
+    K.add(lathe([[0, 0], [0.1, 0], [0, 0.5]], 6), U.bone, { x: x - Math.sin(a) * 0.15, y: 3.3, z: z - Math.cos(a) * 0.15, rx: Math.cos(a) * 0.4, rz: -Math.sin(a) * 0.4 });
+    D.flame(K, U.purpleG, x, 3.44, z, 0.9);
+    D.skull(K, U.bone, U.purpleG, x + Math.sin(a) * 0.18, 2.0, z + Math.cos(a) * 0.18, a, 1.0, { socket: U.purpleG });
   }
-  // steps in front + team cloth runner
-  G.put(g, G.box(1.2, 0.08, 0.8, 'b'), T, 0, 0.64, 1.5);
-  for (const sx of [1, -1]) G.put(g, G.box(0.4, 1.8, 0.04, 't'), T, sx * 0.9, 1.8, -0.6, [0, 0, 0]);
-  tattered(g, tc, 0, 3.4, -1.6, 1.6, 0.9, 0);
-  G.put(g, G.cyl(0.05, 0.05, 3.5, 4, 'b'), C.ivory, 0, 0.3, -1.6);
+  K.add(rbox(1.2, 0.08, 0.8, { r: 0.02, uvs: 0.9 }), TEAM_M, { y: 0.98, z: 1.35 });
+  for (const sx of [1, -1]) K.at({ x: sx * 1.0, y: 2.3, z: -0.8 }, () => D.banner(K, BM, { w: 0.5, h: 1.4, notch: 0.3 }));
+  tattered(K, 0, 3.6, -1.7, 1.1, 1.7, 0, 2);
+  K.add(D.boneGeo(3.7, 0.06), U.bone, { x: 0, y: 0.3, z: -1.7 });
   return { height: 4.4 };
 }
 
-function tower(tc, g) {
-  G.put(g, G.cyl(0.9, 1.0, 0.4, 6, 'b'), C.obsD, 0, 0);
-  // twisted stack of tapering rotated boxes
+function tower(K) {
+  K.add(lathe([[0, 0], [1.0, 0], [1.02, 0.1], [0.95, 0.4], [0, 0.4]], 6, { bump: 0.02, uvs: 0.5 }), U.obsD);
   const n = 8;
   for (let i = 0; i < n; i++) {
-    const s = 1.05 - i * 0.09, h = 0.55;
-    G.put(g, G.box(s, h + 0.05, s, 'b'), i % 2 ? C.obs : C.obsL, 0, 0.35 + i * h, 0, [0, i * 0.28, 0]);
+    const s = 1.05 - i * 0.085, h = 0.57;
+    K.add(rbox(s, h + 0.05, s, { r: 0.05, sub: 0.6, bump: 0.01 }), i % 2 ? U.obs : U.obsL, { y: 0.35 + i * h, ry: i * 0.28 });
   }
-  G.put(g, G.cone(0.34, 1.4, 4, 'b'), C.purpleRoof, 0, 0.35 + n * 0.55 - 0.1, 0, [0, 0.2, 0]);
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2 + 0.4;
-    G.put(g, G.cone(0.1, 0.7, 4, 'b'), C.ivory, Math.sin(a) * 0.72, 0.2, Math.cos(a) * 0.72, [Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3]);
-  }
-  for (const [y, a] of [[1.2, 0], [2.2, 1.6], [3.1, 3.1]]) G.put(g, G.box(0.1, 0.35, 0.08, 'b'), glowG(), Math.sin(a) * 0.52, y, Math.cos(a) * 0.52, [0, a, 0]);
-  const orbY = 0.35 + n * 0.55 + 1.2;
-  G.put(g, G.ico(0.3, 1), glowG(), 0, orbY, 0);
-  G.put(g, G.ico(0.5, 1), glowMat(GREEN, 1.0, { opacity: 0.22 }), 0, orbY, 0, null, null, false);
-  G.put(g, G.torus(0.5, 0.025, 4, 14), C.ivory, 0, orbY, 0, [Math.PI / 2 - 0.3, 0, 0]);
-  tattered(g, tc, 0.5, 2.8, 0.55, 1.1, 0.4, 0.5);
-  G.put(g, G.box(0.9, 0.12, 0.9), teamMat(tc), 0, 0.4, 0, [0, 0.4, 0]);
+  K.add(D.coneRoof(0.42, 1.6, 4, { rows: 5, lip: 0.04, curve: 0.4 }), U.roof, { y: 0.35 + n * 0.57 - 0.05, ry: 0.2 });
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; K.add(lathe([[0, 0], [0.12, 0], [0.06, 0.4], [0, 0.9]], 6), U.bone, { x: Math.sin(a) * 0.78, y: 0.2, z: Math.cos(a) * 0.78, rx: Math.cos(a) * 0.35, rz: -Math.sin(a) * 0.35 }); }
+  for (const [y, a] of [[1.2, 0], [2.2, 1.6], [3.1, 3.1]]) face(K, 0.5, a, () => K.at({ y }, () => D.slit(K, U.green, 0.35, 0.09)));
+  const orbY = 0.35 + n * 0.57 + 1.3;
+  K.add(D.crystal(0.26, 0.5, 10).rotateX(0), U.gem, { y: orbY - 0.25, wear: 0 });
+  K.add(new THREE.TorusGeometry(0.5, 0.025, 6, 24).rotateX(Math.PI / 2 - 0.3), U.bone, { y: orbY });
+  K.add(new THREE.TorusGeometry(0.42, 0.02, 6, 24).rotateX(Math.PI / 2 + 0.4), U.bone, { y: orbY });
+  K.add(rbox(1.0, 0.12, 1.0, { r: 0.03 }), TEAM_M, { y: 0.4, ry: 0.4 });
+  tattered(K, 0.5, 2.9, 0.55, 0.5, 1.1, 0.5, 1);
   return { height: orbY + 0.7 };
 }
 
-export function buildUndead(id, tc, g) {
+export function buildUndead(id, K) {
   switch (id) {
-    case 'undead_hall': return hall(tc, g);
-    case 'undead_barracks': return barracks(tc, g);
-    case 'undead_farm': return farm(tc, g);
-    case 'undead_altar': return altar(tc, g);
-    case 'undead_tower': return tower(tc, g);
+    case 'undead_hall': return hall(K);
+    case 'undead_barracks': return barracks(K);
+    case 'undead_farm': return farm(K);
+    case 'undead_altar': return altar(K);
+    case 'undead_tower': return tower(K);
   }
   throw new Error(`unknown building ${id}`);
 }
