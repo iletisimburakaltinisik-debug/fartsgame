@@ -69,6 +69,7 @@ function humanoidSpec(build = 'normal', height) {
   const d = {};
   for (const k of Object.keys(p)) if (k !== 'height') d[k] = p[k] * s;
   const hipHeight = d.ankle + d.upperLeg + d.lowerLeg;
+  const link = 0.25 * H / 1.8;
   const sw = d.shoulderWidth / 2;
   const off = {
     root: [0, 0, 0],
@@ -86,12 +87,21 @@ function humanoidSpec(build = 'normal', height) {
     upperLeg_L: [d.hipWidth / 2, 0, 0], upperLeg_R: [-d.hipWidth / 2, 0, 0],
     lowerLeg_L: [0, -d.upperLeg, 0], lowerLeg_R: [0, -d.upperLeg, 0],
     foot_L: [0, -d.lowerLeg, 0], foot_R: [0, -d.lowerLeg, 0],
+    // Phase 6 secondary bones. jaw hinge sits at ear height just behind the face centre;
+    // cape starts between the shoulder blades and hangs straight down in rest pose;
+    // tabard starts at the belt front. Each cloth link is 0.25 m at 1.8 m height.
+    jaw: [0, d.headSize * 0.30, -d.headSize * 0.04],
+    cape_0: [0, d.chestLength * 0.88, -d.torsoDepth * 0.55],
+    cape_1: [0, -link, 0], cape_2: [0, -link, 0],
+    tabard_0: [0, d.spineOff + d.spineLength * 0.15, d.torsoDepth * 0.55],
+    tabard_1: [0, -link, 0],
   };
   const dims = {
     height: H, hipHeight, spineLength: d.spineLength, chestLength: d.chestLength, neckLength: d.neckLength,
     headSize: d.headSize, shoulderWidth: d.shoulderWidth, upperArmLength: d.upperArm, lowerArmLength: d.lowerArm,
     handLength: d.hand, hipWidth: d.hipWidth, upperLegLength: d.upperLeg, lowerLegLength: d.lowerLeg,
     footLength: d.foot, torsoWidth: d.torsoWidth, torsoDepth: d.torsoDepth, ankleHeight: d.ankle,
+    capeLink: link, capeLength: link * 3, tabardLength: link * 2,
   };
   return { off, dims };
 }
@@ -192,8 +202,10 @@ export function createRig(type, options = {}) {
 
 function finish(type, options, bones, ordered, dims) {
   const root = bones.root;
-  const skeleton = new THREE.Skeleton(ordered);
   root.updateMatrixWorld(true);
+  // Bones must be at their final rest positions BEFORE the skeleton computes its bone inverses,
+  // otherwise skinned meshes bind against identity matrices.
+  const skeleton = new THREE.Skeleton(ordered);
   return { type, options: { ...options }, root, bones, skeleton, dims };
 }
 
@@ -231,3 +243,9 @@ export function createSkeletonHelper(rig) {
   helper.renderOrder = 999;
   return helper;
 }
+
+// Phase 6 tools (implemented in sibling files, re-exported so the contract API stays in index.js).
+export { skinGeometry, getSkinSegments, SKIN_DEFAULTS } from './skin.js';
+export { solveTwoBoneIK } from './ik.js';
+export { getRagdollSpec } from './ragdoll.js';
+export { createTestBodyGeometry, bendRig } from './testbody.js';

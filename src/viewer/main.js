@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { UNIT_VISUALS, BUILDING_VISUALS, PROP_VISUALS, ITEM_VISUALS, TEAM_COLORS, HUMANOID_BUILDS, MOUNT_KINDS } from '../contracts.js';
-import { createRig, createSkeletonHelper, baseHeight } from '../rig/index.js';
+import { createRig, createSkeletonHelper, baseHeight, skinGeometry, createTestBodyGeometry, solveTwoBoneIK, getSkinSegments } from '../rig/index.js';
 
 const q = new URLSearchParams(location.search);
 const P = (k, d = null) => (q.has(k) ? q.get(k) : d);
@@ -66,6 +66,17 @@ let teamColor = TEAM[teamIdx];
 const frozenT = P('t') !== null ? parseFloat(P('t')) : null;
 const showSkel = P('skeleton') === '1';
 let animName = P('anim');
+const showSkin = P('skin') === '1';        // weight-colour debug for every SkinnedMesh
+const showIK = P('ik') === '1';            // two-bone IK demo (feet on a tilted plane, hand reaching a target)
+const skinTest = P('skintest') === '1' || (showSkin && !P('unit') && !P('gallery'));  // skinned capsule test body on bare rigs
+// bend=<deg> bends elbows/knees/shoulders/hips together, or bend=elbow:90,knee:45,shoulder:30,hip:60
+function bendAngles() {
+  const b = P('bend'); if (b === null) return null;
+  const o = { elbow: 0, knee: 0, shoulder: 0, hip: 0 };
+  if (/^[\d.]+$/.test(b)) for (const k of Object.keys(o)) o[k] = parseFloat(b) * Math.PI / 180;
+  else for (const part of b.split(',')) { const [k, v] = part.split(':'); if (k in o) o[k] = parseFloat(v) * Math.PI / 180; }
+  return o;
+}
 
 // ---------------------------------------------------------------- placeholders
 const phMat = new THREE.MeshStandardMaterial({ color: 0xc8b890, flatShading: true });
@@ -132,6 +143,134 @@ function addPlaceholders(rig) {
   }
 }
 
+// ---------------------------------------------------------------- skinning debug / test body
+// Flat cloth panel (cape behind the back or tabard in front) as a dense grid in rest pose.
+function clothGeometry(rig, kind) {
+  const D = rig.type === 'mounted' ? rig.dims.rider : rig.dims;
+  const pre = rig.type === 'mounted' ? 'rider_' : '';
+  const b0 = rig.bones[pre + (kind === 'cape' ? 'cape_0' : 'tabard_0')];
+  const p = new THREE.Vector3(); let n = b0; while (n && n.isBone) { p.add(n.position); n = n.parent; }
+  const w = D.torsoWidth * (kind === 'cape' ? 1.25 : 0.7), h = kind === 'cape' ? D.capeLength + 0.05 : D.tabardLength + 0.05;
+  const geo = new THREE.PlaneGeometry(w, h, 14, 30);
+  geo.translate(0, -h / 2 + 0.04, 0);
+  if (kind === 'cape') geo.rotateY(Math.PI);          // faces backwards (-Z)
+  geo.translate(p.x, p.y, p.z + (kind === 'cape' ? -0.03 : 0.03));
+  return geo;
+}
+
+function addSkinTest(rig, group) {
+  const pre = rig.type === 'mounted' ? 'rider_' : '';
+  const mat = new THREE.MeshStandardMaterial({ color: 0xd8b890, roughness: 0.7 });
+  group.add(skinGeometry(rig, createTestBodyGeometry(rig), { material: mat, name: 'testbody' }));
+  rig.bones.root.updateMatrixWorld(true);
+  if (P('cloth') === '1') {
+    const cm = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, side: THREE.DoubleSide });
+    group.add(skinGeometry(rig, clothGeometry(rig, 'cape'), { material: cm(0xa02030), cloth: 'cape', name: 'cape' }));
+    group.add(skinGeometry(rig, clothGeometry(rig, 'tabard'), { material: cm(0x2040a0), cloth: 'tabard', name: 'tabard' }));
+    // swing the cloth chains so the weights are visible
+    for (let i = 0; i < 3; i++) rig.bones[`${pre}cape_${i}`].rotation.x = 0.3;
+    for (let i = 0; i < 2; i++) rig.bones[`${pre}tabard_${i}`].rotation.x = -0.3;
+  }
+  const a = bendAngles();
+  if (a) {
+    for (const s of ['L', 'R']) {
+      rig.bones[`${pre}upperArm_${s}`].rotation.x = -a.shoulder; rig.bones[`${pre}lowerArm_${s}`].rotation.x = -a.elbow;
+      rig.bones[`${pre}upperLeg_${s}`].rotation.x = -a.hip; rig.bones[`${pre}lowerLeg_${s}`].rotation.x = a.knee;
+    }
+  }
+  rig.root.updateMatrixWorld(true);
+}
+
+// Replace the materials of all SkinnedMeshes under `root` with vertex colours showing the dominant bone.
+function applySkinDebug(root, rig) {
+  const bones = rig.skeleton.bones;
+  const cols = bones.map((b, i) => new THREE.Color().setHSL((i * 0.381966) % 1, 0.85, 0.5));
+  let found = 0;
+  root.traverse((m) => {
+    if (!m.isSkinnedMesh) return;
+    found++;
+    const g = m.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, n = si.count;
+    const col = new Float32Array(n * 3);
+    for (let v = 0; v < n; v++) for (let k = 0; k < 4; k++) {
+      const w = sw.getComponent(v, k); if (!w) continue;
+      const c = cols[si.getComponent(v, k)];
+      col[v * 3] += c.r * w; col[v * 3 + 1] += c.g * w; col[v * 3 + 2] += c.b * w;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    m.material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  });
+  // legend of the bones that carry weight
+  const used = new Set();
+  root.traverse((m) => { if (m.isSkinnedMesh) { const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight; for (let v = 0; v < si.count; v++) for (let k = 0; k < 4; k++) if (sw.getComponent(v, k) > 0.05) used.add(si.getComponent(v, k)); } });
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;top:8px;right:8px;background:rgba(10,12,18,.8);padding:6px 8px;border-radius:6px;font:11px monospace;z-index:5;columns:2;';
+  for (const i of [...used].sort((a, b) => a - b)) el.innerHTML += `<div><span style="display:inline-block;width:10px;height:10px;background:#${cols[i].getHexString()};margin-right:4px"></span>${bones[i].name}</div>`;
+  document.body.appendChild(el);
+  if (!found) showError('skin', 'no SkinnedMesh in the scene (the modeler has not skinned this asset yet)');
+}
+
+// ---------------------------------------------------------------- IK demo
+// Feet are planted on a tilted plane (pelvis drops to the lower foot, the other knee bends) and the
+// right hand follows an orbiting target with a pulsing blend weight.
+function setupIK(it) {
+  const rig = it.rig; if (!rig) return;
+  const mounted = rig.type === 'mounted';
+  const pre = mounted ? 'rider_' : '';
+  const D = mounted ? rig.dims.rider : rig.dims;
+  const tilt = THREE.MathUtils.degToRad(parseFloat(P('tilt', '22')));
+  const slope = Math.tan(tilt);
+  const plane = new THREE.Mesh(new THREE.BoxGeometry(3, 0.06, 2.4), new THREE.MeshStandardMaterial({ color: 0x8a7a60 }));
+  plane.rotation.z = tilt; plane.position.y = -0.03; plane.receiveShadow = true; plane.castShadow = true;
+  it.obj.add(plane);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff3030 }));
+  it.obj.add(ball);
+  const planeH = (x) => x * slope;
+  const normal = new THREE.Vector3(-Math.sin(tilt), Math.cos(tilt), 0);
+  const restFoot = {};
+  const v = new THREE.Vector3(), tgt = new THREE.Vector3(), pole = new THREE.Vector3(), hip = new THREE.Vector3();
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+  const base = rig.type === 'mounted' ? null : rig.bones.root;
+  let t = 0;
+  it.post = (dt) => {
+    t += dt;
+    if (!base) return;
+    base.updateMatrixWorld(true);
+    for (const s of ['L', 'R']) {
+      const foot = rig.bones[`foot_${s}`];
+      if (!restFoot[s]) { foot.getWorldPosition(v); restFoot[s] = v.clone(); }
+    }
+    // pelvis follows the lower foot of the plane (relative to rest, bone positions are in rig space)
+    const hL = planeH(restFoot.L.x), hR = planeH(restFoot.R.x);
+    const drop = Math.min(hL, hR);
+    if (!it.hipsRest) it.hipsRest = rig.bones.hips.position.y;
+    rig.bones.hips.position.y = it.hipsRest + drop * 0.999;
+    rig.root.updateMatrixWorld(true);
+    for (const s of ['L', 'R']) {
+      const foot = rig.bones[`foot_${s}`];
+      foot.getWorldPosition(v);
+      tgt.set(restFoot[s].x, planeH(restFoot[s].x) + D.ankleHeight, restFoot[s].z);
+      // keep the foot above the plane while the animation lifts it
+      if (animName) tgt.y = Math.max(tgt.y, v.y + planeH(v.x) * 0.0);
+      rig.bones[`upperLeg_${s}`].getWorldPosition(hip);
+      pole.copy(hip).add(new THREE.Vector3(0, -0.2, 1));
+      solveTwoBoneIK(rig, `upperLeg_${s}`, `lowerLeg_${s}`, `foot_${s}`, tgt, pole, 1);
+      // flat on the plane: foot up axis = plane normal
+      foot.parent.getWorldQuaternion(qa);
+      qb.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+      foot.quaternion.copy(qa.invert().multiply(qb));
+      foot.updateMatrixWorld(true);
+    }
+    // right hand reaches an orbiting target; the blend weight pulses between animation and IK
+    const arm = rig.bones.upperArm_R; arm.getWorldPosition(hip);
+    const reach = (D.upperArmLength + D.lowerArmLength) * 0.85;
+    ball.position.set(hip.x - 0.1 + Math.cos(t * 1.3) * 0.25, hip.y - 0.1 + Math.sin(t * 1.3) * 0.35, hip.z + reach * 0.75);
+    tgt.copy(ball.position);
+    pole.copy(hip).add(new THREE.Vector3(-0.5, -0.3, -0.7));
+    const wgt = frozenT !== null ? 1 : 0.5 + 0.5 * Math.sin(t * 0.8);
+    solveTwoBoneIK(rig, 'upperArm_R', 'lowerArm_R', 'hand_R', tgt, pole, wgt);
+  };
+}
+
 // ---------------------------------------------------------------- items
 const items = [];   // { obj, mixerUpdate?, label, width }
 const labels = [];
@@ -144,12 +283,14 @@ async function makeRigItem(type, opts, label) {
   if (type === 'humanoid' && o.heightScale) o.height = baseHeight(o.build || 'normal') * o.heightScale;
   delete o.heightScale;
   const rig = createRig(type, o);
-  addPlaceholders(rig);
   const g = new THREE.Group(); g.add(rig.root);
+  if (skinTest) addSkinTest(rig, g); else addPlaceholders(rig);
   const defLabel = type === 'mounted' ? `${opts.mount}+${opts.riderBuild}` : `${opts.build}${opts.heightScale && opts.heightScale !== 1 ? ` x${opts.heightScale}` : ''}`;
   const it = { obj: g, height: rig.dims.height, width: type === 'mounted' ? 2.4 : Math.max(1.4, rig.dims.shoulderWidth * 2.2), rig, label: label ?? defLabel };
   await setupAnim(it, null, rig);
   if (showSkel) { const h = createSkeletonHelper(rig); scene.add(h); }
+  if (showSkin) applySkinDebug(g, rig);
+  if (showIK) setupIK(it);
   return it;
 }
 
@@ -162,6 +303,8 @@ async function makeUnitItem(id) {
   const it = { obj: m.root, height: m.height || m.rig.dims.height, width: m.rig.type === 'mounted' ? 2.4 : 1.4, rig: m.rig, model: m, label: id };
   await setupAnim(it, m, m.rig);
   if (showSkel) scene.add(createSkeletonHelper(m.rig));
+  if (showSkin) applySkinDebug(m.root, m.rig);
+  if (showIK) setupIK(it);
   return it;
 }
 
@@ -312,10 +455,13 @@ function setCam(preset, ext, h, wide) {
   const fov = camera.fov * Math.PI / 180;
   const hf = 2 * Math.atan(Math.tan(fov / 2) * camera.aspect);
   const d = Math.max(wide ? ext / 2 / Math.tan(hf / 2) * 1.1 : 0, h * 1.6 / Math.tan(fov / 2), 4.5) + (wide ? 2 : 0);
-  const dirs = { front: [0, 0.05, 1], side: [1, 0.05, 0], top: [0, 1, 0.001], iso: [0.8, 0.7, 1] };
+  const dirs = { front: [0, 0.05, 1], back: [0.3, 0.2, -1], side: [1, 0.05, 0], top: [0, 1, 0.001], iso: [0.8, 0.7, 1] };
   const v = new THREE.Vector3(...(dirs[preset] || dirs.iso)).normalize();
-  camera.position.copy(c).addScaledVector(v, d);
-  controls.target.copy(c); controls.update();
+  camera.position.copy(c).addScaledVector(v, d / (parseFloat(P('zoom', '1')) || 1));
+  if (P('look')) c.y = parseFloat(P('look'));
+  controls.target.copy(c);
+  if (P('look')) camera.position.y += parseFloat(P('look')) - h * 0.45;
+  controls.update();
 }
 
 // ---------------------------------------------------------------- panel
@@ -336,8 +482,10 @@ function buildPanel() {
   sel('item', ['', ...itemIds], P('item') || '', (v) => v && goMode('item', v));
   sel('anim', ['', 'idle', 'walk', 'attack', 'work', 'die'], animName || '', (v) => go('anim', v));
   sel('team', TEAM.map((_, i) => String(i)), String(teamIdx), (v) => go('team', v));
-  sel('cam', ['iso', 'front', 'side', 'top'], P('cam', 'iso'), (v) => go('cam', v));
+  sel('cam', ['iso', 'front', 'back', 'side', 'top'], P('cam', 'iso'), (v) => go('cam', v));
   sel('skeleton', ['0', '1'], showSkel ? '1' : '0', (v) => go('skeleton', v));
+  sel('skin (weights)', ['0', '1'], showSkin ? '1' : '0', (v) => go('skin', v));
+  sel('ik demo', ['0', '1'], showIK ? '1' : '0', (v) => go('ik', v));
 }
 
 // ---------------------------------------------------------------- loop
@@ -352,6 +500,7 @@ function tick() {
     if (frozenT !== null) { if (!it.frozen) { it.update(0); it.update(frozenT); it.frozen = true; } }
     else it.update(dt);
   }
+  for (const it of current) if (it.post) it.post(dt);
   if (artScene && artScene.update) artScene.update(controls.target);
   scene.updateMatrixWorld(true);
   renderer.render(scene, camera);
