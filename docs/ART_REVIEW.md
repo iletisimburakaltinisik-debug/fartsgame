@@ -1,33 +1,25 @@
-# Art Review 1 (art director)
+# Art Review 3 (final wave C, art director)
 
-Screenshots: viewer units/buildings galleries and `index.html?auto=orc,human&seconds=120&aivsai=1`. Neither viewer nor game use `src/art` yet, so colours below are judged against the Bible. No elevation is visible yet in the game (flat map).
+Screenshots: game (orc/undead AI 200 s, human/orc 60 s, low cam over cliffs), viewer galleries units/buildings/items, orc_hero and orc_brute walk close-ups.
 
-## Scene / lighting (setupScene fixes)
-1. [engineer][rigger] Replace the ad-hoc lights and background in both game and viewer with `setupScene(scene, renderer, { quality })` and call `update(cameraTarget)` each frame. Current look is a flat desaturated olive (about #4a5a35) grass with a navy-grey sky and black-ish shadows; setupScene gives ACES tone mapping at exposure 1.1, warm sun ffe2a8 at 3.1, sky/ground hemisphere 8cc8ff/d8a860, violet fill and a gradient sky. Set camera far >= 700 (sky dome radius 600).
-2. [rigger] Viewer ground and grid: grid lines too faint/dark and ground colour is dim olive; use TERRAIN.grassLow 4fc23a and `PALETTES` backdrop; the viewer sky is a dark navy slab. Viewer must use setupScene so models are judged under the real light.
-3. [rigger] Viewer errors at the bottom: `buildUnitModel: unknown unit` for human_hero, orc_hero, undead_hero, neutral_bandit/ogre/golem (modeler wave B, expected). Make the gallery skip them gracefully and keep labels readable (labels overlap: human_archer/human_mage; increase unit spacing to 3 m or stagger rows).
-4. [engineer] Terrain colour: game grass is washed yellow-grey (about #9aa878). Use TERRAIN.levels[level].grass (4fc23a / 8ad03a / c8d44a) with per-vertex +/-6% noise, dirt patches b07838 around buildings, and height tint. Add the cliff-face colour ramp (6b4a3a to 3f2a28) and 0.35 m rim in `levels[n].rim`.
-5. [engineer] HUD: brown panel works but is dull; apply `applyUITheme` and swap gold to ffd54a, panel gradient 5a3f24 to 2c1d10, text fff3d0. Minimap grass should use the band colours and show cliffs as dark lines. Info panel empty state is fine but text colour d8c8a0 is too dim.
-6. [engineer] Shadows are heavy black blobs and hard; setupScene gives soft PCF with violet fill, so shadow darkness reads at about 65% instead of 90%.
+## Fixed since Review 1 (done, do not redo)
+Scene uses setupScene + sky/fog (1); viewer ground and lights (2); bright vivid grass bands (4); softer shadows (6); team colour area on units (7); orc/undead/human palettes (8); stocky orc rig + arms (9, 10); waddle (11); wolf rider (12); caster orbs (13); heroes with aura/gold (14); undead/human/orc buildings, foot rings (15-17); tree tints, selection rings, gold hero ring (20); elevation bands, rims, ramps (22); HUD theme applied (5).
+Wave C [art] changes: plateau colours (see below), cliff/dirt/forest-floor colours, exposure 1.1 -> 1.0, sun 3.1 -> 2.8, heightTint 0.12 -> 0.04, HUD text-dim/line/panel brighter.
 
-## Units (viewer)
-7. [modeler] All units read too small and low-contrast at iso zoom: team colour (blue patch) is only a small belt/cape piece. Make team colour cover at least 30% of each humanoid's visible surface: tabard/robe/cape, shoulder cloth, shield face; orcs: big loincloth + shoulder banner + stripes.
-8. [modeler] Palette: orc skin is a muddy olive green; use PALETTES.orc.skin 5fc02a (shade 3f8f1c), red-orange cloth c8421f/d2552a, bone/tusks fff0c8. Undead are almost black (3a3a4a); lift to skin f2eed6 bone, robes 7a2fd0 on 2a1850, glow 5dffa8. Humans: tabard 2f6fe0 + white e8eef8 + gold ffc83a trim.
-9. [rigger] orc_brute and other `bulky` orcs look like normal humans with a green tint. Apply the Bible stocky multipliers in RIG_PROPORTIONS.humanoid.bulky: torsoWidth 0.25 to 0.39 (x1.55), torsoDepth 0.15 to 0.20, shoulderWidth 0.31 to 0.46, upperLeg 0.205 to 0.15, lowerLeg 0.19 to 0.133, hipWidth 0.13 to 0.195, neckLength 0.03 to 0.015, headSize 0.135 to 0.105 (re-normalised to 2.0 m total; legs become short, torso dominant), upperArm 0.19, lowerArm 0.17 to 0.21 (the rig will normalise, so keep arm radius in models).
-10. [modeler] Orc arms: forearm radius to about 0.20 m (x2.1), fist 0.22 m, upper arm radius 0.15 m; arms reach the knees. Head small (0.78x) with forward jut 0.08 m and tusks 0.10 m long, ivory fff0c8. Add spiked shoulder pad on brute, hunch.
-11. [animator] Orcs walk like humans. Implement the waddle: pelvis roll +/-9 deg, counter-roll +/-6 deg, bounce 0.05 m at double stride frequency, feet 0.18 m wider, arm swing +/-45 deg, stride 0.85 s, head bob. Undead: jerky (stepped timing, head twitch). See Bible section 4.
-12. [modeler] Wolf rider: grey wolf blanket blue only; make wolf warmer brown-grey 8a7a6a with a bright team saddle cloth. Human knight caparison is good (large team area) - keep as the benchmark.
-13. [modeler] Casters need brighter glow: crystal/orb materials via makeMaterial(c,'glow'), orb 0.14 m radius minimum so it reads from RTS camera. Orc shaman orb currently small.
-14. [modeler] Heroes (not built yet): 1.15x height, gold trim on all pieces, coloured aura ring (faction glow, radius 1.1 m), shoulders x1.1, weapon x1.3.
+## Decision: pale-sand base plateaus
+Not right. Cause: level-2 grass was c8d44a (golden) and then lerped up to 85% toward dirt b07838 across a 5-11 cell zone, then ACES lightened it to beige. Fix (done in src/art): level colours are now all green (L0 3fb83a, L1 7ad838, L2 90dc3c), TERRAIN.dirt is an olive-lime yard 8fa23a (reads as trampled meadow, not sand), exposure lowered. Bases stay clearly green and still lighter than the lowlands. Remaining engineer part is item 2.
 
-## Buildings (viewer)
-15. [modeler] Undead buildings are near-black purple (about #1c1830) with tiny blue banners: lighten stone to 4a4560 with vivid purple 7a2fd0 roofs, bone ivory f2eed6 trims and green glow windows 5dffa8; team colour banners at least 15% area.
-16. [modeler] Human hall is grey stone with small blue accents; use stone dcd6c8, roofs 2b6fd8, gold ffc83a finials, bigger team banners. Orc buildings: all brown; add red-orange c8421f hide panels, yellow bone/skull accents ffd23a and green flags; make orc_hall roof a visible slab with spikes (currently a flat brown box).
-17. [modeler] Buildings sit flat and blend with the ground in colour (brown on olive). Add a darker or lighter foot ring (dirt b07838 patch, 0.4 m larger than footprint) so every building has a clear base; keep within the footprint per engineer note.
-18. [modeler] Farm/tower/farm silhouettes are tiny against the hall: scale heights per footprint (hall 8.7 m is right; tower 2x2 should be at least 5 m, farm 3 m).
-
-## Game
-19. [engineer] Selection and health bars: green bar is fine; add team-colour ground ring under selected units (bright, 2.5 px), gold ring for heroes. Units overlap into a green/blue blob (right-hand cluster): enforce separation radius.
-20. [engineer] Trees: leaves are grey-green low-poly (about #5a7a58 facets). Use TERRAIN.treeLeaf (2faa3a 1f8a38 6ac83a 3a9a50), trunk 7a4a24, per-instance tint +/-5%, sunlit top faces. Rocks 9a96a8 with warm rim. Gold mine highlight ffcc20 with a glow.
-21. [engineer] Map edge shows a flat black void at left; fill with fog colour bfe2ff beyond the map or a darker cliff border ring (cliffDark 3f2a28) with trees.
-22. [engineer] Elevation: when plateaus land, shade each band with TERRAIN.levels, add the rim line and dark cliff faces, and ramps ramp c8944a so heights read at iso zoom; check at camera distance max.
+## Still hurts the look (priority order)
+1. [engineer][S] Cliff walls smear: wall vertices share colours with the grass rim above, so a tan/yellow gradient runs down every cliff (very visible at cam=60,60,18). Paint the wall triangles per face (non-indexed, already) with flat `levels[n].cliff` (5a3a30..70483a) multiplied 0.8..1.0 by a height ramp, and only the top 0.35 m with `rim`. Do not blend across the wall.
+2. [engineer][S] Dirt zone too big and strong: cap `dirtAmt` at 0.45 (was 0.85) and shrink the falloff radius 5..11 -> 4..8 cells, keeping the yard around the hall and mine only.
+3. [engineer][S] Map-edge skirt is a flat forestFloor plane with a hard edge, reads as a flat green void (cam 100,100,40). Use 0x1c5a26 darker, extend the tree border to 3 rows, or fade with fog near 60..200 on the skirt material.
+4. [rigger][S] orc_hero in the viewer shows two overlapping models/heads (doubled shoulder pads and helmets at `?unit=orc_hero`). Check the viewer adds the model twice or the hero is built with a duplicate rig; the game shows a single hero.
+5. [modeler][M] Orc hero/brute readability at RTS zoom: team colour is only the loincloth and one shoulder; add a 0.5 x 0.6 m team banner/tabard front panel or paint both shoulder pads in team colour (area to >=25%). Weapon blades are near-black navy 1a1f3a; use steel c8d0e0 with a team-colour edge so the silhouette pops against dark forest.
+6. [modeler][M] Undead buildings and units are dark and low value against dark green forest at distance (undead_hall dark body 3a3550). Raise stone to 5a5478 and add a glow window emissive 5dffa8 on all four sides; undead_farm and barracks purple is good, keep.
+7. [modeler][S] Human footmen/workers: team blue 2f6fe0 is OK but the humans' white tabard barely visible; scale worker/swordsman tabard +30% width. Neutral golem is grey-beige (b8b09a) and blends with rocks: tint toward moss 7a9a5a with orange glow eyes.
+8. [engineer][M] Unit cluster blobs: orc blobs of 6+ units overlap into one green mass (g1). Separation radius to 0.9 m for infantry and 1.4 m for heroes, plus selection ring outline 2 px dark under the team ring.
+9. [engineer][S] Info panel empty state is large flat brown; add a subtle top inner highlight (--line c08a3a 1 px) and use `--text-dim` efc0b4 (now brighter); minimap grass is now green but forests are near-black (use forestFloor 24742c lightened 15% on the minimap only).
+10. [animator][S] Orc waddle looks good in the walk close-up; idle weapon (brute axe) clips through the shoulder pad: lower hand_R by 4 cm in idle and rotate tilt 0.1 rad outward.
+11. [rigger][S] Viewer unit gallery labels still overlap in the human cluster (human_archer/human_mage): spread to 3.2 m spacing or alternate label offsets.
+12. [modeler][S] Items are tiny in the iso gallery (0.5 m); at RTS zoom scale ground items x1.6 and make the glint star 0.3 m so loot is findable.
+13. [art][done-in-code, verify visually in engine] Tree leaf palette is fine; if forests still read too dark after the exposure change, raise TERRAIN.treeLeaf[1] 1f8a38 -> 2a9a40.

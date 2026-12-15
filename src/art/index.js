@@ -76,19 +76,19 @@ export const TEAM_COLORS_VIVID = [0x1f6bff, 0xff2a2a, 0x22d040, 0xffd014, 0xb040
 // ---------------------------------------------------------------------------
 export const TERRAIN = {
   grassLow: 0x4fc23a,     // level 0 lush green
-  grassMid: 0x8ad03a,     // level 1 yellow-green
-  grassHigh: 0xc8d44a,    // level 2 warm golden meadow
+  grassMid: 0x7ad838,     // level 1 bright lime
+  grassHigh: 0x90dc3c,    // level 2 sunlit spring green (never beige)
   grassDark: 0x2f9a30,    // patches / shaded low areas
   levels: [
-    { grass: 0x4fc23a, grassAlt: 0x3aa832, cliff: 0x6b4a3a, rim: 0x9cdc5a },
-    { grass: 0x8ad03a, grassAlt: 0x72bc34, cliff: 0x7a5238, rim: 0xd4e868 },
-    { grass: 0xc8d44a, grassAlt: 0xb4c240, cliff: 0x8a5a3a, rim: 0xfff0a0 },
+    { grass: 0x3fb83a, grassAlt: 0x2fa034, cliff: 0x70483a, rim: 0x9cdc5a },
+    { grass: 0x7ad838, grassAlt: 0x62c434, cliff: 0x6a4432, rim: 0xc8f070 },
+    { grass: 0x90dc3c, grassAlt: 0x8ed036, cliff: 0x5e3c30, rim: 0xd4f878 },
   ],
-  dirt: 0xb07838,
-  dirtDark: 0x7a4a24,
+  dirt: 0x8fa23a,         // trampled meadow yard (olive-lime), NOT tan: bases stay green
+  dirtDark: 0x6a7a28,
   road: 0xd2a45a,
   sand: 0xf0d080,
-  cliff: 0x6b4a3a,        // dark warm rock face
+  cliff: 0x5a3a30,        // dark warm rock face
   cliffDark: 0x3f2a28,    // base of cliff (shadowed)
   cliffTop: 0xa88a60,     // lighter rim stone
   ramp: 0xc8944a,
@@ -96,13 +96,13 @@ export const TERRAIN = {
   waterDeep: 0x1560c8,
   waterFoam: 0xd8f4ff,
   snow: 0xf4faff,
-  forestFloor: 0x2f8a2a,
+  forestFloor: 0x24742c,
   treeLeaf: [0x2faa3a, 0x1f8a38, 0x6ac83a, 0x3a9a50],
   treeTrunk: 0x7a4a24,
   rock: 0x9a96a8,
   goldOre: 0xffcc20,
   blight: 0x6a3a9a,       // undead corrupted ground
-  heightTint: 0.12,       // vertex-colour lightening per metre of height (0..1 scale per 2 m)
+  heightTint: 0.04,       // vertex-colour lightening per metre of height (0..1 scale per 2 m)
   rimWidth: 0.35,         // metres of light rim along cliff top edge
 };
 
@@ -115,11 +115,11 @@ export const UI_THEME = {
   '--wood1': '#3a2412',
   '--wood2': '#5a3a1e',
   '--stone': '#34323c',
-  '--line': '#9a6a30',
-  '--panel-top': '#5a3f24',
+  '--line': '#c08a3a',
+  '--panel-top': '#6a4a2a',
   '--panel-bottom': '#2c1d10',
   '--text': '#fff3d0',
-  '--text-dim': '#d8c8a0',
+  '--text-dim': '#efe0b4',
   '--hp-high': '#3cdc3c',
   '--hp-mid': '#ffd020',
   '--hp-low': '#ff3030',
@@ -174,8 +174,8 @@ export function makeMaterial(color, kind = 'matte') {
 // Lighting values (also documented in ART_BIBLE.md)
 // ---------------------------------------------------------------------------
 export const LIGHTING = {
-  exposure: 1.1,
-  sun: { color: 0xffe2a8, intensity: 3.1, dir: [-0.55, 1.0, 0.45] },  // warm, from front-left
+  exposure: 1.0,
+  sun: { color: 0xffe2a8, intensity: 2.8, dir: [-0.55, 1.0, 0.45] },  // warm, from front-left
   hemi: { sky: 0x8cc8ff, ground: 0xd8a860, intensity: 1.15 },
   fog: { color: 0xbfe2ff, near: 90, far: 330 },
   shadowTint: 0x5a50a0,
