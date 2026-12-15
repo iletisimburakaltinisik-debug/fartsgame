@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bannerfall - Wars of the Three Realms</title>
+<link rel="stylesheet" href="/src/game/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<canvas id="bars"></canvas>
+<div id="selbox"></div>
+<div id="hud" style="display:none">
+  <div id="topbar">
+    <div class="res"><span class="ico gold"></span><b id="r-gold">0</b></div>
+    <div class="res"><span class="ico lumber"></span><b id="r-lumber">0</b></div>
+    <div class="res"><span class="ico supply"></span><b id="r-supply">0 / 0</b></div>
+    <div class="res faction" id="r-faction"></div>
+    <div class="spacer"></div>
+    <div class="res clock" id="r-clock">0:00</div>
+    <button id="btn-sound" class="tbtn">Sound: On</button>
+    <button id="btn-menu" class="tbtn">Menu (Esc)</button>
+  </div>
+  <div id="toasts"></div>
+  <div id="bottom">
+    <div id="mmbox" class="panel"><canvas id="minimap"></canvas></div>
+    <div id="info" class="panel"></div>
+    <div id="card" class="panel"></div>
+  </div>
+  <div id="tip"></div>
+</div>
+<div id="overlay"></div>
+<div id="loading">Raising the banners...</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

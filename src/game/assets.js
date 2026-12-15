@@ -6,11 +6,14 @@ import { UNIT_VISUALS, BUILDING_VISUALS, PROP_VISUALS, CELL_SIZE } from '../cont
 let Models = null, Anim = null;
 export const assetStatus = { models: 'placeholder', anim: 'none', errors: [] };
 
+// import.meta.glob tolerates modules that do not exist yet (empty result).
+const modelsGlob = import.meta.glob('../models/index.js');
+const animGlob = import.meta.glob('../anim/index.js');
+
 export async function loadAssets() {
-  try { Models = await import('../models/index.js'); assetStatus.models = 'ok'; }
-  catch (e) { assetStatus.errors.push('models: ' + e.message); console.warn('[assets] models unavailable', e); }
-  try { Anim = await import('../anim/index.js'); assetStatus.anim = 'ok'; }
-  catch (e) { assetStatus.errors.push('anim: ' + e.message); console.warn('[assets] anim unavailable', e); }
+  const m = modelsGlob['../models/index.js'], a = animGlob['../anim/index.js'];
+  if (m) { try { Models = await m(); assetStatus.models = 'ok'; } catch (e) { assetStatus.errors.push('models: ' + e.message); console.warn('[assets] models unavailable', e); } }
+  if (a) { try { Anim = await a(); assetStatus.anim = 'ok'; } catch (e) { assetStatus.errors.push('anim: ' + e.message); console.warn('[assets] anim unavailable', e); } }
 }
 
 const matCache = new Map();
@@ -53,7 +56,7 @@ export function makeBuildingVisual(id, teamColor) {
   }
   const [w, d] = BUILDING_VISUALS[id].footprint;
   const role = id.split('_')[1];
-  const h = { hall: 6, barracks: 4, farm: 2.5, tower: 6 }[role];
+  const h = { hall: 6, barracks: 4, farm: 2.5, tower: 6 }[role] || 5;
   const g = new THREE.Group();
   const m = new THREE.Mesh(new THREE.BoxGeometry(w * CELL_SIZE * 0.9, h, d * CELL_SIZE * 0.9), mat(0x8a7a6a));
   m.position.y = h / 2; m.castShadow = m.receiveShadow = true; g.add(m);

@@ -1,0 +1,255 @@
+// Humanoid clips: idle, walk, work, die and the attack styles.
+// Poses are authored with a shorthand ("spec") and expanded to bone eulers by pose().
+//   uL uR  upper arm [x,y,z]      lL lR  elbow x (or [x,y,z])     hL hR  hand [x,y,z]
+//   sp ch nk hd  spine/chest/neck/head [x,y,z]    hp hips rotation [x,y,z]
+//   ulL ulR upper leg [x,y,z]     llL llR knee x    fL fR foot extra x (added to auto flat-foot)
+//   h  hips position offset [dx,dy,dz] (metres)
+import { sampleKeys, sin, cos, pos as pz, buildClip } from './keys.js';
+
+export const LEG_KEYS = ['ulL', 'ulR', 'llL', 'llR', 'fL', 'fR', 'h', 'hp'];
+
+const arr = (v) => (v == null ? null : Array.isArray(v) ? v.slice() : [v, 0, 0]);
+
+// build: 'normal' | 'bulky' | 'thin'
+export function pose(s, build = 'normal', pre = '') {
+  const p = {};
+  const set = (bone, v) => { const a = arr(v); if (a) p[pre + bone] = a; };
+  set('upperArm_L', s.uL); set('upperArm_R', s.uR);
+  set('lowerArm_L', s.lL); set('lowerArm_R', s.lR);
+  set('hand_L', s.hL); set('hand_R', s.hR);
+  set('spine', s.sp); set('chest', s.ch); set('neck', s.nk); set('head', s.hd);
+  set('hips', s.hp);
+  set('upperLeg_L', s.ulL); set('upperLeg_R', s.ulR);
+  set('lowerLeg_L', s.llL); set('lowerLeg_R', s.llR);
+  const ul = (v) => (arr(v) || [0, 0, 0])[0];
+  const kn = (v) => (arr(v) || [0, 0, 0])[0];
+  if (s.ulL != null || s.llL != null || s.fL != null) set('foot_L', [-(ul(s.ulL) + kn(s.llL)) + (s.fL || 0), 0, 0]);
+  if (s.ulR != null || s.llR != null || s.fR != null) set('foot_R', [-(ul(s.ulR) + kn(s.llR)) + (s.fR || 0), 0, 0]);
+  if (build === 'bulky') {
+    const add = (bone, x) => { const k = pre + bone; (p[k] || (p[k] = [0, 0, 0]))[0] += x; };
+    add('spine', 5); add('chest', 7); add('neck', 6); add('head', -8);
+    for (const b of ['upperArm_L', 'upperArm_R']) { const k = pre + b; (p[k] || (p[k] = [0, 0, 0])); p[k][2] += b.endsWith('L') ? 7 : -7; }
+  }
+  return p;
+}
+
+export function makeKey(spec, build, pre = '') {
+  const k = { t: spec.t, p: pose(spec, build, pre), pos: {}, bl: spec.bl };
+  if (spec.h) k.pos[pre + 'hips'] = spec.h.slice();
+  return k;
+}
+export const keysFrom = (specs, build, pre = '') => specs.map((s) => makeKey(s, build, pre));
+
+// ---------------------------------------------------------------------------
+// Arm "hold" per attack style, used by idle and (reduced swing) walk.
+// ---------------------------------------------------------------------------
+export const HOLD = {
+  sword: { uL: [-12, 0, 6], lL: -50, uR: [-22, 0, -6], lR: -45 },
+  axe2h: { uL: [-38, 0, -8], lL: -50, uR: [-38, 0, 8], lR: -48 },
+  bow:   { uL: [-30, 0, 4], lL: -30, uR: [-12, 0, -8], lR: -40 },
+  throw: { uL: [-8, 0, 6], lL: -25, uR: [-14, 0, -8], lR: -40 },
+  lance: { uL: [-30, 0, 4], lL: -55, uR: [-25, 0, -8], lR: -60 },
+  cast:  { uL: [-14, 0, 6], lL: -35, uR: [-22, 0, -8], lR: -42 },
+};
+const holdOf = (style) => HOLD[style] || HOLD.sword;
+
+// ---------------------------------------------------------------------------
+// idle  (2.4 s loop)
+// ---------------------------------------------------------------------------
+export function idleSpecs(style, build) {
+  const hd = holdOf(style);
+  const thin = build === 'thin';
+  const mk = (t, br, look, shift, extra = {}) => ({
+    t,
+    uL: [hd.uL[0] - br * 1.5, hd.uL[1], hd.uL[2]], lL: hd.lL, uR: [hd.uR[0] - br * 1.5, hd.uR[1], hd.uR[2]], lR: hd.lR,
+    sp: [br * 0.8, 0, shift * 1.5], ch: [br * 1.4, -look * 0.4, -shift], hd: [-br * 1.2 + (extra.nod || 0), look, 0],
+    ulL: [-4, 0, 0], ulR: [-4, 0, 0], llL: 8 + shift * 0.6, llR: 8 - shift * 0.6,
+    h: [shift * 0.006, 0, 0],
+    ...extra,
+  });
+  if (thin) {
+    // stiff, with sudden little head twitches
+    return [
+      mk(0, 0, 0, 0), mk(0.18, 1, 0, 0), mk(0.30, 1.2, 14, 0.4, { nod: 3 }), mk(0.34, 1.2, 14, 0.4, { nod: 3 }),
+      mk(0.55, 0.3, 14, 0, { nod: 0 }), mk(0.60, 0.3, -12, -0.5), mk(0.80, 1.2, -12, -0.5), mk(0.84, 0.6, 0, 0), mk(1, 0, 0, 0),
+    ];
+  }
+  return [mk(0, 0, 0, 0), mk(0.25, 1.4, 6, 0.6), mk(0.5, 0.2, 14, 1), mk(0.75, 1.4, -8, -0.5), mk(1, 0, 0, 0)];
+}
+
+// ---------------------------------------------------------------------------
+// walk  (1.0 s per full cycle)
+// ---------------------------------------------------------------------------
+// flattened sine: more constant leg angular speed through mid-stance -> less foot sliding
+const K = 0.93, KN = Math.asin(K);
+const shape = (s) => Math.asin(K * s) / KN;
+
+export function walkSpecs(style, build) {
+  const hd = holdOf(style);
+  const thin = build === 'thin', bulky = build === 'bulky';
+  const A = bulky ? 24 : thin ? 23 : 25;       // hip swing (deg); small angle keeps the hip bob to ~5 cm
+  const B = bulky ? 30 : thin ? 20 : 32;       // arm swing
+  const N = thin ? 8 : 16;
+  const holdL = style === 'bow' || style === 'axe2h' || style === 'lance' || style === 'sword' ? 0.3 : 0.85;
+  const holdR = style === 'axe2h' || style === 'lance' || style === 'cast' ? 0.3 : 0.85;
+  return sampleKeys(N, (ph) => {
+    const sL = sin(ph), sR = -sL;                 // forward swing amount of each leg (+ = forward)
+    const cL = cos(ph), cR = -cL;
+    const leg = (s, c) => [-A * shape(s), 0, 0];
+    const knee = (s, c) => (4 + (c <= 0 ? 20 * c * c : 64 * c * (thin ? 0.85 : 1)) + 30 * Math.pow(pz(-s), 3));
+    const foot = (s, c) => 24 * pz(-s) * pz(-s);   // toe-off while the leg is behind
+    const aL = B * sL, aR = B * sR;                 // arm swings opposite its leg
+    return {
+      uL: [hd.uL[0] * holdL + aL * (1 - holdL * 0.8), 0, hd.uL[2] + 3], lL: hd.lL * holdL + (-22 - 24 * pz(-sL)) * (1 - holdL),
+      uR: [hd.uR[0] * holdR + aR * (1 - holdR * 0.8), 0, hd.uR[2] - 3], lR: hd.lR * holdR + (-22 - 24 * pz(-sR)) * (1 - holdR),
+      hp: [0, -6 * sL, 0],
+      sp: [bulky ? 3 : 1, 3 * sL, 0], ch: [thin ? 0 : 2, 7 * sL, 0], hd: [-2, -5 * sL * 0.8, 0],
+      ulL: leg(sL, cL), ulR: leg(sR, cR),
+      llL: knee(sL, cL), llR: knee(sR, cR),
+      fL: foot(sL, cL), fR: foot(sR, cR),
+      h: [0.012 * cos(ph), 0, 0],
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// work  (1.0 s loop): hammer / pick swing with hand_R
+// ---------------------------------------------------------------------------
+function workSpecsRaw() {
+  const base = { uL: [-35, 0, -6], lL: -60, ulL: [-12, 0, 0], ulR: [8, 0, 0], llL: 22, llR: 12 };
+  return [
+    { t: 0,    ...base, uR: [-125, 0, -14], lR: -105, sp: [-6, 0, 0], ch: [-8, -6, 0], hd: [-4, 0, 0], h: [0, 0, 0] },
+    { t: 0.14, ...base, uR: [-145, 0, -14], lR: -85, sp: [-10, 0, 0], ch: [-12, -8, 0], hd: [-6, 0, 0], llL: 14, llR: 6 },
+    { t: 0.38, ...base, uR: [-48, 0, -6], lR: -22, sp: [14, 0, 0], ch: [20, 8, 0], hd: [8, 0, 0], llL: 40, llR: 26, ulL: [-24, 0, 0], ulR: [14, 0, 0], h: [0, 0, 0.04] },
+    { t: 0.47, ...base, uR: [-58, 0, -8], lR: -34, sp: [10, 0, 0], ch: [14, 6, 0], hd: [6, 0, 0], llL: 32, llR: 20, ulL: [-20, 0, 0], ulR: [12, 0, 0] },
+    { t: 0.78, ...base, uR: [-100, 0, -12], lR: -95, sp: [-2, 0, 0], ch: [-3, -3, 0], hd: [-2, 0, 0] },
+    { t: 1,    ...base, uR: [-125, 0, -14], lR: -105, sp: [-6, 0, 0], ch: [-8, -6, 0], hd: [-4, 0, 0] },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// attacks. Return { dur, hit, specs }. hit = fraction where the blow lands / missile leaves.
+// All specs include a stance (legs) which mounted riders drop.
+// ---------------------------------------------------------------------------
+const stance = { ulL: [-10, 0, 3], ulR: [10, 0, -3], llL: 14, llR: 10 };
+
+function attackSpecsRaw(style) {
+  switch (style) {
+    case 'axe2h': return {
+      dur: 1.0, hit: 0.46, specs: [
+        { t: 0,    uL: [-38, 0, -8], lL: -50, uR: [-38, 0, 8], lR: -48, ...stance, sp: [2, 0, 0], ch: [3, 0, 0] },
+        { t: 0.10, uL: [-60, 0, -8], lL: -60, uR: [-60, 0, 8], lR: -58, ulL: [-14, 0, 5], ulR: [14, 0, -5], llL: 18, llR: 18, sp: [-4, 0, 0], ch: [-6, 6, 0] },
+        { t: 0.30, uL: [-168, 0, -6], lL: -35, uR: [-168, 0, 6], lR: -35, ulL: [-18, 0, 6], ulR: [12, 0, -6], llL: 28, llR: 30, sp: [-14, 0, 0], ch: [-16, 8, 0], hd: [-8, 0, 0], h: [0, 0, -0.06] },
+        { t: 0.38, uL: [-176, 0, -6], lL: -30, uR: [-176, 0, 6], lR: -30, ulL: [-18, 0, 6], ulR: [12, 0, -6], llL: 28, llR: 30, sp: [-18, 0, 0], ch: [-20, 6, 0], hd: [-10, 0, 0], h: [0, 0, -0.08] },
+        { t: 0.46, uL: [-62, 0, -4], lL: -12, uR: [-62, 0, 4], lR: -12, ulL: [-34, 0, 6], ulR: [20, 0, -6], llL: 40, llR: 20, sp: [14, 0, 0], ch: [26, -4, 0], hd: [10, 0, 0], h: [0, 0, 0.2] },
+        { t: 0.58, uL: [-38, 0, -4], lL: -8, uR: [-38, 0, 4], lR: -8, ulL: [-34, 0, 6], ulR: [20, 0, -6], llL: 42, llR: 22, sp: [18, 0, 0], ch: [30, -4, 0], hd: [12, 0, 0], h: [0, 0, 0.22] },
+        { t: 0.82, uL: [-38, 0, -8], lL: -40, uR: [-38, 0, 8], lR: -42, ulL: [-16, 0, 3], ulR: [12, 0, -3], llL: 20, llR: 14, sp: [8, 0, 0], ch: [12, 0, 0], h: [0, 0, 0.08] },
+        { t: 1,    uL: [-38, 0, -8], lL: -50, uR: [-38, 0, 8], lR: -48, ...stance, sp: [2, 0, 0], ch: [3, 0, 0] },
+      ],
+    };
+    case 'bow': return {
+      dur: 1.0, hit: 0.5, specs: [
+        { t: 0,    uL: [-30, 0, 4], lL: -30, uR: [-12, 0, -8], lR: -40, ...stance },
+        { t: 0.16, uL: [-88, 0, 2], lL: -4, uR: [-60, 0, -30], lR: -105, ulL: [-8, 0, 5], ulR: [8, 0, -5], llL: 10, llR: 10, ch: [0, 10, 0], hd: [0, 10, 0] },
+        { t: 0.42, uL: [-90, 0, 2], lL: -2, uR: [-14, -40, -86], lR: -116, ulL: [-8, 0, 5], ulR: [8, 0, -5], llL: 10, llR: 10, ch: [0, 14, 0], sp: [0, 6, 0], hd: [0, 22, 0] },
+        { t: 0.50, uL: [-90, 0, 2], lL: -2, uR: [-60, 0, -30], lR: -50, ulL: [-8, 0, 5], ulR: [8, 0, -5], llL: 10, llR: 10, ch: [-2, 10, 0], sp: [0, 4, 0], hd: [0, 18, 0] },
+        { t: 0.60, uL: [-92, 0, 3], lL: -2, uR: [-30, 0, -50], lR: -35, ulL: [-8, 0, 5], ulR: [8, 0, -5], llL: 10, llR: 10, ch: [-4, 10, 0], hd: [0, 18, 0] },
+        { t: 0.82, uL: [-60, 0, 3], lL: -15, uR: [-20, 0, -14], lR: -45, ...stance, ch: [0, 4, 0] },
+        { t: 1,    uL: [-30, 0, 4], lL: -30, uR: [-12, 0, -8], lR: -40, ...stance },
+      ],
+    };
+    case 'throw': return {
+      dur: 0.9, hit: 0.46, specs: [
+        { t: 0,    uL: [-8, 0, 6], lL: -25, uR: [-14, 0, -8], lR: -40, ...stance },
+        { t: 0.26, uL: [-70, 0, 4], lL: -10, uR: [48, 0, -40], lR: -35, ulL: [-16, 0, 4], ulR: [14, 0, -4], llL: 16, llR: 20, ch: [-6, -34, 0], sp: [-6, -10, 0], hd: [0, 24, 0], h: [0, 0, -0.06] },
+        { t: 0.36, uL: [-80, 0, 4], lL: -8, uR: [58, 0, -52], lR: -28, ulL: [-26, 0, 4], ulR: [16, 0, -4], llL: 28, llR: 24, ch: [-10, -40, 0], sp: [-8, -12, 0], hd: [0, 28, 0], h: [0, 0, 0.0] },
+        { t: 0.46, uR: [-148, 0, -12], lR: -10, uL: [-40, 0, 20], lL: -30, ulL: [-36, 0, 4], ulR: [20, 0, -4], llL: 36, llR: 14, ch: [14, 24, 0], sp: [12, 10, 0], hd: [0, -8, 0], h: [0, 0, 0.18] },
+        { t: 0.60, uR: [-80, 0, 18], lR: -8, uL: [-20, 0, 12], lL: -40, ulL: [-36, 0, 4], ulR: [20, 0, -4], llL: 36, llR: 14, ch: [22, 30, 0], sp: [14, 12, 0], hd: [6, -10, 0], h: [0, 0, 0.2] },
+        { t: 1,    uL: [-8, 0, 6], lL: -25, uR: [-14, 0, -8], lR: -40, ...stance },
+      ],
+    };
+    case 'lance': return {
+      dur: 1.0, hit: 0.46, specs: [
+        { t: 0,    uL: [-30, 0, 4], lL: -55, uR: [-40, 0, -10], lR: -70, ...stance, ch: [0, 0, 0] },
+        { t: 0.26, uL: [-34, 0, 4], lL: -58, uR: [22, 0, -14], lR: -78, ulL: [-12, 0, 4], ulR: [12, 0, -4], llL: 14, llR: 14, ch: [-6, -26, 0], sp: [-4, -8, 0], h: [0, 0, -0.04] },
+        { t: 0.34, uL: [-34, 0, 4], lL: -58, uR: [28, 0, -14], lR: -80, ulL: [-12, 0, 4], ulR: [12, 0, -4], llL: 14, llR: 14, ch: [-8, -30, 0], sp: [-4, -10, 0], h: [0, 0, -0.05] },
+        { t: 0.46, uL: [-40, 0, 2], lL: -50, uR: [-86, 0, -4], lR: -4, ulL: [-22, 0, 4], ulR: [14, 0, -4], llL: 22, llR: 14, ch: [10, 22, 0], sp: [8, 8, 0], hd: [0, -6, 0], h: [0, 0, 0.14] },
+        { t: 0.62, uL: [-40, 0, 2], lL: -50, uR: [-80, 0, -4], lR: -8, ulL: [-22, 0, 4], ulR: [14, 0, -4], llL: 22, llR: 14, ch: [12, 24, 0], sp: [8, 8, 0], hd: [0, -8, 0], h: [0, 0, 0.15] },
+        { t: 1,    uL: [-30, 0, 4], lL: -55, uR: [-40, 0, -10], lR: -70, ...stance, ch: [0, 0, 0] },
+      ],
+    };
+    case 'cast': return {
+      dur: 1.1, hit: 0.5, specs: [
+        { t: 0,    uL: [-14, 0, 6], lL: -35, uR: [-22, 0, -8], lR: -42, ...stance },
+        { t: 0.16, uL: [-52, 0, 8], lL: -70, uR: [-120, 0, -10], lR: -30, ulL: [-6, 0, 4], ulR: [6, 0, -4], llL: 10, llR: 10, sp: [-5, 0, 0], ch: [-6, 0, 0], hd: [-8, 0, 0] },
+        { t: 0.30, uL: [-66, 0, 12], lL: -72, uR: [-168, 0, -6], lR: -18, ulL: [-4, 0, 6], ulR: [8, 0, -6], llL: 8, llR: 14, sp: [-10, 0, 0], ch: [-12, 0, 0], hd: [-14, 0, 0], h: [0, 0, -0.04] },
+        { t: 0.36, uL: [-70, 0, 14], lL: -76, uR: [-172, 0, -8], lR: -16, ulL: [-4, 0, 6], ulR: [8, 0, -6], llL: 8, llR: 14, sp: [-14, 2, 0], ch: [-16, -2, 0], hd: [-16, 3, 0], h: [0, 0, -0.05] },
+        { t: 0.42, uL: [-68, 0, 14], lL: -78, uR: [-170, 0, -8], lR: -18, ulL: [-4, 0, 6], ulR: [8, 0, -6], llL: 8, llR: 14, sp: [-18, -2, 0], ch: [-20, 2, 0], hd: [-18, -3, 0], h: [0, 0, -0.06] },
+        { t: 0.50, uL: [-92, -4, -4], lL: -6, uR: [-96, 4, -4], lR: -8, ulL: [-30, 0, 5], ulR: [16, 0, -5], llL: 34, llR: 14, sp: [12, 0, 0], ch: [22, 0, 0], hd: [8, 0, 0], h: [0, 0, 0.16] },
+        { t: 0.64, uL: [-96, -4, -4], lL: -4, uR: [-100, 4, -4], lR: -6, ulL: [-30, 0, 5], ulR: [16, 0, -5], llL: 34, llR: 14, sp: [14, 0, 0], ch: [24, 0, 0], hd: [8, 0, 0], h: [0, 0, 0.17] },
+        { t: 0.84, uL: [-40, 0, 8], lL: -50, uR: [-50, 0, -8], lR: -45, ulL: [-14, 0, 4], ulR: [10, 0, -4], llL: 16, llR: 12, sp: [5, 0, 0], ch: [8, 0, 0], h: [0, 0, 0.06] },
+        { t: 1,    uL: [-14, 0, 6], lL: -35, uR: [-22, 0, -8], lR: -42, ...stance },
+      ],
+    };
+    case 'sword':
+    default: return {
+      dur: 0.9, hit: 0.44, specs: [
+        { t: 0,    uL: [-12, 0, 6], lL: -50, uR: [-22, 0, -6], lR: -45, ...stance },
+        { t: 0.10, uL: [-16, 0, 8], lL: -54, uR: [-60, 0, -20], lR: -70, ulL: [-10, 0, 3], ulR: [10, 0, -3], llL: 16, llR: 14, ch: [-2, -10, 0] },
+        { t: 0.28, uL: [-20, 0, 10], lL: -58, uR: [-132, 0, -42], lR: -105, ulL: [-14, 0, 4], ulR: [14, 0, -4], llL: 20, llR: 20, sp: [-6, -8, 0], ch: [-8, -34, 0], hd: [0, 14, 0], h: [0, 0, -0.06] },
+        { t: 0.36, uL: [-22, 0, 10], lL: -60, uR: [-140, 0, -46], lR: -110, ulL: [-14, 0, 4], ulR: [14, 0, -4], llL: 20, llR: 20, sp: [-8, -10, 0], ch: [-10, -38, 0], hd: [0, 16, 0], h: [0, 0, -0.07] },
+        { t: 0.44, uL: [-30, 0, 4], lL: -62, uR: [-84, 0, 6], lR: -16, ulL: [-32, 0, 4], ulR: [20, 0, -4], llL: 36, llR: 16, sp: [8, 12, 0], ch: [8, 30, 0], hd: [0, -14, 0], h: [0, 0, 0.16] },
+        { t: 0.58, uL: [-30, 0, 4], lL: -62, uR: [-44, 0, 44], lR: -12, ulL: [-32, 0, 4], ulR: [20, 0, -4], llL: 36, llR: 16, sp: [10, 16, 0], ch: [10, 42, 0], hd: [0, -18, 0], h: [0, 0, 0.18] },
+        { t: 0.80, uL: [-16, 0, 8], lL: -54, uR: [-30, 0, 10], lR: -40, ulL: [-16, 0, 3], ulR: [12, 0, -3], llL: 18, llR: 12, sp: [4, 6, 0], ch: [4, 14, 0], h: [0, 0, 0.06] },
+        { t: 1,    uL: [-12, 0, 6], lL: -50, uR: [-22, 0, -6], lR: -45, ...stance },
+      ],
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// die (1.2 s): stagger, buckle, fall on the back, lie flat. Ends with hips rotated -90 deg about X.
+// ---------------------------------------------------------------------------
+export function dieSpecs(build, hipLie) {
+  const thin = build === 'thin';
+  const specs = [
+    { t: 0,    uL: [-12, 0, 6], lL: -50, uR: [-22, 0, -6], lR: -45, ...stance },
+    { t: 0.10, uL: [10, 0, 30], lL: -20, uR: [14, 0, -30], lR: -20, ulL: [-8, 0, 3], ulR: [8, 0, -3], llL: 18, llR: 14, sp: [-10, 0, 0], ch: [-14, 0, 0], hd: [-18, 0, 0], h: [0, 0, -0.05] },
+    { t: 0.30, uL: [30, 0, 56], lL: -10, uR: [26, 0, -56], lR: -10, ulL: [-30, 0, 4], ulR: [-10, 0, -4], llL: 70, llR: 60, sp: [-6, 0, 4], ch: [-12, 0, 6], hd: [-22, 0, 8], hp: [-14, 0, 0], h: [0, -0.34, -0.14] },
+    { t: 0.55, uL: [20, 0, 66], lL: -12, uR: [20, 0, -66], lR: -12, ulL: [-34, 0, 8], ulR: [-30, 0, -8], llL: 80, llR: 70, sp: [-4, 0, 0], ch: [-8, 0, 0], hd: [-14, 0, 0], hp: [-58, 0, 0], h: [0, -0.5, -0.3] },
+    { t: 0.80, uL: [-4, 0, 70], lL: -8, uR: [-4, 0, -70], lR: -8, ulL: [-8, 0, 10], ulR: [-4, 0, -10], llL: 24, llR: 18, sp: [0, 0, 0], ch: [0, 0, 0], hd: [-6, 0, 0], hp: [-92, 0, 0], h: [0, hipLie + 0.03, -0.55], bl: [-0.3, 0.05, 0.95] },
+    { t: 1,    uL: [0, 0, 62], lL: -6, uR: [0, 0, -62], lR: -6, ulL: [0, 0, 9], ulR: [0, 0, -9], llL: 6, llR: 4, sp: [0, 0, 0], ch: [0, 0, 0], hd: [-4, 0, 0], hp: [-90, 0, 0], h: [0, hipLie, -0.6], bl: [-0.3, 0.05, 0.95] },
+  ];
+  if (thin) { // bones scatter: extra stiff jolts
+    specs.splice(2, 0, { t: 0.2, uL: [20, 0, 40], lL: -15, uR: [18, 0, -40], lR: -15, ulL: [-16, 0, 4], ulR: [-4, 0, -4], llL: 40, llR: 30, sp: [-8, 0, 2], ch: [-13, 0, 3], hd: [-24, 10, 4], hp: [-6, 0, 0], h: [0, -0.18, -0.08] });
+  }
+  return specs;
+}
+export { stance };
+
+// ---------------------------------------------------------------------------
+// Held-item orientation. The modeler mounts weapons with a fixed tilt on hand_R (see TEAM_NOTES /
+// src/models/units/parts.js hold()); WEAPON_TILT mirrors those values (radians about hand X).
+// Keys carry `bl` = desired world direction of the item's long axis; solveBlades() then rotates
+// hand_R about X so the weapon points there (wrist action), so blades/axes/staffs read correctly.
+// ---------------------------------------------------------------------------
+export const WEAPON_TILT = { sword: 1.05, axe2h: 0.8, throw: 1.2, lance: 1.45, cast: 0.12, work: 1.0, bow: 0, bite: 0 };
+
+const BL = {
+  sword: { 0: [0, .45, .9], .10: [0, .8, .35], .28: [0, .95, -.3], .36: [0, .9, -.45], .44: [-.1, -.15, 1], .58: [.8, -.55, .3], .80: [.3, .3, .9], 1: [0, .45, .9] },
+  axe2h: { 0: [0, .8, .5], .10: [0, .9, .2], .30: [0, .6, -.8], .38: [0, .4, -.9], .46: [0, -.55, .85], .58: [0, -.9, .4], .82: [0, .5, .8], 1: [0, .8, .5] },
+  throw: { 0: [0, .35, .94], .26: [0, .3, .95], .36: [0, .35, .9], .46: [0, .25, 1], .60: [0, -.1, 1], 1: [0, .35, .94] },
+  lance: { 0: [0, .1, 1], .26: [0, .1, 1], .34: [0, .05, 1], .46: [0, -.05, 1], .62: [0, -.05, 1], 1: [0, .1, 1] },
+  cast:  { 0: [0, 1, .15], .16: [0, 1, .1], .30: [0, 1, 0], .36: [0, 1, 0], .42: [0, 1, -.1], .50: [0, .35, 1], .64: [0, .4, 1], .84: [0, .9, .4], 1: [0, 1, .15] },
+  work:  { 0: [0, .9, -.4], .14: [0, .8, -.6], .38: [0, -.7, .7], .47: [0, -.5, .8], .78: [0, .6, .2], 1: [0, .9, -.4] },
+};
+const withBlades = (style, specs) => {
+  const tbl = BL[style];
+  if (!tbl) return specs;
+  return specs.map((s) => (tbl[s.t] ? { ...s, bl: tbl[s.t] } : s));
+};
+export function attackSpecs(style) {
+  const a = attackSpecsRaw(style);
+  return { ...a, specs: withBlades(style, a.specs) };
+}
+export function workSpecs() { return withBlades('work', workSpecsRaw()); }

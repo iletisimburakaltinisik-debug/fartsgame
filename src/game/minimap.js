@@ -1,0 +1,56 @@
+// Minimap: static terrain layer + dynamic units/buildings/camera box.
+import * as THREE from 'three';
+
+const SIZE = 176;
+export class Minimap {
+  constructor(game) {
+    this.g = game; this.canvas = document.getElementById('minimap'); this.canvas.width = this.canvas.height = SIZE;
+    this.ctx = this.canvas.getContext('2d'); this.t = 0; this.pings = []; this.mapVer = -1;
+    const w = game.world, map = w.map;
+    const tc = document.createElement('canvas'); tc.width = w.W; tc.height = w.H;
+    const tx = tc.getContext('2d'), img = tx.createImageData(w.W, w.H);
+    for (let i = 0; i < w.W * w.H; i++) { img.data[i * 4] = map.cellColor[i * 3]; img.data[i * 4 + 1] = map.cellColor[i * 3 + 1]; img.data[i * 4 + 2] = map.cellColor[i * 3 + 2]; img.data[i * 4 + 3] = 255; }
+    tx.putImageData(img, 0, 0);
+    this.terrain = tc;
+    this.layer = document.createElement('canvas'); this.layer.width = this.layer.height = SIZE;
+    this.dragging = false;
+    const c = this.canvas;
+    c.addEventListener('mousedown', (e) => { e.preventDefault(); if (e.button === 0) { this.dragging = true; this.click(e, false); } else if (e.button === 2) this.click(e, true); });
+    window.addEventListener('mousemove', (e) => { if (this.dragging) this.click(e, false); });
+    window.addEventListener('mouseup', () => { this.dragging = false; });
+    c.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  toWorld(e) { const r = this.canvas.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * this.g.world.W, ((e.clientY - r.top) / r.height) * this.g.world.H]; }
+  click(e, order) {
+    const g = this.g, [x, z] = this.toWorld(e);
+    if (!order) { g.cam.tx = x; g.cam.tz = z; g.cam.clamp(); g.cam.apply(); return; }
+    const units = g.sel.filter((s) => s.kind === 'unit' && s.owner === g.me);
+    if (units.length) { g.world.smartOrder(units, x, z, null); g.sfx.play('order'); }
+  }
+  ping(x, z) { this.pings.push({ x, z, t: 3 }); }
+  update(dt) {
+    this.t += dt;
+    for (const p of this.pings) p.t -= dt;
+    this.pings = this.pings.filter((p) => p.t > 0);
+    if (this.t < 0.1) return;
+    this.t = 0;
+    const g = this.g, w = g.world, ctx = this.ctx, s = SIZE / w.W;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.terrain, 0, 0, SIZE, SIZE);
+    // trees
+    if (this.mapVer !== (w.mapVersion || 0)) {
+      this.mapVer = w.mapVersion || 0;
+      const lx = this.layer.getContext('2d'); lx.clearRect(0, 0, SIZE, SIZE); lx.fillStyle = 'rgba(10,50,12,0.85)';
+      for (const t of w.treeGrid) if (t) lx.fillRect(t.i * s, t.j * s, Math.max(1.5, s), Math.max(1.5, s));
+    }
+    ctx.drawImage(this.layer, 0, 0);
+    ctx.fillStyle = '#ffd24a';
+    for (const m of w.mines) if (!m.dead) ctx.fillRect(m.gx * s, m.gz * s, 3 * s, 3 * s);
+    for (const b of w.buildings) { if (b.dead) continue; ctx.fillStyle = b.owner === g.me ? '#3a8cff' : '#ff3a3a'; ctx.fillRect(b.gx * s, b.gz * s, Math.max(3, b.w * s), Math.max(3, b.d * s)); }
+    for (const u of w.units) { if (u.dead) continue; ctx.fillStyle = u.owner === g.me ? '#7ad0ff' : '#ff8a6a'; ctx.fillRect(u.x * s - 1, u.z * s - 1, 2.5, 2.5); }
+    // camera quad
+    const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([nx, ny]) => { const p = g.cam.ground(nx, ny, new THREE.Vector3()); return p ? [Math.max(0, Math.min(w.W, p.x)) * s, Math.max(0, Math.min(w.H, p.z)) * s] : null; });
+    if (pts.every(Boolean)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke(); }
+    for (const p of this.pings) { ctx.strokeStyle = '#ff4040'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x * s, p.z * s, 4 + (3 - p.t) * 5, 0, 7); ctx.stroke(); }
+  }
+}

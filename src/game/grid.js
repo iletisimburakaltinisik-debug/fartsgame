@@ -1,6 +1,11 @@
 // Walkability grid + A* pathfinding. World x,z map directly to cells: cell (i, j)
 // covers x in [i, i+1), z in [j, j+1) (CELL_SIZE = 1).
 
+export function distToRect(x, z, r) {
+  const dx = Math.max(r.x0 - x, 0, x - (r.x0 + r.w)), dz = Math.max(r.z0 - z, 0, z - (r.z0 + r.d));
+  return Math.hypot(dx, dz);
+}
+
 export class Grid {
   constructor(w, h) {
     this.w = w; this.h = h;
