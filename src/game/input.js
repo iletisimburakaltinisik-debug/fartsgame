@@ -36,16 +36,16 @@ export class Input {
       box.min.set(x0, y0, z0); box.max.set(x1, y1, z1);
       if (ray.intersectBox(box, hitV)) { const d = hitV.distanceTo(ray.origin); if (d < bd) { bd = d; best = e; } }
     };
-    for (const u of w.units) { if (u.dead) continue; const r = Math.max(u.selRadius, 0.5); test(u, u.x - r, 0, u.z - r, u.x + r, u.height + 0.2, u.z + r); }
-    for (const b of w.buildings) if (!b.dead) test(b, b.gx, 0, b.gz, b.gx + b.w, Math.max(2, b.height), b.gz + b.d);
-    for (const m of w.mines) if (!m.dead) test(m, m.gx, 0, m.gz, m.gx + 3, 3, m.gz + 3);
+    for (const u of w.units) { if (u.dead) continue; const r = Math.max(u.selRadius, 0.5); test(u, u.x - r, u.gy, u.z - r, u.x + r, u.gy + u.height + 0.2, u.z + r); }
+    for (const b of w.buildings) if (!b.dead) test(b, b.gx, b.gy, b.gz, b.gx + b.w, b.gy + Math.max(2, b.height), b.gz + b.d);
+    for (const m of w.mines) if (!m.dead) test(m, m.gx, m.gy, m.gz, m.gx + 3, m.gy + 3, m.gz + 3);
     const gp = g.cam.ground(nx, ny, tmp3);
     if (gp) {
       const ci = Math.floor(gp.x), cj = Math.floor(gp.z);
       for (let j = cj - 3; j <= cj + 3; j++) for (let i = ci - 3; i <= ci + 3; i++) {
         if (i < 0 || j < 0 || i >= w.W || j >= w.H) continue;
         const t = w.treeGrid[j * w.W + i];
-        if (t) test(t, i + 0.15, 0, j + 0.15, i + 0.85, 2.6, j + 0.85);
+        if (t) { const ty = w.heightAt(i + 0.5, j + 0.5); test(t, i + 0.15, ty, j + 0.15, i + 0.85, ty + 2.6, j + 0.85); }
       }
     }
     return best;
@@ -76,7 +76,7 @@ export class Input {
     const [nx, ny] = this.ndc(e), p = this.groundPoint(nx, ny), gh = this.ghost;
     gh.gx = Math.round(p.x - gh.w / 2); gh.gz = Math.round(p.z - gh.d / 2);
     gh.ok = this.g.world.canPlace(gh.type, gh.gx, gh.gz);
-    gh.group.position.set(gh.gx + gh.w / 2, 0, gh.gz + gh.d / 2); gh.group.visible = true;
+    gh.group.position.set(gh.gx + gh.w / 2, this.g.world.heightAt(gh.gx + gh.w / 2, gh.gz + gh.d / 2), gh.gz + gh.d / 2); gh.group.visible = true;
     gh.plane.material.color.setHex(gh.ok ? 0x40ff60 : 0xff4040);
   }
 
@@ -133,7 +133,7 @@ export class Input {
     const v = new THREE.Vector3();
     for (const u of g.world.units) {
       if (u.dead || u.owner !== g.me) continue;
-      v.set(u.x, u.height * 0.5, u.z).project(g.cam.cam);
+      v.set(u.x, u.gy + u.height * 0.5, u.z).project(g.cam.cam);
       const sx = (v.x * 0.5 + 0.5) * innerWidth, sy = (-v.y * 0.5 + 0.5) * innerHeight;
       if (v.z < 1 && sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) out.push(u);
     }

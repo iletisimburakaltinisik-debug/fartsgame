@@ -13,21 +13,88 @@ export function createLights(scene) {
   return sun;
 }
 
-export function createTerrain(scene, map) {
-  const W = map.W, H = map.H;
-  const pos = new Float32Array((W + 1) * (H + 1) * 3);
-  for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) { const o = (j * (W + 1) + i) * 3; pos[o] = i; pos[o + 1] = 0; pos[o + 2] = j; }
-  const idx = [];
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = j * (W + 1) + i, b = a + 1, c = a + W + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+// Fallback palette when src/art is missing (same shape as TERRAIN from the art director).
+const FALLBACK_TERRAIN = {
+  levels: [
+    { grass: 0x3d7a2c, grassAlt: 0x2f6a24, cliff: 0x6b5340, rim: 0x8cae58 },
+    { grass: 0x5e9434, grassAlt: 0x4c8230, cliff: 0x76583e, rim: 0xb0c868 },
+    { grass: 0x8aa23c, grassAlt: 0x788f36, cliff: 0x86603e, rim: 0xd8dc88 },
+  ],
+  dirt: 0x9a7240, cliffDark: 0x3f2a28, ramp: 0xb88a4a, forestFloor: 0x2a6a22, heightTint: 0.1,
+};
+const col = (v) => new THREE.Color(v);
+
+// Writes vertex colours (map.colors) and minimap colours (map.cellColor) from the terrain palette.
+export function paintTerrain(map, T = FALLBACK_TERRAIN) {
+  const W = map.W, H = map.H, S = W + 1, t = map.terrain, vh = t.vh;
+  const colors = new Float32Array(S * (H + 1) * 3);
+  const lv = (T.levels || FALLBACK_TERRAIN.levels).map((l) => ({ grass: col(l.grass), alt: col(l.grassAlt), cliff: col(l.cliff), rim: col(l.rim) }));
+  const dirt = col(T.dirt), dark = col(T.cliffDark || 0x3f2a28), rampC = col(T.ramp || T.dirt), forest = col(T.forestFloor || 0x2a6a22);
+  const tint = T.heightTint ?? 0.1;
+  const tmp = new THREE.Color(), tmp2 = new THREE.Color();
+  const rampVert = new Uint8Array(S * (H + 1));
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (t.ramp[j * W + i]) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) rampVert[(j + b) * S + i + a] = 1;
+  for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) {
+    const k = j * S + i, h = vh[k];
+    let mx = h, mn = h;
+    for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a > W || b > H) continue; const v = vh[b * S + a]; if (v > mx) mx = v; if (v < mn) mn = v; }
+    const level = Math.max(0, Math.min(2, Math.round(h / 2)));
+    const L = lv[level], hh = Math.max(0, Math.min(2, h / 2));
+    const lo = lv[Math.floor(hh)], hi = lv[Math.min(2, Math.ceil(hh))], f = hh - Math.floor(hh);
+    // base grass: blend of the two bands, noisy
+    tmp.copy(lo.grass).lerp(hi.grass, f).lerp(L.alt, map.nA[k] * 0.7).offsetHSL(0, 0, (map.nB[k] - 0.5) * 0.08 + h * tint * 0.04);
+    // dirt around bases / mines, dark forest floor
+    tmp.lerp(dirt, map.dirtAmt[k]);
+    tmp.lerp(forest, map.treeDark[k] * (1 - map.dirtAmt[k]));
+    if (rampVert[k]) tmp.lerp(rampC, 0.75);
+    if (mx - mn > 1.0) {      // vertex touches a cliff face
+      const rock = lv[Math.min(2, Math.max(0, Math.round(mx / 2)))].cliff;
+      if (h >= mx - 0.01) tmp2.copy(rock).lerp(lv[Math.min(2, Math.round(h / 2))].rim, 0.4);  // lit rim at the top edge
+      else if (h <= mn + 0.01) tmp2.copy(dark).lerp(rock, 0.25);               // shadowed foot
+      else tmp2.copy(rock);
+      tmp2.multiplyScalar(0.86 + 0.28 * map.nB[k]);
+      tmp.copy(tmp2);
+    }
+    colors[k * 3] = tmp.r; colors[k * 3 + 1] = tmp.g; colors[k * 3 + 2] = tmp.b;
+  }
+  map.colors = colors;
+  // minimap: band colour per cell, dark rock for cliffs
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const k = j * W + i, q = k * 3;
+    let c;
+    if (t.cliff[k]) c = tmp.copy(dark);
+    else {
+      const o = (j * S + i) * 3;
+      c = tmp.setRGB(colors[o], colors[o + 1], colors[o + 2]);
+      if (t.ramp[k]) c.lerp(rampC, 0.5);
+      c.multiplyScalar(0.8 + 0.12 * t.level[k]);
+    }
+    map.cellColor[q] = Math.min(255, c.r * 255); map.cellColor[q + 1] = Math.min(255, c.g * 255); map.cellColor[q + 2] = Math.min(255, c.b * 255);
+  }
+}
+
+export function createTerrain(scene, map, T) {
+  paintTerrain(map, T);
+  const W = map.W, H = map.H, S = W + 1, vh = map.terrain.vh;
+  // flat-shaded, non-indexed so cliffs read as crisp facets
+  const n = W * H * 6;
+  const pos = new Float32Array(n * 3), colr = new Float32Array(n * 3);
+  let o = 0;
+  const put = (i, j) => { const k = j * S + i; pos[o * 3] = i; pos[o * 3 + 1] = vh[k]; pos[o * 3 + 2] = j; colr[o * 3] = map.colors[k * 3]; colr[o * 3 + 1] = map.colors[k * 3 + 1]; colr[o * 3 + 2] = map.colors[k * 3 + 2]; o++; };
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    // split along the diagonal that best follows the surface
+    const a = vh[j * S + i], b = vh[j * S + i + 1], c = vh[(j + 1) * S + i], d = vh[(j + 1) * S + i + 1];
+    if (Math.abs(a - d) <= Math.abs(b - c)) { put(i, j); put(i, j + 1); put(i + 1, j); put(i + 1, j); put(i, j + 1); put(i + 1, j + 1); }
+    else { put(i, j); put(i, j + 1); put(i + 1, j + 1); put(i, j); put(i + 1, j + 1); put(i + 1, j); }
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(map.colors, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
-  g.setIndex(idx);
+  g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+  g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
   mesh.receiveShadow = true; scene.add(mesh);
   // outer skirt
-  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1f3318 }));
+  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: T?.forestFloor ?? 0x1f3318 }));
   skirt.position.set(W / 2, -0.05, H / 2); skirt.receiveShadow = true; scene.add(skirt);
   return mesh;
 }
@@ -36,7 +103,7 @@ export function createTerrain(scene, map) {
 // one InstancedMesh per sub-mesh, so a thousand trees cost a handful of draws.
 export class StaticProps {
   constructor(scene, world) {
-    this.scene = scene; this.groups = new Map(); // key -> {meshes:[{inst, count}], ...}
+    this.scene = scene; this.world = world; this.groups = new Map(); // key -> {meshes:[{inst, count}], ...}
     this.build('tree', world.treeList, 6, (t) => t.variant);
     this.build('rock', world.rocks.map((r) => ({ x: r.i + 0.5, z: r.j + 0.5, seed: r.seed, variant: r.seed % 3, rock: true })), 3, (t) => t.variant);
     world.treeVis = this;
@@ -60,7 +127,7 @@ export class StaticProps {
       const m4 = new THREE.Matrix4();
       list.forEach((it, k) => {
         const s = 0.85 + ((it.seed || k) % 7) * 0.05, ry = ((it.seed || k) * 2.399) % (Math.PI * 2);
-        dummy.position.set(it.x, 0, it.z); dummy.rotation.set(0, ry, 0); dummy.scale.set(s, s * (0.9 + ((it.seed || 0) % 5) * 0.04), s); dummy.updateMatrix();
+        dummy.position.set(it.x, this.world.heightAt(it.x, it.z), it.z); dummy.rotation.set(0, ry, 0); dummy.scale.set(s, s * (0.9 + ((it.seed || 0) % 5) * 0.04), s); dummy.updateMatrix();
         for (const { inst, local } of insts) { m4.multiplyMatrices(dummy.matrix, local); inst.setMatrixAt(k, m4); }
         it.instIdx = k; it.instGroup = insts;
       });

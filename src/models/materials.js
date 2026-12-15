@@ -1,5 +1,8 @@
 // Cached materials. Everything returned here is shared: disposeModel never frees it.
 import * as THREE from 'three';
+import { PALETTES, TEAM_COLORS_VIVID, makeMaterial } from '../art/index.js';
+
+export { PALETTES, TEAM_COLORS_VIVID, makeMaterial };
 
 const cache = new Map();
 
@@ -29,13 +32,13 @@ export function glowMat(color, intensity = 1.2, o = {}) {
 
 /** One cached material per team colour. */
 export function teamMat(teamColor) {
-  return getMat(teamColor, { roughness: 0.7, emissive: teamColor, emissiveIntensity: 0.12 });
+  return getMat(teamColor ?? 0xd9822b, { roughness: 0.8, emissive: teamColor ?? 0xd9822b, emissiveIntensity: 0.2 });
 }
 
 /** Slightly darker version of the team colour (trim / shadows). */
 export function teamDarkMat(teamColor) {
-  const c = new THREE.Color(teamColor).multiplyScalar(0.6);
-  return getMat(c.getHex(), { roughness: 0.8 });
+  const c = new THREE.Color(teamColor ?? 0xd9822b).multiplyScalar(0.68);
+  return getMat(c.getHex(), { roughness: 0.85 });
 }
 
 export function shade(color, f) {

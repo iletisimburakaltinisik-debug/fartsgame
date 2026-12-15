@@ -25,11 +25,11 @@ export function castSpell(w, u, o) {
   const fx = w.fx;
   if (s.id === 'flame_burst') {
     u.mana -= s.cost; u.spellCd = s.cooldown;
-    const x = o.x, z = o.z;
+    const x = o.x, z = o.z, gy = w.heightAt(x, z);
     fx.pillar(x, z, s.radius * 0.8, 6, 0xff6a10, 0.8);
     fx.ring(x, z, s.radius * 2, 0xffaa33, 0.7);
-    fx.burst(x, 0.5, z, { color: 0xff7a22, count: 70, speed: 4, life: 1.1, up: 6, gravity: 5 });
-    fx.burst(x, 0.5, z, { color: 0xffdd66, count: 30, speed: 2.5, life: 0.8, up: 8, gravity: 6 });
+    fx.burst(x, gy + 0.5, z, { color: 0xff7a22, count: 70, speed: 4, life: 1.1, up: 6, gravity: 5 });
+    fx.burst(x, gy + 0.5, z, { color: 0xffdd66, count: 30, speed: 2.5, life: 0.8, up: 8, gravity: 6 });
     w.emit('sound', { name: 'fire', x, z });
     for (const n of w.unitsNear(x, z, s.radius + 1, [])) if (n.owner !== u.owner && !n.dead && Math.hypot(n.x - x, n.z - z) <= s.radius + n.radius) w.damage(n, s.damage, u);
     for (const b of w.buildings) if (b.owner !== u.owner && !b.dead && distToRect(x, z, b.rect) <= s.radius) w.damage(b, s.damage * 0.5, u);
@@ -39,14 +39,14 @@ export function castSpell(w, u, o) {
     let t = o.target && !o.target.dead ? o.target : nearestEnemyUnit(w, u.owner, o.x, o.z, 3);
     if (!t) { w.msg(u.owner, 'No target'); return false; }
     u.mana -= s.cost; u.spellCd = s.cooldown;
-    const hit = [t], pts = [new THREE.Vector3(u.x + Math.sin(u.facing) * 0.4, u.height * 0.8, u.z + Math.cos(u.facing) * 0.4), new THREE.Vector3(t.x, t.height * 0.6, t.z)];
+    const hit = [t], pts = [new THREE.Vector3(u.x + Math.sin(u.facing) * 0.4, u.gy + u.height * 0.8, u.z + Math.cos(u.facing) * 0.4), new THREE.Vector3(t.x, t.gy + t.height * 0.6, t.z)];
     let dmg = s.damage;
     w.damage(t, dmg, u);
     for (let j = 0; j < s.jumps; j++) {
       const last = hit[hit.length - 1];
       const nx = nearestEnemyUnit(w, u.owner, last.x, last.z, s.jumpRange, hit);
       if (!nx) break;
-      hit.push(nx); pts.push(new THREE.Vector3(nx.x, nx.height * 0.6, nx.z));
+      hit.push(nx); pts.push(new THREE.Vector3(nx.x, nx.gy + nx.height * 0.6, nx.z));
       dmg *= 0.8; w.damage(nx, dmg, u);
     }
     fx.lightning(pts, 0xaad8ff, 0.4);
@@ -60,7 +60,7 @@ export function castSpell(w, u, o) {
     w.corpses.splice(w.corpses.indexOf(c), 1);
     fx.pillar(c.x, c.z, 1.1, 3.5, 0x66ffaa, 0.9);
     fx.ring(c.x, c.z, 4, 0x66ffaa, 0.9);
-    fx.burst(c.x, 0.3, c.z, { color: 0x55ffaa, count: 40, speed: 2.5, life: 1.0, up: 4, gravity: 2 });
+    fx.burst(c.x, w.heightAt(c.x, c.z) + 0.3, c.z, { color: 0x55ffaa, count: 40, speed: 2.5, life: 1.0, up: 4, gravity: 2 });
     w.emit('sound', { name: 'raise', x: c.x, z: c.z });
     for (let k = 0; k < s.count; k++) {
       const a = Math.random() * Math.PI * 2;

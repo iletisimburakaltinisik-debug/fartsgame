@@ -3,24 +3,26 @@
 // WEAPON FRAME (documented in TEAM_NOTES): every hand-held item is authored with the grip at the
 // origin and its long axis along +Y. `hold()` then tilts it for the hand_R / hand_L bone.
 import * as THREE from 'three';
-import { getMat, glowMat, teamMat, teamDarkMat, shade } from '../materials.js';
+import { getMat, glowMat, teamMat, teamDarkMat, shade, PALETTES, makeMaterial } from '../materials.js';
 import * as G from '../geo.js';
 
+const PH = PALETTES.human, PU = PALETTES.undead, PO = PALETTES.orc;
 export const M = {
-  steel: getMat(0xc9cdd8, { metalness: 0.55, roughness: 0.35 }),
-  steelD: getMat(0x8a90a0, { metalness: 0.5, roughness: 0.45 }),
-  iron: getMat(0x5a5e68, { metalness: 0.4, roughness: 0.6 }),
-  rust: getMat(0x8a5a3a, { metalness: 0.3, roughness: 0.8 }),
-  wood: getMat(0x8a6238),
-  woodD: getMat(0x5a3d22),
-  leather: getMat(0x6b4a2b),
-  leatherD: getMat(0x45301c),
-  gold: getMat(0xe8c040, { metalness: 0.6, roughness: 0.35, emissive: 0x6a4a00, emissiveIntensity: 0.25 }),
-  bone: getMat(0xe6e2cc),
-  boneD: getMat(0xb0aa90),
-  black: getMat(0x14121a),
-  white: getMat(0xf2f2f2),
-  cloth: getMat(0xd8c9a0),
+  steel: makeMaterial(PH.metal, 'metal'),
+  steelD: getMat(0x8a98b8, { metalness: 0.6, roughness: 0.4 }),
+  iron: makeMaterial(PO.metal, 'metal'),
+  rust: getMat(0xb0663a, { metalness: 0.3, roughness: 0.75 }),
+  wood: makeMaterial(PH.wood, 'wood'),
+  woodD: makeMaterial(0x6a4426, 'wood'),
+  leather: makeMaterial(PH.leather, 'matte'),
+  leatherD: makeMaterial(0x6a4020, 'matte'),
+  gold: getMat(PH.accent, { metalness: 0.6, roughness: 0.3, emissive: 0x8a5a00, emissiveIntensity: 0.3 }),
+  bone: makeMaterial(PU.skin, 'bone'),
+  boneD: makeMaterial(PU.boneDark, 'bone'),
+  tusk: makeMaterial(PO.tusk, 'bone'),
+  black: makeMaterial(0x201830, 'matte'),
+  white: makeMaterial(PH.primary, 'cloth'),
+  cloth: makeMaterial(0xf0e0b0, 'cloth'),
 };
 
 /** Cylinder from point a to b (arrays), radius rA at a, rB at b. */
@@ -150,9 +152,9 @@ export function orcHead(head, d, { skin, tuskMat = M.bone, mohawk = null, eyeGlo
   return hs;
 }
 
-export function skullHead(head, d, { glow = 0x5fd3a0, bone = 0xe6e2cc, jaw = true }) {
+export function skullHead(head, d, { glow = 0x5dffa8, bone = 0xf2eed6, jaw = true }) {
   const hs = d.headSize * 1.25;
-  const bm = getMat(bone), dk = getMat(0x14121a);
+  const bm = getMat(bone), dk = getMat(0x201830);
   G.put(head, G.sphere(hs * 0.52, 8, 6), bm, 0, hs * 0.58, -0.01, null, [0.95, 1.0, 1.0]);
   G.put(head, G.box(hs * 0.44, hs * 0.26, hs * 0.5), bm, 0, hs * 0.22, hs * 0.18);                   // upper teeth block
   for (const sx of [1, -1]) {
@@ -160,7 +162,7 @@ export function skullHead(head, d, { glow = 0x5fd3a0, bone = 0xe6e2cc, jaw = tru
     G.put(head, G.ico(hs * 0.075, 0), glowMat(glow, 2.0), sx * hs * 0.2, hs * 0.58, hs * 0.47);
   }
   G.put(head, G.box(hs * 0.08, hs * 0.14, hs * 0.06), dk, 0, hs * 0.4, hs * 0.5);                    // nose hole
-  if (jaw) G.put(head, G.box(hs * 0.4, hs * 0.13, hs * 0.42), getMat(shade(bone, 0.9)), 0, hs * 0.06, hs * 0.14);
+  if (jaw) G.put(head, G.box(hs * 0.4, hs * 0.13, hs * 0.42), getMat(shade(bone, 0.92)), 0, hs * 0.06, hs * 0.14);
   return hs;
 }
 
@@ -220,7 +222,7 @@ export function spear(len = 1.6, head = M.steel) {
   const g = new THREE.Group();
   G.put(g, G.cyl(0.025, 0.03, len, 5), M.wood, 0, len * 0.25, 0);
   G.put(g, G.pyramid(0.12, 0.3, 0.04), head, 0, len * 0.25 + len * 0.5, 0);
-  G.put(g, G.cyl(0.04, 0.04, 0.08, 5), getMat(0xb03020), 0, len * 0.25 + len * 0.5 - 0.03, 0);
+  G.put(g, G.cyl(0.04, 0.04, 0.08, 5), getMat(0xc8421f), 0, len * 0.25 + len * 0.5 - 0.03, 0);
   return g;
 }
 export function lance(teamColor) {
@@ -294,9 +296,9 @@ export function crystalStaff({ wood = M.wood, orb, orbHalo, len = 1.9, claw = M.
     const a = (i / 3) * Math.PI * 2;
     G.put(g, G.cone(0.025, 0.2, 4, 'b'), claw, Math.cos(a) * 0.07, top - 0.05, Math.sin(a) * 0.07, [Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35]);
   }
-  G.put(g, G.ico(0.12, 0), glowMat(orb, 2.0), 0, top + 0.14, 0);
-  G.put(g, G.ico(0.2, 1), glowMat(orb, 1.0, { opacity: 0.28 }), 0, top + 0.14, 0, null, null, false);
-  g.userData.tipY = top + 0.14;
+  G.put(g, G.ico(0.17, 1), glowMat(orb, 2.2), 0, top + 0.16, 0);
+  G.put(g, G.ico(0.3, 1), glowMat(orb, 1.0, { opacity: 0.28 }), 0, top + 0.16, 0, null, null, false);
+  g.userData.tipY = top + 0.16;
   return g;
 }
 export function totemStaff({ orb = 0x60b8ff, len = 1.8 }) {
@@ -305,26 +307,26 @@ export function totemStaff({ orb = 0x60b8ff, len = 1.8 }) {
   const top = len * 0.3 + len / 2;
   G.put(g, G.box(0.28, 0.06, 0.06), M.bone, 0, top - 0.2, 0);
   for (const sx of [1, -1]) {
-    G.put(g, G.box(0.04, 0.22, 0.02), getMat(0x3aa0d0), sx * 0.13, top - 0.34, 0);
-    G.put(g, G.box(0.03, 0.18, 0.02), getMat(0xd04030), sx * 0.2, top - 0.3, 0);
+    G.put(g, G.box(0.04, 0.22, 0.02), getMat(0x45c8ff), sx * 0.13, top - 0.34, 0);
+    G.put(g, G.box(0.03, 0.18, 0.02), getMat(0xe05020), sx * 0.2, top - 0.3, 0);
   }
   G.put(g, G.box(0.14, 0.12, 0.14), M.bone, 0, top - 0.06, 0);
   G.put(g, G.cone(0.06, 0.18, 4, 'b'), M.bone, 0, top + 0.05, 0);
-  G.put(g, G.ico(0.14, 0), glowMat(orb, 2.2), 0, top + 0.3, 0);
-  G.put(g, G.ico(0.24, 1), glowMat(orb, 1.0, { opacity: 0.25 }), 0, top + 0.3, 0, null, null, false);
+  G.put(g, G.ico(0.18, 1), glowMat(orb, 2.4), 0, top + 0.3, 0);
+  G.put(g, G.ico(0.32, 1), glowMat(orb, 1.0, { opacity: 0.25 }), 0, top + 0.3, 0, null, null, false);
   g.userData.tipY = top + 0.3;
   return g;
 }
 export function scytheStaff({ orb = 0xb060ff, len = 2.0 }) {
   const g = new THREE.Group();
-  G.put(g, G.cyl(0.03, 0.04, len, 5), getMat(0x2a2030), 0, len * 0.3, 0);
+  G.put(g, G.cyl(0.03, 0.04, len, 5), getMat(0x4a3a62), 0, len * 0.3, 0);
   const top = len * 0.3 + len / 2;
   // skull
   G.put(g, G.sphere(0.1, 6, 4), M.bone, 0, top + 0.1, 0);
   G.put(g, G.box(0.09, 0.07, 0.1), M.bone, 0, top + 0.02, 0.05);
   G.put(g, G.box(0.03, 0.03, 0.03), glowMat(orb, 2.5), 0.04, top + 0.12, 0.09);
   G.put(g, G.box(0.03, 0.03, 0.03), glowMat(orb, 2.5), -0.04, top + 0.12, 0.09);
-  G.put(g, G.ico(0.16, 1), glowMat(orb, 1.0, { opacity: 0.3 }), 0, top + 0.1, 0, null, null, false);
+  G.put(g, G.ico(0.26, 1), glowMat(orb, 1.0, { opacity: 0.3 }), 0, top + 0.1, 0, null, null, false);
   // curved blade (arc of torus) sweeping forward off the shaft below the skull
   const bl = new THREE.Mesh(G.torus(0.34, 0.028, 4, 8, 1.7), M.steelD);
   bl.rotation.set(0, Math.PI / 2, 0); bl.rotation.z = 0.5;
@@ -365,4 +367,80 @@ export function cape(bone, d, mat, len = 1.0, w = 1.1, trim = null) {
 export function belt(bone, d, mat, buckle = M.gold) {
   G.put(bone, G.box(d.torsoWidth * 1.0, 0.08, d.torsoDepth * 1.05), mat, 0, d.spineLength * 0.15, 0);
   G.put(bone, G.box(0.1, 0.1, 0.04), buckle, 0, d.spineLength * 0.15, d.torsoDepth * 0.55);
+}
+
+// Hero / extra props --------------------------------------------------------
+export function warhammer(headMat = M.steel) {
+  const g = new THREE.Group();
+  G.put(g, G.cyl(0.04, 0.045, 1.3, 6), M.woodD, 0, 0.3, 0);
+  G.put(g, G.sphere(0.07, 5, 4), M.gold, 0, -0.38, 0);
+  G.put(g, G.box(0.3, 0.3, 0.6), headMat, 0, 0.98, 0);
+  G.put(g, G.box(0.33, 0.07, 0.64), M.gold, 0, 1.15, 0);
+  G.put(g, G.box(0.33, 0.07, 0.64), M.gold, 0, 0.81, 0);
+  G.put(g, G.cone(0.08, 0.28, 5, 'b'), M.gold, 0, 1.12, 0);
+  return g;
+}
+/** Tower shield facing +X (outer side of the left arm). Team face + gold sun. */
+export function towerShield(teamColor, w = 0.6, h = 1.1) {
+  const g = new THREE.Group();
+  G.put(g, G.box(0.06, h, w), M.steel, 0, 0, 0);
+  G.put(g, G.box(0.08, h * 0.86, w * 0.8), teamMat(teamColor), 0.01, 0, 0);
+  G.put(g, G.box(0.09, h * 1.02, 0.06), M.gold, 0.01, 0, w * 0.5);
+  G.put(g, G.box(0.09, h * 1.02, 0.06), M.gold, 0.01, 0, -w * 0.5);
+  G.put(g, G.box(0.09, 0.07, w * 1.02), M.gold, 0.01, h * 0.5, 0);
+  G.put(g, G.box(0.09, 0.07, w * 1.02), M.gold, 0.01, -h * 0.5, 0);
+  G.put(g, G.cyl(w * 0.22, w * 0.22, 0.05, 8), M.gold, 0.07, 0.08 * h, 0, [0, 0, Math.PI / 2]);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    G.put(g, G.cone(w * 0.06, w * 0.2, 4, 'b'), M.gold, 0.07, 0.08 * h + Math.sin(a) * w * 0.27, Math.cos(a) * w * 0.27, [-a, 0, 0]);
+  }
+  return g;
+}
+/** Glowing ground aura for heroes: thin ring + faint disc, centred on the unit origin. */
+export function auraDisc(color, radius = 1.1) {
+  const g = new THREE.Group();
+  g.name = 'aura';
+  const ringGeo = G.ring(radius * 0.86, radius, 28);
+  const disc = new THREE.Mesh(G.disc(radius * 0.86, 28), getMat(color, { emissive: color, emissiveIntensity: 1.0, opacity: 0.18, roughness: 1 }));
+  const ring = new THREE.Mesh(ringGeo, getMat(color, { emissive: color, emissiveIntensity: 1.4, opacity: 0.5, roughness: 1 }));
+  for (const m of [disc, ring]) { m.rotation.x = -Math.PI / 2; m.position.y = 0.04; m.castShadow = false; m.receiveShadow = false; m.renderOrder = 1; g.add(m); }
+  ring.position.y = 0.05;
+  return g;
+}
+/** Rune greatsword (undead hero): dark blade, glowing edge and runes. */
+export function runeSword(len = 1.4, glow = 0x5dffa8) {
+  const g = new THREE.Group();
+  G.put(g, G.cyl(0.035, 0.035, 0.34, 5), M.black, 0, 0.0, 0);
+  G.put(g, G.sphere(0.06, 5, 4), M.gold, 0, -0.2, 0);
+  G.put(g, G.box(0.5, 0.08, 0.1), M.gold, 0, 0.19, 0);
+  for (const sx of [1, -1]) G.put(g, G.cone(0.05, 0.2, 4, 'b'), M.gold, sx * 0.26, 0.19, 0, [0, 0, -sx * 1.2]);
+  G.put(g, G.box(0.17, len, 0.04, 'b'), getMat(0x4a4560, { metalness: 0.5, roughness: 0.4 }), 0, 0.23, 0);
+  G.put(g, G.pyramid(0.17, 0.26, 0.04), getMat(0x4a4560, { metalness: 0.5, roughness: 0.4 }), 0, 0.23 + len, 0);
+  G.put(g, G.box(0.03, len, 0.055, 'b'), glowMat(glow, 1.6), 0, 0.23, 0);
+  for (let i = 0; i < 5; i++) G.put(g, G.box(0.09, 0.05, 0.06), glowMat(glow, 2.0), 0, 0.45 + i * 0.22, 0);
+  G.put(g, G.ico(0.3, 1), glowMat(glow, 0.7, { opacity: 0.12 }), 0, 0.23 + len * 0.55, 0, null, [0.4, 2.2, 0.4], false);
+  return g;
+}
+/** Jagged bone crown around the head origin. */
+export function boneCrown(head, hs, { tines = 9, rim = M.gold, y = 0.88 } = {}) {
+  G.put(head, G.cyl(hs * 0.56, hs * 0.56, 0.07, 8), rim, 0, hs * y, 0);
+  for (let i = 0; i < tines; i++) {
+    const a = (i / tines) * Math.PI * 2;
+    const tall = i % 3 === 0 ? 1.0 : i % 3 === 1 ? 0.6 : 0.8;
+    G.put(head, G.cone(hs * 0.09, hs * 0.75 * tall, 4, 'b'), M.bone, Math.cos(a) * hs * 0.52, hs * y, Math.sin(a) * hs * 0.52, [Math.sin(a) * 0.22, 0, -Math.cos(a) * 0.22]);
+  }
+}
+/** Tree-trunk club (grip at origin, long axis +Y). */
+export function club(len = 1.7) {
+  const g = new THREE.Group();
+  const bark = getMat(0x80522a), bark2 = getMat(0x9a6a3a);
+  G.put(g, G.cyl(0.05, 0.06, 0.5, 6), bark, 0, 0, 0);
+  G.put(g, G.cyl(0.2, 0.06, len * 0.75, 7, 'b'), bark2, 0, 0.2, 0);
+  G.put(g, G.cyl(0.21, 0.2, len * 0.12, 7, 'b'), bark, 0, 0.2 + len * 0.75, 0);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 1.9, y = 0.7 + (i % 4) * 0.28;
+    G.put(g, G.cone(0.035, 0.14, 4, 'b'), M.iron, Math.cos(a) * 0.2, y, Math.sin(a) * 0.2, [Math.sin(a) * 1.4, 0, -Math.cos(a) * 1.4]);
+  }
+  G.put(g, G.sphere(0.1, 5, 4), bark, 0.15, 1.2, 0.1);
+  return g;
 }

@@ -126,3 +126,11 @@ export function putY(parent, geo, mat, x, y, z, ry = 0, rx = 0, scale = null, sh
   m.rotation.order = 'YXZ'; m.rotation.set(rx, ry, 0);
   return m;
 }
+
+/** Flat ring / disc in the XY plane (rotate -PI/2 about X to lay on the ground). */
+export function ring(rIn, rOut, seg = 24) {
+  return cached(`ring${n(rIn)},${n(rOut)},${seg}`, () => new THREE.RingGeometry(rIn, rOut, seg));
+}
+export function disc(r, seg = 24) {
+  return cached(`disc${n(r)},${seg}`, () => new THREE.CircleGeometry(r, seg));
+}

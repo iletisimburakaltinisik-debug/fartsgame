@@ -1,5 +1,6 @@
 // Entry point: title menu -> load assets -> start the game.
 import { loadAssets, assetStatus } from './game/assets.js';
+import { loadArt, getArt } from './game/art.js';
 import { Overlay } from './game/overlay.js';
 import { Game } from './game/game.js';
 
@@ -10,6 +11,8 @@ const loading = document.getElementById('loading');
 async function begin(cfg) {
   loading.style.display = 'flex';
   await loadAssets();
+  await loadArt();
+  try { getArt()?.applyUITheme?.(document.documentElement); } catch { /* optional */ }
   await new Promise((r) => setTimeout(r, 30));
   const opts = {
     playerFaction: cfg.playerFaction, aiFaction: cfg.aiFaction,

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 
 export class RTSCamera {
   constructor(aspect, W, H) {
-    this.cam = new THREE.PerspectiveCamera(42, aspect, 1, 400);
-    this.tx = W / 2; this.tz = H / 2; this.dist = 34; this.W = W; this.H = H;
+    this.cam = new THREE.PerspectiveCamera(42, aspect, 1, 800);
+    this.tx = W / 2; this.tz = H / 2; this.ty = 0; this.heightAt = () => 0; this.dist = 34; this.W = W; this.H = H;
     this.pitch = (55 * Math.PI) / 180;
     this.keys = new Set(); this.mouse = { x: 0, y: 0, inside: false }; this.edgePan = true;
     this.ray = new THREE.Raycaster(); this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -29,14 +29,28 @@ export class RTSCamera {
       const l = Math.hypot(dx, dz), sp = this.dist * 0.95;
       this.tx += (dx / l) * sp * dt; this.tz += (dz / l) * sp * dt; this.clamp();
     }
-    this.apply();
+    this.apply(false, dt);
   }
-  apply() {
+  apply(snap = true, dt = 0) {
     const c = this.cam;
-    c.position.set(this.tx, Math.sin(this.pitch) * this.dist, this.tz + Math.cos(this.pitch) * this.dist);
-    c.lookAt(this.tx, 0, this.tz);
+    // the camera target follows the terrain height (smoothed so ramps do not jerk the view)
+    const hh = this.heightAt(this.tx, this.tz);
+    this.ty = snap ? hh : this.ty + (hh - this.ty) * Math.min(1, dt * 6);
+    c.position.set(this.tx, this.ty + Math.sin(this.pitch) * this.dist, this.tz + Math.cos(this.pitch) * this.dist);
+    c.lookAt(this.tx, this.ty, this.tz);
     c.updateMatrixWorld(true);
   }
   setRay(ndcX, ndcY) { this.ray.setFromCamera({ x: ndcX, y: ndcY }, this.cam); return this.ray.ray; }
-  ground(ndcX, ndcY, out = new THREE.Vector3()) { const r = this.setRay(ndcX, ndcY); return r.intersectPlane(this.plane, out); }
+  // ray / terrain intersection: march along the ray, then bisect
+  ground(ndcX, ndcY, out = new THREE.Vector3()) {
+    const r = this.setRay(ndcX, ndcY), o = r.origin, d = r.direction;
+    if (d.y >= -1e-3) return null;
+    const f = (t) => o.y + d.y * t - this.heightAt(o.x + d.x * t, o.z + d.z * t);
+    const tMax = (o.y + 1) / -d.y + 20;
+    let t0 = 0, t1 = -1;
+    for (let t = 1; t < tMax; t += 0.6) { if (f(t) <= 0) { t1 = t; break; } t0 = t; }
+    if (t1 < 0) return r.intersectPlane(this.plane, out);
+    for (let k = 0; k < 14; k++) { const m = (t0 + t1) / 2; if (f(m) > 0) t0 = m; else t1 = m; }
+    return out.copy(d).multiplyScalar((t0 + t1) / 2).add(o);
+  }
 }

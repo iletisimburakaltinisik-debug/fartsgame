@@ -4,8 +4,8 @@ import * as THREE from 'three';
 const CAP = 2000;
 
 export class Effects {
-  constructor(scene) {
-    this.scene = scene;
+  constructor(scene, heightAt = () => 0) {
+    this.scene = scene; this.h = heightAt;
     this.pos = new Float32Array(CAP * 3); this.col = new Float32Array(CAP * 3);
     this.vel = new Float32Array(CAP * 3); this.life = new Float32Array(CAP); this.maxLife = new Float32Array(CAP);
     this.base = new Float32Array(CAP * 3); this.grav = new Float32Array(CAP);
@@ -40,11 +40,12 @@ export class Effects {
   dust(x, z, radius = 2, count = 30) {
     for (let n = 0; n < count; n++) {
       const a = Math.random() * Math.PI * 2, d = Math.random() * radius;
-      this.emit(x + Math.cos(a) * d, 0.3, z + Math.sin(a) * d, Math.cos(a) * 0.8, 1 + Math.random() * 1.5, Math.sin(a) * 0.8, 1.2 + Math.random(), 0.35, 0.3, 0.25, -0.5);
+      this.emit(x + Math.cos(a) * d, this.h(x + Math.cos(a) * d, z + Math.sin(a) * d) + 0.3, z + Math.sin(a) * d, Math.cos(a) * 0.8, 1 + Math.random() * 1.5, Math.sin(a) * 0.8, 1.2 + Math.random(), 0.35, 0.3, 0.25, -0.5);
     }
   }
   // expanding ground ring
   ring(x, z, radius, color = 0xffaa33, life = 0.6, y = 0.08) {
+    y += this.h(x, z);
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const m = new THREE.Mesh(this.ringGeo, mat); m.position.set(x, y, z); this.scene.add(m);
     this.items.push({ obj: m, t: 0, life, mat, update: (t) => { const s = radius * (0.2 + 0.8 * t); m.scale.set(s, 1, s); mat.opacity = 0.9 * (1 - t); } });
@@ -52,8 +53,8 @@ export class Effects {
   // vertical glowing column (fire pillar / soul pillar)
   pillar(x, z, radius, height, color = 0xff7a20, life = 0.7) {
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const m = new THREE.Mesh(this.cylGeo, mat); m.position.set(x, 0, z); this.scene.add(m);
-    this.items.push({ obj: m, t: 0, life, mat, update: (t) => { const h = height * Math.min(1, t * 4); m.scale.set(radius * (1 - t * 0.5), Math.max(0.01, h), radius * (1 - t * 0.5)); m.position.y = h / 2; mat.opacity = 0.7 * (1 - t); } });
+    const m = new THREE.Mesh(this.cylGeo, mat), base = this.h(x, z); m.position.set(x, base, z); this.scene.add(m);
+    this.items.push({ obj: m, t: 0, life, mat, update: (t) => { const h = height * Math.min(1, t * 4); m.scale.set(radius * (1 - t * 0.5), Math.max(0.01, h), radius * (1 - t * 0.5)); m.position.y = base + h / 2; mat.opacity = 0.7 * (1 - t); } });
   }
   // jagged lightning between points
   lightning(pts, color = 0xaad8ff, life = 0.35) {
@@ -88,7 +89,8 @@ export class Effects {
       if (life[i] <= 0) { pos[k + 1] = -1000; continue; }
       vel[k + 1] -= this.grav[i] * dt;
       pos[k] += vel[k] * dt; pos[k + 1] += vel[k + 1] * dt; pos[k + 2] += vel[k + 2] * dt;
-      if (pos[k + 1] < 0.02) { pos[k + 1] = 0.02; vel[k + 1] *= -0.2; }
+      const fl = this.h(pos[k], pos[k + 2]) + 0.02;
+      if (pos[k + 1] < fl) { pos[k + 1] = fl; vel[k + 1] *= -0.2; }
       const f = life[i] / this.maxLife[i];
       col[k] = this.base[k] * f; col[k + 1] = this.base[k + 1] * f; col[k + 2] = this.base[k + 2] * f;
     }

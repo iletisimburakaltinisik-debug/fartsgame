@@ -22,9 +22,10 @@ export class Visuals {
   }
 
   ring(x, z, r, mat) {
+    const gy = this.g.world.heightAt(x, z);
     let m = this.rings[this.ringUsed];
     if (!m) { m = new THREE.Mesh(ringGeo, mat); m.renderOrder = 5; this.scene.add(m); this.rings.push(m); }
-    m.material = mat; m.visible = true; m.position.set(x, 0.07, z); m.scale.set(r, 1, r);
+    m.material = mat; m.visible = true; m.position.set(x, gy + 0.07, z); m.scale.set(r, 1, r);
     this.ringUsed++;
   }
 
@@ -47,7 +48,7 @@ export class Visuals {
 
   syncUnit(u, dt) {
     const root = u.model.root, a = u.animator;
-    this.sph.center.set(u.x, 1, u.z); this.sph.radius = 2.5;
+    this.sph.center.set(u.x, u.gy + 1, u.z); this.sph.radius = 2.5;
     const vis = this.frustum.intersectsSphere(this.sph);
     let y = 0, sink = 0;
     if (u.dead) {
@@ -79,7 +80,7 @@ export class Visuals {
         u.carryType = want2;
       }
     }
-    root.position.set(u.x, y, u.z);
+    root.position.set(u.x, u.gy + y, u.z);
     root.rotation.y = u.facing;
     root.visible = vis || u.selected;
     if (a && (vis || u.selected)) a.update(dt);
@@ -88,7 +89,7 @@ export class Visuals {
   syncBuilding(b, dt) {
     const m = b.mesh;
     if (b.dead) {
-      m.position.y = -b.dieT * 1.1; m.rotation.z = Math.sin(b.id) * Math.min(0.15, b.dieT * 0.08);
+      m.position.y = b.gy - b.dieT * 1.1; m.rotation.z = Math.sin(b.id) * Math.min(0.15, b.dieT * 0.08);
       if (b.dieT < 3 && Math.random() < 0.3) this.g.world.fx.dust(b.x + (Math.random() - 0.5) * b.w, b.z + (Math.random() - 0.5) * b.d, 1, 2);
       return;
     }
@@ -124,7 +125,7 @@ export class Visuals {
         pole.position.y = 0.8; const flag = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.03), new THREE.MeshBasicMaterial({ color: 0xffd040 }));
         flag.position.set(0.3, 1.4, 0); mk.add(pole, flag); this.scene.add(mk); this.rallyMarks.push(mk);
       }
-      mk.visible = true; mk.position.set(rx, 0, rz); n++;
+      mk.visible = true; mk.position.set(rx, this.g.world.heightAt(rx, rz), rz); n++;
     }
     for (let i = n; i < this.rallyMarks.length; i++) this.rallyMarks[i].visible = false;
   }
@@ -145,10 +146,17 @@ export class Visuals {
       if (e.maxMana && e.owner === g.me) { ctx.fillStyle = '#000000cc'; ctx.fillRect(sx - wd / 2 - 1, yy, wd + 2, 5); ctx.fillStyle = '#3a7bff'; ctx.fillRect(sx - wd / 2, yy + 1, wd * (e.mana / e.maxMana), 3); yy += 5; }
       if (e.kind === 'building' && !e.built) { ctx.fillStyle = '#000000cc'; ctx.fillRect(sx - wd / 2 - 1, yy, wd + 2, 5); ctx.fillStyle = '#e8d070'; ctx.fillRect(sx - wd / 2, yy + 1, wd * e.progress, 3); }
     };
-    for (const u of world.units) if (!u.dead && (u.selected || u.hp < u.maxHp)) bar(u, 34, u.height + 0.35);
-    for (const b of world.buildings) if (!b.dead && (b.selected || b.hp < b.maxHp || !b.built)) bar(b, Math.max(50, b.w * 16), b.height + 0.4);
+    ctx.font = 'bold 14px Georgia, serif'; ctx.textAlign = 'center';
+    for (const f of world.floaters) {
+      v.set(f.x, f.y + f.t * 1.2, f.z).project(cam);
+      if (v.z > 1) continue;
+      ctx.globalAlpha = Math.max(0, 1 - f.t); ctx.fillStyle = '#000'; ctx.fillText(f.text, (v.x * 0.5 + 0.5) * w + 1, (-v.y * 0.5 + 0.5) * h + 1);
+      ctx.fillStyle = f.color; ctx.fillText(f.text, (v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h); ctx.globalAlpha = 1;
+    }
+    for (const u of world.units) if (!u.dead && (u.selected || u.hp < u.maxHp)) bar(u, 34, u.gy + u.height + 0.35);
+    for (const b of world.buildings) if (!b.dead && (b.selected || b.hp < b.maxHp || !b.built)) bar(b, Math.max(50, b.w * 16), b.gy + b.height + 0.4);
     for (const e of g.sel) if (e.kind === 'mine' || e.kind === 'tree') {
-      v.set(e.x, e.kind === 'mine' ? 3.4 : 3, e.z).project(cam);
+      v.set(e.x, world.heightAt(e.x, e.z) + (e.kind === 'mine' ? 3.4 : 3), e.z).project(cam);
       ctx.fillStyle = '#ffe9a0'; ctx.font = '12px Georgia, serif'; ctx.textAlign = 'center';
       ctx.fillText(`${e.amount}`, (v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h);
     }

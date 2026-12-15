@@ -10,6 +10,7 @@ import { Minimap } from './minimap.js';
 import { AI } from './ai.js';
 import { Sfx } from './audio.js';
 import { FACTIONS } from '../contracts.js';
+import { getArt } from './art.js';
 
 export class Game {
   constructor(canvas, opts, overlay) {
@@ -22,13 +23,20 @@ export class Game {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x9ab6cc);
-    this.scene.fog = new THREE.Fog(0x9ab6cc, 90, 170);
-    this.sun = createLights(this.scene);
+    const art = getArt();
+    this.stage = null;
+    if (art?.setupScene) { try { this.stage = art.setupScene(this.scene, r, { quality: 'high' }); } catch (e) { console.warn('[art] setupScene failed', e); } }
+    if (this.stage) this.sun = this.stage.sun;
+    else {
+      this.scene.background = new THREE.Color(0x9ab6cc);
+      this.scene.fog = new THREE.Fog(0x9ab6cc, 90, 170);
+      this.sun = createLights(this.scene);
+    }
     this.world = new World(this.scene, opts);
-    createTerrain(this.scene, this.world.map);
+    createTerrain(this.scene, this.world.map, art?.TERRAIN);
     this.props = new StaticProps(this.scene, this.world);
     this.cam = new RTSCamera(innerWidth / innerHeight, this.world.W, this.world.H);
+    this.cam.heightAt = (x, z) => this.world.heightAt(x, z);
     this.visuals = new Visuals(this);
     this.bars = document.getElementById('bars'); this.barsCtx = this.bars.getContext('2d');
     this.resize();
@@ -88,7 +96,7 @@ export class Game {
     const out = [], v = new THREE.Vector3();
     for (const u of this.world.units) {
       if (u.dead || u.owner !== owner) continue;
-      v.set(u.x, 1, u.z).project(this.cam.cam);
+      v.set(u.x, u.gy + 1, u.z).project(this.cam.cam);
       if (v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1) out.push(u);
     }
     return out;
@@ -113,7 +121,8 @@ export class Game {
     this.cam.update(this.paused ? 0 : dt, (l) => !this.hud.hasHotkey(l));
     // shadow light follows the camera target
     const t = this.cam;
-    this.sun.position.set(t.tx + 22, 42, t.tz + 14); this.sun.target.position.set(t.tx, 0, t.tz);
+    if (this.stage) this.stage.update({ x: t.tx, y: t.ty, z: t.tz });
+    else { this.sun.position.set(t.tx + 22, t.ty + 42, t.tz + 14); this.sun.target.position.set(t.tx, t.ty, t.tz); }
     const sc = Math.min(48, 20 + t.dist * 0.6); const c = this.sun.shadow.camera;
     if (c.right !== sc) { c.left = -sc; c.right = sc; c.top = sc; c.bottom = -sc; c.updateProjectionMatrix(); }
     this.visuals.update(this.paused ? 0 : dt);

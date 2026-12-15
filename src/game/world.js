@@ -5,6 +5,8 @@ import { Grid, distToRect } from './grid.js';
 import { UNITS, BUILDINGS, FACTION_TECH, START_RESOURCES, TREE_LUMBER, MINE_GOLD, SUPPLY_MAX, AGGRO_RANGE } from './data.js';
 import { FACTIONS, TEAM_COLORS } from '../contracts.js';
 import { generateMap, MAP_W, MAP_H } from './mapgen.js';
+import { sampleHeight, LEVEL_H } from './terrain.js';
+import { TEAM_COLORS_VIVID } from './art.js';
 import { makeUnitVisual, makeBuildingVisual, makePropVisual, makeProjectileVisual, disposeVisual } from './assets.js';
 import { Effects } from './effects.js';
 import { updateUnit, separateUnits, processPaths } from './units.js';
@@ -19,18 +21,40 @@ export class World {
     this.W = MAP_W; this.H = MAP_H;
     this.map = generateMap(opts.seed || 1);
     this.grid = new Grid(this.W, this.H);
+    this.terrain = this.map.terrain;
+    this.floaters = [];
     this.units = []; this.buildings = []; this.mines = []; this.projectiles = []; this.corpses = [];
     this.treeGrid = new Array(this.W * this.H).fill(null); this.treeCount = 0; this.treeVis = null;
     this.time = 0; this.over = null; this.listeners = []; this.pathQueue = [];
     this.hash = Array.from({ length: HW * HW }, () => []);
     this.scratch = [];
-    this.fx = new Effects(scene);
+    this.fx = new Effects(scene, (x, z) => this.heightAt(x, z));
     this.alerts = [{ t: -99, x: 0, z: 0 }, { t: -99, x: 0, z: 0 }];
     this.players = [0, 1].map((id) => ({
-      id, faction: id === 0 ? opts.playerFaction : opts.aiFaction, teamColor: TEAM_COLORS[id], ai: null,
+      id, faction: id === 0 ? opts.playerFaction : opts.aiFaction, teamColor: (TEAM_COLORS_VIVID() || TEAM_COLORS)[id], ai: null,
       gold: START_RESOURCES.gold, lumber: START_RESOURCES.lumber, supplyUsed: 0, supplyCap: 0, stats: { kills: 0, lost: 0, built: 0 },
     }));
     this.setupMap();
+  }
+
+  // ---------------- terrain ----------------
+  heightAt(x, z) { return sampleHeight(this.terrain.vh, this.W, this.H, x, z); }
+  levelAt(i, j) { return i < 0 || j < 0 || i >= this.W || j >= this.H ? 0 : this.terrain.level[j * this.W + i]; }
+  isCliff(i, j) { return this.terrain.cliff[j * this.W + i] === 1; }
+  // all cells flat, at the same height, no ramp/cliff nearby
+  flatArea(gx, gz, w, d) {
+    const t = this.terrain, W = this.W; let h0 = null;
+    for (let j = gz; j < gz + d; j++) for (let i = gx; i < gx + w; i++) {
+      if (i < 0 || j < 0 || i >= W || j >= this.H || !t.flat[j * W + i]) return false;
+      const h = t.vh[j * (W + 1) + i]; if (h0 === null) h0 = h; else if (Math.abs(h - h0) > 0.01) return false;
+    }
+    return true;
+  }
+  floatText(x, y, z, text, color = '#ffffff') { if (this.floaters.length < 40) this.floaters.push({ x, y, z, text, color, t: 0 }); }
+  // low-to-high attacks miss 25% of the time
+  highGroundMiss(src, t) {
+    const sh = src.gy ?? this.heightAt(src.x, src.z), th = t.gy ?? this.heightAt(t.x, t.z);
+    return sh < th - LEVEL_H * 0.5 && Math.random() < 0.25;
   }
 
   on(fn) { this.listeners.push(fn); }
@@ -40,6 +64,7 @@ export class World {
   // ---------------- map setup ----------------
   setupMap() {
     const m = this.map;
+    for (let k = 0; k < this.W * this.H; k++) if (this.terrain.cliff[k]) this.grid.blocked[k] = 1;
     for (const t of m.trees) {
       const tree = { kind: 'tree', i: t.i, j: t.j, x: t.i + 0.5, z: t.j + 0.5, amount: TREE_LUMBER, variant: t.variant, seed: t.seed, dead: false };
       this.treeGrid[t.j * this.W + t.i] = tree; this.treeCount++;
@@ -50,7 +75,7 @@ export class World {
     for (const r of m.rocks) this.grid.occupy(r.i, r.j, 1, 1, { kind: 'rock' });
     for (const mm of m.mines) {
       const mine = { kind: 'mine', gx: mm.gx, gz: mm.gz, w: 3, d: 3, x: mm.gx + 1.5, z: mm.gz + 1.5, amount: MINE_GOLD, dead: false };
-      mine.mesh = makePropVisual('goldmine', 1); mine.mesh.position.set(mine.x, 0, mine.z); this.scene.add(mine.mesh);
+      mine.mesh = makePropVisual('goldmine', 1); mine.gy = this.heightAt(mine.x, mine.z); mine.mesh.position.set(mine.x, mine.gy, mine.z); this.scene.add(mine.mesh);
       mine.rect = { x0: mine.gx, z0: mine.gz, w: 3, d: 3 };
       this.grid.occupy(mine.gx, mine.gz, 3, 3, mine); this.mines.push(mine);
     }
@@ -105,7 +130,7 @@ export class World {
       mana: def.mana ? def.mana * 0.5 : 0, maxMana: def.mana || 0, order: { type: 'idle' }, path: null, pi: 0, goal: null, pathReq: false, pathFail: false,
       stuck: 0, repaths: 0, repathT: 0, atk: null, atkCd: 0, atkSerial: 0, scanT: Math.random() * 0.4, carry: null, working: false, moving: false, speedCap: 0,
       radius: Math.min(0.55, Math.max(0.3, (model.radius || 0.45) * 0.8)), selRadius: model.radius || 0.45, height: model.height || 1.8,
-      model, animator: vis.animator, dead: false, dieT: 0, anim: '', animSpeed: 1, animSerial: -1, hitFlash: 0, spellCd: 0, summonLife: opts.life || 0, summoned: !!opts.life, selected: false, bob: Math.random() * 6,
+      gy: this.heightAt(x, z), model, animator: vis.animator, dead: false, dieT: 0, anim: '', animSpeed: 1, animSerial: -1, hitFlash: 0, spellCd: 0, summonLife: opts.life || 0, summoned: !!opts.life, selected: false, bob: Math.random() * 6,
     };
     this.units.push(u);
     return u;
@@ -114,7 +139,7 @@ export class World {
   canPlace(type, gx, gz) {
     const [w, d] = BUILDINGS[type].footprint;
     if (gx < 2 || gz < 2 || gx + w > this.W - 2 || gz + d > this.H - 2) return false;
-    return this.grid.areaFree(gx, gz, w, d);
+    return this.grid.areaFree(gx, gz, w, d) && this.flatArea(gx, gz, w, d);
   }
 
   placeBuilding(owner, type, gx, gz, built = false) {
@@ -125,8 +150,9 @@ export class World {
       kind: 'building', id: NEXT_ID++, type, def, owner, gx, gz, w, d, x: gx + w / 2, z: gz + d / 2, rect: { x0: gx, z0: gz, w, d },
       hp: built ? def.hp : def.hp * 0.1, maxHp: def.hp, built, progress: built ? 1 : 0, queue: [], trainT: 0, rally: null, atkCd: 0, mesh, dead: false, dieT: 0,
       height: mesh.userData?.height || 4, selected: false, visProgress: -1, hitFlash: 0, radius: Math.max(w, d) / 2,
+      gy: this.heightAt(gx + w / 2, gz + d / 2),
     };
-    mesh.position.set(b.x, 0, b.z); this.scene.add(mesh);
+    mesh.position.set(b.x, b.gy, b.z); this.scene.add(mesh);
     this.grid.occupy(gx, gz, w, d, b);
     this.buildings.push(b);
     // push units out of the footprint
@@ -136,7 +162,7 @@ export class World {
   }
   nudgeOut(u) {
     const c = this.grid.nearestWalkable(u.x, u.z, 12);
-    if (c) { u.x = c[0] + 0.5; u.z = c[1] + 0.5; u.path = null; }
+    if (c) { u.x = c[0] + 0.5; u.z = c[1] + 0.5; u.path = null; u.gy = this.heightAt(u.x, u.z); }
   }
 
   // ---------------- economy helpers ----------------
@@ -318,6 +344,7 @@ export class World {
   }
   findEnemy(u, range) {
     let best = null, bs = Infinity;
+    if (u.gy > LEVEL_H * 0.75) range += 2; // +2 sight on high ground
     const near = this.unitsNear(u.x, u.z, range + 1, this.scratch);
     for (let k = 0; k < near.length; k++) {
       const n = near[k];
@@ -396,32 +423,42 @@ export class World {
   spawnProjectile(src, target, damage, kind, from) {
     const mesh = makeProjectileVisual(kind || 'arrow');
     mesh.position.copy(from); this.scene.add(mesh);
-    this.projectiles.push({ mesh, target, damage, owner: src.owner, src, speed: kind === 'fireball' || kind === 'spirit' || kind === 'shadow' ? 14 : 20, kind, tx: target.x, tz: target.z });
+    const magic = kind === 'fireball' || kind === 'spirit' || kind === 'shadow';
+    const p = { mesh, target, damage, owner: src.owner, src, speed: magic ? 14 : 20, kind, tx: target.x, tz: target.z, pos: from.clone(), d0: 0, arc: magic ? 0.07 : kind === 'bolt' ? 0.1 : 0.2 };
+    const aim = this.aimPoint(target, new THREE.Vector3());
+    p.d0 = Math.max(1, aim.distanceTo(from));
+    this.projectiles.push(p);
   }
   projectileOrigin(u, out) {
     const bone = u.model.projectileBone;
-    if (bone && u.model.rig?.bones?.[bone]) { u.model.root.updateMatrixWorld(true); u.model.rig.bones[bone].getWorldPosition(out); if (isFinite(out.x)) return out; }
-    return out.set(u.x + Math.sin(u.facing) * 0.4, u.height * 0.7, u.z + Math.cos(u.facing) * 0.4);
+    if (bone && u.model.rig?.bones?.[bone]) { u.model.root.position.y = u.gy; u.model.root.updateMatrixWorld(true); u.model.rig.bones[bone].getWorldPosition(out); if (isFinite(out.x)) return out; }
+    return out.set(u.x + Math.sin(u.facing) * 0.4, u.gy + u.height * 0.7, u.z + Math.cos(u.facing) * 0.4);
   }
-  aimPoint(t, out) { return out.set(t.x, t.kind === 'building' ? Math.min(t.height * 0.5, 2.5) : t.height * 0.55, t.z); }
+  aimPoint(t, out) { const gy = t.gy ?? this.heightAt(t.x, t.z); return out.set(t.x, gy + (t.kind === 'building' ? Math.min(t.height * 0.5, 2.5) : t.height * 0.55), t.z); }
 
   updateProjectiles(dt) {
     const tmp = new THREE.Vector3(), aim = new THREE.Vector3();
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       if (!p.target.dead) { p.tx = p.target.x; p.tz = p.target.z; this.aimPoint(p.target, aim); p.aim = aim.clone(); }
-      const a = p.aim || aim.set(p.tx, 1, p.tz);
-      tmp.copy(a).sub(p.mesh.position);
+      const a = p.aim || aim.set(p.tx, this.heightAt(p.tx, p.tz) + 1, p.tz);
+      tmp.copy(a).sub(p.pos);
       const d = tmp.length(), step = p.speed * dt;
       if (d <= step + 0.1) {
-        if (!p.target.dead) this.damage(p.target, p.damage, p.src);
+        if (!p.target.dead) {
+          if (this.highGroundMiss(p.src, p.target)) { this.floatText(p.target.x, a.y + 0.8, p.target.z, 'miss', '#dddddd'); }
+          else this.damage(p.target, p.damage, p.src);
+        }
         this.fx.burst(a.x, a.y, a.z, { color: p.kind === 'shadow' ? 0xaa55ff : p.kind === 'spirit' ? 0x88ccff : p.kind === 'fireball' ? 0xff8822 : 0xcccccc, count: 5, speed: 1.2, life: 0.35, up: 1, gravity: 3 });
         this.emit('sound', { name: 'hit', x: a.x, z: a.z });
         this.scene.remove(p.mesh); disposeVisual(p.mesh); this.projectiles.splice(i, 1); continue;
       }
       tmp.multiplyScalar(1 / d);
-      p.mesh.position.addScaledVector(tmp, step);
-      p.mesh.lookAt(a);
+      p.pos.addScaledVector(tmp, step);
+      const f = Math.min(1, Math.max(0, 1 - d / p.d0)), h = p.arc * p.d0;
+      p.mesh.position.set(p.pos.x, p.pos.y + 4 * h * f * (1 - f), p.pos.z);
+      tmp.y += 4 * h * (1 - 2 * f) / p.d0;
+      p.mesh.lookAt(p.mesh.position.x + tmp.x, p.mesh.position.y + tmp.y, p.mesh.position.z + tmp.z);
       if (p.kind === 'fireball' && Math.random() < 0.6) this.fx.emit(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, 0, 0.3, 0, 0.35, 1, 0.5, 0.1, 0);
     }
   }
@@ -438,6 +475,7 @@ export class World {
     for (const b of this.buildings) this.updateBuilding(b, dt);
     this.updateProjectiles(dt);
     for (const c of this.corpses) c.t += dt;
+    for (let i = this.floaters.length - 1; i >= 0; i--) { this.floaters[i].t += dt; if (this.floaters[i].t > 1) this.floaters.splice(i, 1); }
     if (this.corpses.length && this.corpses[0].t > 30) this.corpses = this.corpses.filter((c) => c.t < 30);
     // cleanup
     for (let i = this.units.length - 1; i >= 0; i--) {
@@ -485,7 +523,7 @@ export class World {
         }
         if (tgt) {
           b.atkCd = b.def.attack.cooldown;
-          this.spawnProjectile(b, tgt, b.def.attack.damage, b.def.projectile || 'arrow', new THREE.Vector3(b.x, b.height * 0.85, b.z));
+          this.spawnProjectile(b, tgt, b.def.attack.damage, b.def.projectile || 'arrow', new THREE.Vector3(b.x, b.gy + b.height * 0.85, b.z));
           void fake;
         } else b.atkCd = 0.2;
       }

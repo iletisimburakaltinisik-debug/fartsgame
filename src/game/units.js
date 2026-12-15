@@ -62,9 +62,10 @@ function fireAttack(w, u, a) {
   if (u.def.projectile) {
     w.spawnProjectile(u, t, u.def.damage, u.def.projectile, w.projectileOrigin(u, tmpV).clone());
   } else if (w.dist(u, t) <= u.def.range + 1.4) {
+    if (w.highGroundMiss(u, t)) { w.floatText(t.x, (t.gy || 0) + t.height * 0.8, t.z, 'miss', '#dddddd'); return; }
     w.damage(t, u.def.damage, u);
     w.emit('sound', { name: 'hit', x: t.x, z: t.z });
-    w.fx.burst(t.x, (t.kind === 'building' ? 1 : t.height * 0.6), t.z, { color: 0xffddaa, count: 4, speed: 1.2, life: 0.3, up: 1, gravity: 3 });
+    w.fx.burst(t.x, (t.gy || 0) + (t.kind === 'building' ? 1 : t.height * 0.6), t.z, { color: 0xffddaa, count: 4, speed: 1.2, life: 0.3, up: 1, gravity: 3 });
   }
 }
 
@@ -104,7 +105,7 @@ function attackStep(w, u, t, dt) {
 export function updateUnit(w, u, dt) {
   if (u.hitFlash > 0) u.hitFlash -= dt;
   if (u.dead) return;
-  if (u.summonLife) { u.summonLife -= dt; if (u.summonLife <= 0) { w.fx.burst(u.x, 1, u.z, { color: 0x66ffaa, count: 14, speed: 1.5, life: 0.7, up: 2, gravity: 1 }); w.kill(u, null); return; } }
+  if (u.summonLife) { u.summonLife -= dt; if (u.summonLife <= 0) { w.fx.burst(u.x, u.gy + 1, u.z, { color: 0x66ffaa, count: 14, speed: 1.5, life: 0.7, up: 2, gravity: 1 }); w.kill(u, null); return; } }
   if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + MANA_REGEN * dt);
   if (u.spellCd > 0) u.spellCd -= dt;
   u.moving = false; u.working = false;
@@ -157,6 +158,7 @@ export function updateUnit(w, u, dt) {
     default: break;
   }
   if (u.atk) advanceSwing(w, u, dt);
+  u.gy = w.heightAt(u.x, u.z);
 }
 
 function approach(w, u, o, rect, x, z, near, dt) {

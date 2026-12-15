@@ -23,10 +23,10 @@ function legs(rig, { coat, hoof, upperR, lowerR, skeletal, hind = 1 }) {
   }
 }
 
-export function buildHorse(rig, { teamColor, coat = 0xd8d4cc, mane = 0x3a3028, caparison = false, skeletal = false, glow = 0x5fd3a0 }) {
+export function buildHorse(rig, { teamColor, coat = 0xf0ece4, mane = 0x5a4030, caparison = false, skeletal = false, glow = 0x5fd3a0 }) {
   const b = rig.bones;
-  const cm = getMat(coat), mm = getMat(mane), dark = getMat(0x2a2220);
-  const bodyM = skeletal ? getMat(0x3a2f48) : cm;
+  const cm = getMat(coat), mm = getMat(mane), dark = getMat(0x3a2a48);
+  const bodyM = skeletal ? getMat(0x5a2aa8) : cm;
   const bw = rig.dims.mount.bodyWidth / 2;
   const hv = new THREE.Vector3().copy(b.head.position);
   // barrel
@@ -89,9 +89,9 @@ export function buildHorse(rig, { teamColor, coat = 0xd8d4cc, mane = 0x3a3028, c
   return {};
 }
 
-export function buildWolf(rig, { teamColor, coat = 0x8a8f98, belly = 0xc8ccd0, harness = true }) {
+export function buildWolf(rig, { teamColor, coat = 0x8a7a6a, belly = 0xd2c4aa, harness = true }) {
   const b = rig.bones;
-  const cm = getMat(coat), bm = getMat(belly), dark = getMat(0x22232a);
+  const cm = getMat(coat), bm = getMat(belly), dark = getMat(0x3a2a48);
   const hv = new THREE.Vector3().copy(b.head.position);
   const bw = rig.dims.mount.bodyWidth / 2;
   ell(b.body, cm, 0, -0.04, 0.0, bw * 1.15, 0.34, 0.62);
@@ -120,9 +120,10 @@ export function buildWolf(rig, { teamColor, coat = 0x8a8f98, belly = 0xc8ccd0, h
   }
   // saddle blanket in team colour + harness
   const tm = teamMat(teamColor);
-  G.put(b.saddle, G.box(0.62, 0.07, 0.8), tm, 0, -0.12, 0);
+  G.put(b.saddle, G.box(0.8, 0.09, 1.05), tm, 0, -0.12, 0);
   G.put(b.saddle, G.box(0.5, 0.06, 0.4), M.leatherD, 0, -0.05, 0);
-  for (const sx of [1, -1]) G.put(b.saddle, G.box(0.05, 0.4, 0.8, 'c'), tm, sx * 0.31, -0.32, 0, [0, 0, sx * 0.1]);
+  for (const sx of [1, -1]) G.put(b.saddle, G.box(0.06, 0.55, 1.05, 'c'), tm, sx * 0.4, -0.3, 0, [0, 0, sx * 0.1]);
+    G.put(b.saddle, G.box(0.07, 0.07, 1.08), M.gold, sx * 0.43, -0.58, 0, [0, 0, sx * 0.1]);
   if (harness) {
     G.put(b.torso, G.box(0.64, 0.07, 0.07), M.leatherD, 0, 0.05, 0.3);
     for (const sx of [1, -1]) G.put(b.torso, G.cone(0.04, 0.2, 4, 'b'), M.bone, sx * 0.3, 0.12, 0.3, [0, 0, -sx * 0.5]);
