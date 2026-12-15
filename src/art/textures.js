@@ -133,10 +133,12 @@ const GEN = {
     return [h, 0.6, k * 1.02, k, k * 0.92];
   },
   fur(u, v) {
-    const strand = fbm(u, v, 160, 14, 2, 22, 0.6);
-    const clump = fbm(u, v, 14, 6, 3, 23);
-    const h = strand * 0.6 + clump * 0.4;
-    return [h, 0.9, 0.78 + h * 0.3, 0.77 + h * 0.3, 0.75 + h * 0.3];
+    // Short fur: fine strands running along v (48 per tile across u, 2 along v => elongated, not speckle),
+    // with soft clumps. Low octave count so nothing reads as pebbles at close zoom.
+    const strand = fbm(u, v, 48, 2, 2, 22, 0.45);
+    const clump = fbm(u, v, 5, 3, 2, 23);
+    const h = strand * 0.75 + clump * 0.25;
+    return [h, 0.9, 0.8 + h * 0.2, 0.78 + h * 0.2, 0.76 + h * 0.2];
   },
   bark(u, v) {
     // ridged vertical furrows

@@ -159,7 +159,7 @@ const KINDS = {
   bone:    { roughness: 0.6,  metalness: 0.0,  map: 'bone',    bump: 0.7, emissive: 0.1 },
   stone:   { roughness: 0.92, metalness: 0.0,  map: 'stone',   bump: 1.0 },
   wood:    { roughness: 0.82, metalness: 0.0,  map: 'wood',    bump: 0.8 },
-  fur:     { roughness: 0.92, metalness: 0.0,  map: 'fur',     bump: 0.5 },
+  fur:     { roughness: 0.92, metalness: 0.0,  map: 'fur',     bump: 0.2 },   // soft short fur: normalScale capped below (FUR_NORMAL_MAX)
   bark:    { roughness: 0.95, metalness: 0.0,  map: 'bark',    bump: 1.1 },
   grass:   { roughness: 0.9,  metalness: 0.0,  map: 'grass',   bump: 0.4 },
   dirt:    { roughness: 0.96, metalness: 0.0,  map: 'dirt',    bump: 0.8 },
@@ -167,6 +167,7 @@ const KINDS = {
   gem:     { roughness: 0.12, metalness: 0.0,  map: null,      emissive: 0.6, physical: { clearcoat: 1.0, clearcoatRoughness: 0.05 } },
 };
 const matCache = new Map();
+const FUR_NORMAL_MAX = 0.25;   // fur normalScale ceiling (art bible: 0.15-0.25)
 
 /**
  * makeMaterial(color, kind = 'matte', opts?) -> cached smooth material.
@@ -197,7 +198,9 @@ export function makeMaterial(color, kind = 'matte', opts = {}) {
     const t = { repeat: opts.repeat };
     m.map = getTexture(k.map, t);
     m.normalMap = getTexture(k.map + '_normal', t);
-    m.normalScale = new THREE.Vector2(1, 1).multiplyScalar(opts.normalScale ?? k.bump ?? 0.6);
+    let ns = opts.normalScale ?? k.bump ?? 0.6;
+    if (kind === 'fur') ns = Math.min(ns, FUR_NORMAL_MAX);   // callers pass 0.3-0.5: fur must stay soft, never pebbly
+    m.normalScale = new THREE.Vector2(1, 1).multiplyScalar(ns);
     m.roughnessMap = getTexture(k.map + '_rough', t);
   }
   let em = opts.emissive ?? k.emissive;
