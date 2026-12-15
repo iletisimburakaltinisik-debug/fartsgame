@@ -13,6 +13,8 @@ import { UNDEAD_UNITS } from './units/undead.js';
 import { NEUTRAL_UNITS } from './units/neutral.js';
 import { buildItem } from './items.js';
 import { auraDisc } from './units/parts.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { setDetail } from './units/sculpt.js';
 
 const UNIT_BUILDERS = { ...HUMAN_UNITS, ...ORC_UNITS, ...UNDEAD_UNITS, ...NEUTRAL_UNITS };
 
@@ -34,7 +36,9 @@ function strideFor(rig, v) {
   return v.rig === 'mounted' ? FALLBACK_STRIDE[`mounted:${v.mount}`] : FALLBACK_STRIDE[`humanoid:${v.build}`];
 }
 
-export function buildUnitModel(unitTypeId, teamColor = 0x2a6fdb) {
+const LOD_IDS = new Set([...Object.keys(HUMAN_UNITS), ...Object.keys(ORC_UNITS)]);
+
+function buildTemplate(unitTypeId, teamColor) {
   const v = UNIT_VISUALS[unitTypeId];
   const fn = UNIT_BUILDERS[unitTypeId];
   if (!v || !fn) throw new Error(`buildUnitModel: unknown unit "${unitTypeId}"`);
@@ -61,7 +65,63 @@ export function buildUnitModel(unitTypeId, teamColor = 0x2a6fdb) {
   if (extra.projectileBone) model.projectileBone = extra.projectileBone;
   else if (v.projectile) model.projectileBone = 'hand_R';
   root.userData.unitTypeId = unitTypeId;
+  if (LOD_IDS.has(unitTypeId)) buildFarLod(model, fn, v.faction === 'neutral' ? null : teamColor);
+  root.traverse((o) => { if (o.geometry) o.geometry.userData.shared = true; });   // cached template: never disposed per instance
   return model;
+}
+
+// ---- far LOD: the same builder run at low detail on the same skeleton (hidden skinned meshes) ------------
+function buildFarLod(model, fn, tc) {
+  const near = [];
+  model.rig.root.traverse((o) => { if (o.isSkinnedMesh && o.userData.lod === 'near') near.push(o); });
+  setDetail('far');
+  try { fn(model.rig, tc); } finally { setDetail('near'); }
+  const far = new THREE.Group(); far.name = 'lod_far';
+  const meshes = [];
+  model.rig.root.traverse((o) => { if (o.isSkinnedMesh && o.userData.lod === 'far') meshes.push(o); });
+  for (const m of meshes) { m.visible = true; far.add(m); }
+  far.visible = false;
+  model.root.add(far);
+  model.lod = { far };
+  attachLodApi(model);
+}
+function attachLodApi(model) {
+  const nearMeshes = [];
+  model.root.traverse((o) => { if (o.isSkinnedMesh && o.userData.lod === 'near') nearMeshes.push(o); });
+  /** model.setLOD('near' | 'far'): swaps the detailed skinned meshes for the light ones (same skeleton, same animation). */
+  model.setLOD = (level) => {
+    const far = level === 'far';
+    for (const m of nearMeshes) m.visible = !far;
+    model.lod.far.visible = far;
+    model.lodLevel = far ? 'far' : 'near';
+  };
+  model.lodLevel = 'near';
+}
+
+const TEMPLATES = new Map();
+function instantiate(t) {
+  const root = cloneSkinned(t.root);
+  const bones = {}; let rigRoot = null; const skinned = [];
+  root.traverse((o) => { if (o.isBone) { bones[o.name] = o; if (!rigRoot && o.name === 'root') rigRoot = o; } if (o.isSkinnedMesh) skinned.push(o); });
+  let skeleton = skinned.length ? skinned[0].skeleton : new THREE.Skeleton(t.rig.skeleton.bones.map((b) => bones[b.name]));
+  for (const m of skinned) if (m.skeleton !== skeleton) m.bind(skeleton, m.bindMatrix);
+  root.updateMatrixWorld(true);
+  const rig = { type: t.rig.type, options: t.rig.options, root: rigRoot, bones, skeleton, dims: t.rig.dims };
+  const model = { root, rig, unitTypeId: t.unitTypeId, attackStyle: t.attackStyle, height: t.height, radius: t.radius, strideSpeed: t.strideSpeed };
+  if (t.projectileBone) model.projectileBone = t.projectileBone;
+  if (t.lod) {
+    root.traverse((o) => { if (o.name === 'lod_far') model.lod = { far: o }; });
+    attachLodApi(model);
+  }
+  return model;
+}
+
+/** Cached per (unit type, team colour): the first call builds a template, every call returns a cheap skeleton clone. */
+export function buildUnitModel(unitTypeId, teamColor = 0x2a6fdb) {
+  const key = `${unitTypeId}|${teamColor}`;
+  let t = TEMPLATES.get(key);
+  if (!t) { t = buildTemplate(unitTypeId, teamColor); TEMPLATES.set(key, t); }
+  return instantiate(t);
 }
 
 export function buildBuildingModel(buildingTypeId, teamColor = 0x2a6fdb) {

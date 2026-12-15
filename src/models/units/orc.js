@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { PALETTES } from '../materials.js';
 import { buildWolf } from './mounts.js';
-import { Kit, createBody, PROFILES, tabard, cape, belt, robe, V, sm01, lerp, tube, ellipsoid, bbox, grid, xf, taper } from './body.js';
+import { DET, Kit, createBody, PROFILES, tabard, cape, belt, robe, V, sm01, lerp, tube, ellipsoid, bbox, grid, xf, taper } from './body.js';
 import { COL, addParts, holdParts, axe2h, pickaxe, spear, cleaver, sword, totemStaff, pauldron, horns, torusGeo } from './gear.js';
 
 const PO = PALETTES.orc;
@@ -40,7 +40,7 @@ function strap(B, sg, { color = 0x4e2e16, w = 0.028, bucket = 'leather', off = 0
     const z = T.z + T.b * Math.sqrt(Math.max(0.05, 1 - (x / T.a) ** 2)) + off * sc;
     pts.push([x, y, z]);
   }
-  B.kit.add(bucket, tube(pts, () => [w * sc, w * 0.55 * sc], { radial: 10, step: 0.05, capRings: 2, ref: [1, 0, 1], fwd: [0, 1, 0] }), { color, bones: ['chest', 'spine'] });
+  B.kit.add(bucket, tube(pts, () => [w * sc, w * 0.55 * sc], { radial: 8, step: 0.15, capRings: 2, ref: [1, 0, 1], fwd: [0, 1, 0] }), { color, bones: ['chest', 'spine'] });
 }
 function bandana(B, h, col = 0xffffff, bucket = 'team') {
   const { C, R, hs } = h;
@@ -147,7 +147,7 @@ function shaman(rig, tc) {
 function wolfrider(rig, tc) {
   const pre = 'rider_';
   const { kit, B, sc, d } = start(rig, tc, 'orc_wolfrider', { prefix: pre, muscle: 1.0 });
-  buildWolf(rig, { teamColor: tc });
+  if (!DET.far) buildWolf(rig, { teamColor: tc });
   bareOrc(B, { boots: 0x4e2e16 });
   bracers(B, LEATHER_L);
   loin(B);

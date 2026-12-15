@@ -5,6 +5,13 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export { RoundedBoxGeometry };
+/** Global detail knobs (near = default for the game, far = LOD). Read by every primitive below. */
+export const DET = { radial: 0.68, step: 1.7, seg: 0.75, far: false };
+export function setDetail(level) {
+  if (level === 'far') Object.assign(DET, { radial: 0.4, step: 7, seg: 0.35, far: true });
+  else Object.assign(DET, { radial: 0.68, step: 1.7, seg: 0.75, far: false });
+}
+const dseg = (n, min) => Math.max(min, Math.round(n * DET.seg));
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const sm01 = (x) => { const c = x < 0 ? 0 : x > 1 ? 1 : x; return c * c * (3 - 2 * c); };
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -194,7 +201,7 @@ export function lumpy(geo, { amp = 0.01, freq = 18, seed = 1, band = null } = {}
 // ---------------------------------------------------------------------------
 /** Ellipsoid centred at c with radii r (smooth, uv'd). */
 export function ellipsoid(c, r, { w = 16, h = 10, theta, phi } = {}) {
-  const g = new THREE.SphereGeometry(1, w, h, 0, Math.PI * 2, theta?.[0] ?? 0, theta?.[1] ?? Math.PI);
+  const g = new THREE.SphereGeometry(1, dseg(w, 6), dseg(h, 4), 0, Math.PI * 2, theta?.[0] ?? 0, theta?.[1] ?? Math.PI);
   if (phi) g.rotateY(phi);
   g.scale(r[0], r[1], r[2]); g.translate(c[0], c[1], c[2]);
   return smoothNormals(g);
@@ -204,15 +211,16 @@ export function dome(c, r, angle = Math.PI / 2, { w = 24, h = 10 } = {}) {
   return ellipsoid(c, r, { w, h, theta: [0, angle] });
 }
 /** Bevelled box (rounded edges), centred at c. */
-export function bbox(c, size, radius = 0.01, seg = 3) {
+export function bbox(c, size, radius = 0.01, seg = 2) {
+  if (Math.max(size[0], size[1], size[2]) < 0.075) seg = 1;
   const r = Math.min(radius, Math.min(size[0], size[1], size[2]) * 0.49);
-  const g = new RoundedBoxGeometry(size[0], size[1], size[2], seg, r);
+  const g = new RoundedBoxGeometry(size[0], size[1], size[2], DET.far ? 1 : seg, r);
   g.translate(c[0], c[1], c[2]);
   return smoothNormals(g);
 }
 /** Lathe about +Y through the origin. profile: [[radius, y], ...] bottom -> top. */
 export function lathe(profile, seg = 24, { phiStart = 0, phiLength = Math.PI * 2 } = {}) {
-  const g = new THREE.LatheGeometry(profile.map((p) => new THREE.Vector2(p[0], p[1])), seg, phiStart, phiLength);
+  const g = new THREE.LatheGeometry(profile.map((p) => new THREE.Vector2(p[0], p[1])), dseg(seg, 8), phiStart, phiLength);
   return smoothNormals(g);
 }
 /** Cone/cylinder-like tapered shape (smooth, capped) along +Y from y=0..h at origin. */
@@ -231,7 +239,7 @@ export function taper(rBot, rTop, h, seg = 16, rings = 4) {
  *           capRings (6), capKA/capKB (cap depth scale, 1 = hemisphere), thick (rim thickness), ref [1,0,0], fwd [0,0,1], vRep
  */
 export function tube(points, prof, o = {}) {
-  const radial = o.radial ?? 20, step = o.step ?? 0.03, capN = o.capRings ?? 3, thick = o.thick ?? 0.012;
+  const radial = Math.max(DET.far ? 5 : 6, Math.round((o.radial ?? 20) * DET.radial)), step = (o.step ?? 0.03) * DET.step, capN = DET.far ? 2 : (o.capRings ?? 3), thick = o.thick ?? 0.012;
   const P = points.map((p) => (p.isVector3 ? p.clone() : new THREE.Vector3(p[0], p[1], p[2])));
   const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + P[i].distanceTo(P[i - 1]));
   const L = Math.max(1e-6, cum[cum.length - 1]);
@@ -292,6 +300,7 @@ export function capsule(a, b, r, o = {}) {
  * cloth material is double sided, which is the default for the 'cloth' buckets.
  */
 export function grid(nx, ny, fn, { uvRep = [1, 1] } = {}) {
+  nx = Math.max(2, Math.round(nx * Math.sqrt(DET.seg))); ny = Math.max(1, Math.round(ny * (DET.far ? 0.5 : 0.85)));
   const pos = [], uv = [], idx = [];
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
     const u = i / nx, v = j / ny; const p = fn(u, v);

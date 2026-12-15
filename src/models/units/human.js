@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { PALETTES } from '../materials.js';
 import { buildHorse } from './mounts.js';
 import {
-  Kit, createBody, PROFILES, robe, tabard, belt, hairCap, beard, cape,
+  DET, Kit, createBody, PROFILES, robe, tabard, belt, hairCap, beard, cape,
   V, sm01, lerp, tube, ellipsoid, bbox, grid, lumpy, xf, prepare, mergeGeos,
 } from './body.js';
 import {
@@ -25,7 +25,7 @@ function start(rig, tc, name, o = {}) {
 function legsAndBoots(B, { pants, boots = 0x5a3418, cuff = true, off = 0.012, pantsBucket = 'cloth' }) {
   const sc = B.sc;
   for (const s of ['L', 'R']) {
-    B.leg(s, { off: off * sc, s0: 0, s1: 0.97, bucket: pantsBucket, color: pants });
+    B.leg(s, { off: off * sc, s0: 0, s1: 0.84, bucket: pantsBucket, color: pants });
     B.foot(s, { kind: 'boot', bucket: 'leather', color: boots, shaft: 0.13 * sc, off: 0.002 });
     B.leg(s, { off: 0.019 * sc, s0: 0.78, s1: 1.0, bucket: 'leather', color: boots, capA: 'rim', bones: ['lowerLeg_' + s, 'foot_' + s] });
     if (cuff) B.leg(s, { off: 0.023 * sc, s0: 0.76, s1: 0.8, bucket: 'leather', color: 0x7a4a24, capA: 'rim', capB: 'rim', bones: ['lowerLeg_' + s] });
@@ -36,14 +36,15 @@ function neckHead(B, headOpts = {}, skip = false) {
   return B.head(headOpts);
 }
 function manesRing(B, h, col) {   // lion mane around the helm
-  const { C, R, hs } = h, n = 16;
+  const { C, R, hs } = h, n = 18;
   for (let i = 0; i < n; i++) {
+    if (i % 2) continue;
     const a = (i / n) * Math.PI * 2 + 0.2, ca = Math.cos(a), sa = Math.sin(a);
     if (sa > 0.55 && Math.abs(ca) < 0.6) continue;   // keep the face open (front = +z => sin)
     const base = [C[0] + ca * R[0] * 0.95, C[1] + R[1] * 0.5, C[2] + sa * R[2] * 0.95 - 0.02];
     const mid = [C[0] + ca * R[0] * 1.35, C[1] + R[1] * 0.2, C[2] + sa * R[2] * 1.3 - 0.03];
     const tip = [C[0] + ca * R[0] * 1.55, C[1] - R[1] * 0.75 - (i % 2) * 0.2 * hs, C[2] + sa * R[2] * 1.3 - 0.06];
-    B.kit.add('fur', tube([base, mid, tip], (t) => 0.13 * hs * (1 - 0.85 * t) + 0.004, { radial: 10, step: 0.03, capRings: 4, ref: [0, 1, 0], fwd: [1, 0, 0] }), { color: i % 2 ? 0xffc83a : 0xe08a20, bones: ['head'] });
+    B.kit.add('fur', tube([base, mid, tip], (t) => 0.2 * hs * (1 - 0.85 * t) + 0.004, { radial: 8, step: 0.08, capRings: 2, ref: [0, 1, 0], fwd: [1, 0, 0] }), { color: i % 2 ? 0xffc83a : 0xe08a20, bones: ['head'] });
   }
 }
 
@@ -57,9 +58,10 @@ function worker(rig, tc) {
   }
   legsAndBoots(B, { pants: 0x7a5a38 });
   B.torso({ off: 0.012 * sc, bucket: 'team', color: 0xffffff, noAbs: true, sculptK: 0.4 });
-  robe(B, { bucket: 'team', color: 0xffffff, y1: B.hipsY - 0.3 * sc, flare: 0.25, amp: 0.012 });
+  const wy1 = B.hipsY - 0.3 * sc;
+  robe(B, { bucket: 'team', color: 0xffffff, y1: wy1, flare: 0.25, amp: 0.012 });
   belt(B, { pouch: 1 });
-  tabard(B, { bucket: 'cloth', color: 0xf0e2b8, y0: B.spineY + 0.2 * sc, len: 0.52 * sc, width: 0.7, gap: 0.055 * sc });
+  tabard(B, { bucket: 'cloth', color: 0xf0e2b8, y0: B.spineY + 0.2 * sc, len: 0.52 * sc, width: 0.7, gap: 0.02 * sc, robe: { flare: 0.25, amp: 0.012, yTop: B.spineY + 0.04 * sc, yBot: wy1 } });
   const head = B.head({ browThick: 1.1 });
   hairCap(B, head, { color: 0x8a5a2a });
   addParts(kit, flatCap(head, { col: 0x6a4a2a, band: 0x4a3018 }), { bones: ['head'] });
@@ -76,9 +78,10 @@ function swordsman(rig, tc) {
   legsAndBoots(B, { pants: 0x2f55b0 });
   for (const s of ['L', 'R']) B.leg(s, { off: 0.026 * sc, s0: 0.62, s1: 0.9, bucket: 'metal', color: COL.steel, capA: 'rim', capB: 'rim', bones: ['lowerLeg_' + s] });
   B.torso({ off: 0.013 * sc, bucket: 'metal', color: MAIL, noAbs: true, sculptK: 0.5 });
-  robe(B, { bucket: 'metal', color: MAIL, y1: B.hipsY - 0.27 * sc, flare: 0.3, amp: 0.01 });
+  const sy1 = B.hipsY - 0.27 * sc;
+  robe(B, { bucket: 'metal', color: MAIL, y1: sy1, flare: 0.3, amp: 0.01 });
   belt(B, { color: 0x4e2e16, off: 0.03 * sc, pouch: -1 });
-  tabard(B, { bucket: 'team', color: 0xffffff, y0: B.chestY + 0.17 * sc, len: 0.85 * sc, width: 0.98, gap: 0.05 * sc, trim: true });
+  tabard(B, { bucket: 'team', color: 0xffffff, y0: B.chestY + 0.17 * sc, len: 0.55 * sc, width: 0.98, gap: 0.02 * sc, trim: true, robe: { flare: 0.3, amp: 0.01, yTop: B.spineY + 0.04 * sc, yBot: sy1 } });
   cape(B, { bucket: 'team', color: 0xffffff, len: 0.7 * sc });
   const head = B.head({});
   hairCap(B, head, { color: 0x6b4a2b, fringe: 1 });
@@ -100,10 +103,11 @@ function archer(rig, tc) {
   }
   legsAndBoots(B, { pants: 0x7a5a34 });
   B.torso({ off: 0.011 * sc, bucket: 'cloth', color: GREEN, noAbs: true, sculptK: 0.4 });
-  robe(B, { bucket: 'cloth', color: GREEN, y1: B.hipsY - 0.24 * sc, flare: 0.3, amp: 0.012 });
+  const ay1 = B.hipsY - 0.24 * sc;
+  robe(B, { bucket: 'cloth', color: GREEN, y1: ay1, flare: 0.3, amp: 0.012 });
   B.torso({ off: 0.02 * sc, y0: B.spineY + 0.0, y1: B.neckY - 0.03 * sc, bucket: 'leather', color: LEATH, capA: 'rim', capB: 'rim', sculptK: 0.5, noAbs: true, bones: ['spine', 'chest'] });
   belt(B, { color: 0x4e2e16, pouch: 1 });
-  tabard(B, { bucket: 'team', color: 0xffffff, y0: B.spineY + 0.1 * sc, len: 0.42 * sc, width: 0.5, gap: 0.05 * sc, trim: true });
+  tabard(B, { bucket: 'team', color: 0xffffff, y0: B.spineY + 0.1 * sc, len: 0.42 * sc, width: 0.5, gap: 0.02 * sc, trim: true, robe: { flare: 0.3, amp: 0.012, yTop: B.spineY + 0.04 * sc, yBot: ay1 } });
   cape(B, { bucket: 'team', color: 0xffffff, len: 0.85 * sc });
   const head = B.head({ browThick: 0.9 });
   addParts(kit, hood(head, { col: GREEN }), { bones: ['head'] });
@@ -146,7 +150,7 @@ function mage(rig, tc) {
 function knight(rig, tc) {
   const pre = 'rider_';
   const { kit, B, sc, d } = start(rig, tc, 'human_knight', { prefix: pre, muscle: 1.15 });
-  buildHorse(rig, { teamColor: tc, caparison: true });
+  if (!DET.far) buildHorse(rig, { teamColor: tc, caparison: true });
   B.neck(); B.yoke({ off: 0.012 * sc, bucket: 'metal', color: MAIL });
   for (const s of ['L', 'R']) plateArms(B, s, { col: COL.steel, trim: COL.gold, layers: 3, pad: 1.25, mail: MAIL });
   for (const s of ['L', 'R']) { B.leg(s, { off: 0.011 * sc, s0: 0, s1: 0.96, bucket: 'cloth', color: 0x2a3f9a }); plateLegs(B, s, { col: COL.steel, trim: COL.gold }); }
@@ -172,14 +176,14 @@ function hero(rig, tc) {
   cuirass(B, { col: COL.steel, trim: GOLD });
   kit.add('glow:ffa030', ellipsoid([0, B.chestY + 0.17 * sc, B.torsoAt(B.chestY + 0.17 * sc).front + 0.035 * sc], [0.034 * sc, 0.034 * sc, 0.02 * sc], { w: 12, h: 10 }), { color: 0xffa030, bones: ['chest'] });
   belt(B, { color: 0x4e2e16, off: 0.034 * sc, buckle: 0xfff0a0 });
-  tabard(B, { bucket: 'team', color: 0xffffff, y0: B.spineY + 0.03 * sc, len: 0.8 * sc, width: 0.82, gap: 0.05 * sc, trim: true });
+  tabard(B, { bucket: 'team', color: 0xffffff, y0: B.spineY + 0.03 * sc, len: 0.5 * sc, width: 0.82, gap: 0.05 * sc, trim: true });
   cape(B, { bucket: 'team', color: 0xffffff, len: d.capeLength * 1.12, width: 1.25, flare: 0.7 });
   cape(B, { bucket: 'metal', color: GOLD, y0: B.shoulderY + 0.02 * sc, len: 0.05 * sc, width: 1.3, flare: 0.0, gap: 0.03 * sc });
   const head = B.head({ browThick: 1.2, eye: 0x30a0d0 });
   hairCap(B, head, { color: 0xe0a030 });
   addParts(kit, openHelm(head, { col: GOLD, trim: COL.steel, nasal: true, cheeks: true, rise: 1.02 }), { bones: ['head'] });
   manesRing(B, head, GOLD);
-  holdParts(kit, warhammer(), 'hand_R', { tilt: 1.0, scale: sc * 1.3 });
+  holdParts(kit, warhammer(), 'hand_R', { tilt: 1.0, scale: sc * 1.04 });
   holdParts(kit, towerShield(0.62 * sc, 1.12 * sc), 'lowerArm_L', { tilt: 0, scale: 1, pos: [0.13 * sc, -d.lowerArmLength * 0.45, 0.04] });
   kit.finish();
   return { height: d.height * 1.08, aura: { color: PH.glow, radius: 1.1 } };

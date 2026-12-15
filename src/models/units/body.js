@@ -14,7 +14,7 @@ import { skinGeometry } from '../../rig/index.js';
 import { makeMaterial } from '../../art/index.js';
 import { vcMaterial } from '../materials.js';
 import {
-  V, sm01, lerp, clamp, rng, curve, smoothNormals, paint, prepare, mergeGeos, subsetTris, xf, sculpt, lumpy,
+  DET, setDetail, V, sm01, lerp, clamp, rng, curve, smoothNormals, paint, prepare, mergeGeos, subsetTris, xf, sculpt, lumpy,
   ellipsoid, bbox, lathe, tube, capsule, grid, mirrorX,
 } from './sculpt.js';
 
@@ -59,6 +59,7 @@ export class Kit {
   add(bucket, geo, o = {}) {
     if (!geo) return null;
     bucket = ALIAS[bucket] ?? bucket;
+    if (DET.far && !bucket.startsWith('glow')) { geo.computeBoundingBox(); const bb = geo.boundingBox; if (Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) < 0.16) return null; }
     prepare(geo, o.color);
     const bones = o.bones ? o.bones.map((n) => this.prefix + n) : undefined;
     const sk = skinGeometry(this.rig, geo, {
@@ -93,6 +94,8 @@ export class Kit {
       mesh.castShadow = true; mesh.receiveShadow = bucket === 'skin' || bucket === 'cloth';
       mesh.frustumCulled = false;
       mesh.userData.bucket = bucket;
+      mesh.userData.lod = DET.far ? 'far' : 'near';
+      if (DET.far) mesh.visible = false;
       this.rig.root.add(mesh);
       this.meshes.push(mesh);
     }
@@ -208,7 +211,7 @@ export function createBody(kit, prof, cfg = {}) {
     const off = o.off ?? 0; const gs = [];
     for (const s of [1, -1]) {
       const a = [s * 0.05 * sc, neckP.y - 0.015 * sc, -0.012 * sc], b = [s * (sw - 0.02 * sc), shoulderY - 0.012 * sc, -0.004];
-      gs.push(tube([a, b], (t) => [lerp(0.04, 0.048, t) * sc + off, 0.062 * sc + off], { radial: 14, step: 0.04 * sc, capRings: 4, ref: [0, 1, 0], fwd: [0, 0, 1] }));
+      gs.push(tube([a, b], (t) => [lerp(0.04, 0.048, t) * sc + off, 0.062 * sc + off], { radial: 10, step: 0.04 * sc, capRings: 4, ref: [0, 1, 0], fwd: [0, 0, 1] }));
     }
     const g = mergeGeos(gs.map((x) => prepare(x)));
     if (o.add !== false) kit.add(o.bucket ?? 'skin', g, { color: o.color ?? skin, bones: ['chest', 'neck', 'shoulder_L', 'shoulder_R', 'upperArm_L', 'upperArm_R'] });
@@ -290,7 +293,7 @@ export function createBody(kit, prof, cfg = {}) {
         { radial: 12, step: 0.05, capA: 'sphere', capB: o.kind === 'bare' ? 'sphere' : 'rim', thick: 0.014, ref: [1, 0, 0], fwd: [0, 0, 1] });
       parts.push(sh);
     }
-    if (o.toes) { // bare toes
+    if (o.toes && !DET.far) { // bare toes
       for (let i = 0; i < 4; i++) parts.push(ellipsoid([A.x + (1.5 - i) * w * 0.4 * (s === 'L' ? 1 : -1), 0.026 * sc, A.z + fl * 0.88 - Math.abs(1.5 - i) * 0.008], [w * 0.2, 0.026 * sc, w * 0.26], { w: 10, h: 8 }));
     }
     const geo = mergeGeos(parts.map((x) => prepare(x)));
@@ -305,15 +308,15 @@ export function createBody(kit, prof, cfg = {}) {
     const parts = [];
     parts.push(ellipsoid([W.x, W.y - hl * 0.36, W.z], [R * 0.82, R * 1.02, R * 1.0], { w: 10, h: 6 }));            // palm / back of the hand
     parts.push(ellipsoid([W.x, W.y - 0.06 * hl, W.z], [R * 0.62, R * 0.62, R * 0.7], { w: 8, h: 5 }));            // wrist
-    if (o.simple) {   // gauntlet / mitt: one knuckle block
+    if (o.simple || DET.far) {   // gauntlet / mitt: one knuckle block
       parts.push(ellipsoid([W.x + sx * R * 0.25, W.y - hl * 0.78, W.z], [R * 0.7, R * 0.42, R * 1.05], { w: 10, h: 6 }));
       parts.push(ellipsoid([W.x - sx * R * 0.3, W.y - hl * 0.6, W.z + R * 0.8], [R * 0.3, R * 0.5, R * 0.3], { w: 6, h: 4 }));
     } else {
-      for (let i = 0; i < 4; i++) {   // four curled fingers (index in front), wrapped around a grip along Z
-        const z = (1.5 - i) * R * 0.5, rr = R * (0.235 - (i === 3 ? 0.03 : 0)) + off * 0.6;
+      for (let i = 0; i < 2; i++) {   // two finger pairs curled around a grip along Z (index+middle in front)
+        const z = (0.5 - i) * R * 1.0 + R * 0.05, rr = R * 0.43 + off * 0.6;
         const pts = [[W.x + sx * R * 0.40, W.y - hl * 0.52, W.z + z], [W.x + sx * R * 0.62, W.y - hl * 0.74, W.z + z], [W.x + sx * R * 0.34, W.y - hl * 0.92 - R * 0.05, W.z + z],
           [W.x - sx * R * 0.18, W.y - hl * 0.88, W.z + z], [W.x - sx * R * 0.40, W.y - hl * 0.66, W.z + z]];
-        parts.push(tube(pts, (t) => rr * (1 - 0.18 * t), { radial: 8, step: 0.05, capRings: 2, ref: [0, 0, 1], fwd: [1, 0, 0] }));
+        parts.push(tube(pts, (t) => rr * (1 - 0.18 * t), { radial: 8, step: 0.06, capRings: 2, ref: [0, 0, 1], fwd: [1, 0, 0] }));
       }
       const tp = [[W.x - sx * R * 0.3, W.y - hl * 0.28, W.z + R * 0.62], [W.x - sx * R * 0.46, W.y - hl * 0.52, W.z + R * 1.0], [W.x - sx * R * 0.24, W.y - hl * 0.76, W.z + R * 1.12]];
       parts.push(tube(tp, (t) => (R * 0.27 + off * 0.6) * (1 - 0.15 * t), { radial: 8, step: 0.05, capRings: 2, ref: [1, 0, 0], fwd: [0, 0, 1] }));
@@ -357,7 +360,7 @@ export function buildHead(B, o = {}) {
   const lipC2 = o.lip ?? (orc ? 0x3a5a28 : 0xc86a62);
   const Q = (x, y, z) => [hp.x + x * hs, hp.y + y * hs, hp.z + z * hs];
   let surf = (x, y) => { const xn = (x * hs) / R[0], yn = (hp.y + y * hs - C[1]) / R[1]; return (C[2] - hp.z) / hs + (R[2] / hs) * Math.sqrt(Math.max(0.02, 1 - xn * xn - yn * yn)); };
-  const g = ellipsoid(C, R, { w: 36, h: 24 });
+  const g = ellipsoid(C, R, { w: 30, h: 20 });
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -406,6 +409,7 @@ export function buildHead(B, o = {}) {
   const add = o.add !== false;
   const parts = { skull, jaw, C, R, hs, hp, Q, surf, yM };
   if (add) { kit.add('skin', skull, { bones: ['head'] }); kit.add('skin', jaw, { bones: ['jaw'] }); }
+  if (DET.far) { if (add) { const hs2 = hs; kit.add('skin', ellipsoid(Q(0.0, 0.4, surf(0, 0.4) - 0.0), [0.1 * hs2, 0.1 * hs2, 0.08 * hs2], { w: 8, h: 6 }), { color: skin, bones: ['head'] }); for (const sx of [1, -1]) kit.add('skin', ellipsoid(Q(sx * E, yE, surf(E, yE) - 0.03), [0.08 * hs2, 0.07 * hs2, 0.06 * hs2], { w: 6, h: 4 }), { color: 0x101018, bones: ['head'] }); if (orc && o.tusk !== 0) for (const sx of [1, -1]) kit.add('skin', tube([Q(sx * 0.2, 0.12, surf(0.2, 0.15)), Q(sx * 0.235, 0.5, surf(0.2, 0.15) + 0.08)], (t) => 0.04 * hs * (1 - 0.9 * t) + 0.003, { radial: 6, step: 0.1, capRings: 1 }), { color: 0xf4e8c0, bones: ['jaw'] }); } return parts; }
   // eyes ------------------------------------------------------------------
   const re = (orc ? 0.07 : 0.085) * hs * (o.eyeK ?? 1);
   const mood = o.mood ?? (orc ? 0.45 : 0.1);
@@ -552,7 +556,8 @@ export function tabard(B, o = {}) {
     const hw = (T.a * w0 + 0.01) * (1 + flare * v * v);
     const x = (u - 0.5) * 2 * hw;
     const zT = T.z + T.b * Math.sqrt(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / (T.a * 1.04)), 2)));
-    const z = Math.max(zT, thigh * 0.96) + gap + v * 0.02 * sc + Math.sin(u * Math.PI * 7) * 0.008 * sc * v * folds;
+    let z = Math.max(zT, thigh * 0.96) + gap + v * 0.02 * sc + Math.sin(u * Math.PI * 7) * 0.008 * sc * v * folds;
+    if (o.robe) { const r = o.robe, vv = clamp((r.yTop - y) / (r.yTop - r.yBot), 0, 1); z = Math.max(z, T.z * (1 - vv) + (T.b * 1.06 + 0.014 * sc + r.flare * 0.17 * sc * Math.pow(vv, 1.3)) * (1 + r.amp * vv + 0.005) + 0.012 * sc); }
     return [x, y - Math.abs(x) * 0.0, z + Math.pow(Math.abs(u - 0.5) * 2, 3) * -0.0];
   }, { uvRep: [1.5, 1.5] });
   kit.add(o.bucket ?? 'team', g, { color: o.color, cloth: 'tabard', bones: ['hips', 'spine', 'chest', 'upperLeg_L', 'upperLeg_R'] });
@@ -585,7 +590,7 @@ export function robe(B, o = {}) {
   const { kit, sc, torsoAt } = B;
   const y0 = o.y0 ?? B.spineY + 0.04 * sc, y1 = o.y1 ?? 0.1 * sc, flare = o.flare ?? 0.9, folds = o.folds ?? 14, amp = o.amp ?? 0.03;
   const yTop = o.yTop ?? y0, yBot = o.yBot ?? y1, ex = o.extra ?? 0;
-  const g = grid(40, o.rows ?? 10, (u, v) => {
+  const g = grid(30, o.rows ?? 10, (u, v) => {
     const y = lerp(y0, y1, v), vv = clamp((yTop - y) / Math.max(1e-6, yTop - yBot), 0, 1), T = torsoAt(Math.max(y, B.hipsY - 0.03 * sc));
     const th = u * Math.PI * 2, f = 1 + (amp * vv + 0.005) * Math.sin(th * folds + vv * 3);
     const rx = (T.a * 1.06 + 0.012 * sc + ex + flare * 0.2 * sc * Math.pow(vv, 1.3)) * f, rz = (T.b * 1.06 + 0.014 * sc + ex + flare * 0.17 * sc * Math.pow(vv, 1.3)) * f;

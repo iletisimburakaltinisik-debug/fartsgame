@@ -4,7 +4,7 @@
 // Armour is authored in rig space and placed with addParts(kit, parts, { bones }).
 import * as THREE from 'three';
 import {
-  V, sm01, lerp, clamp, rng, smoothNormals, prepare, xf, sculpt, lumpy, ellipsoid, bbox, lathe, tube, capsule, grid, taper, rotAbout,
+  DET, V, sm01, lerp, clamp, rng, smoothNormals, prepare, xf, sculpt, lumpy, ellipsoid, bbox, lathe, tube, capsule, grid, taper, rotAbout,
 } from './sculpt.js';
 
 export const COL = {
@@ -22,13 +22,13 @@ export function holdParts(kit, parts, bone, o = {}) {
   for (const p of parts) kit.hold(p.bucket, p.geo, bone, { ...o, color: p.color });
 }
 const torusGeo = (R, r, rot = [0, 0, 0], pos = [0, 0, 0], sc = [1, 1, 1], seg = 18) => {
-  const g = new THREE.TorusGeometry(R, r, 5, seg); xf(g, { rot, pos, scale: sc }); return smoothNormals(g);
+  const g = new THREE.TorusGeometry(R, r, DET.far ? 4 : 5, Math.max(8, Math.round(seg * DET.seg))); xf(g, { rot, pos, scale: sc }); return smoothNormals(g);
 };
 export { torusGeo };
 
 /** Extrude a 2D shape (XY) with bevelled edges: depth along Z, centred. */
 export function extrude(shape, depth = 0.03, bevel = 0.008, curveSeg = 12) {
-  const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, depth - bevel * 2), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: curveSeg });
+  const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, depth - bevel * 2), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: DET.far ? 1 : 2, curveSegments: DET.far ? 2 : curveSeg });
   g.translate(0, 0, -(depth - bevel * 2) / 2);
   return g;
 }
@@ -42,7 +42,7 @@ export function blade(y0, len, w, thick, { curve = 0, tipSharp = 0.22 } = {}) {
   const pts = [];
   for (let i = 0; i <= 10; i++) { const t = i / 10; const y = y0 + len * t; pts.push([0, y, curve * len * t * t]); }
   const g = tube(pts, (t) => [w * 0.5 * (1 - 0.18 * t) * (t > 1 - tipSharp ? Math.pow(Math.max(0, (1 - t) / tipSharp), 0.7) * 0.97 + 0.03 : 1), thick * 0.5 * (1 - 0.4 * t)],
-    { radial: 10, step: 0.05, capA: 'flat', capB: 'flat', ref: [1, 0, 0], fwd: [0, 0, 1] });
+    { radial: 8, step: 0.12, capA: 'flat', capB: 'flat', ref: [1, 0, 0], fwd: [0, 0, 1] });
   return g;
 }
 export function sword(len = 0.9, { curved = 0, bladeCol = 0xe4ebf6, guard = COL.gold, grip = COL.leatherD, w = 0.07, fancy = true } = {}) {
@@ -145,8 +145,8 @@ export function kiteShield(w = 0.5, h = 0.78, { teamBucket = 'team', rim = COL.s
   const fix = (g) => { g.rotateY(Math.PI / 2); return g; };   // shape XY -> faces +X
   P.push(part('metal', fix(extrude(outline(1), 0.045, 0.012)), rim));
   const face = extrude(outline(0.86), 0.06, 0.01); P.push(part('team', fix(face), 0xffffff));
-  P.push(part('metal', fix(extrude(shapeOf([[-0.03, h * 0.46], [0.03, h * 0.46], [0.03, -h * 0.5], [-0.03, -h * 0.5]]), 0.07, 0.01)), boss));
-  P.push(part('metal', fix(extrude(shapeOf([[-w * 0.36, h * 0.18], [w * 0.36, h * 0.18], [w * 0.36, h * 0.12], [-w * 0.36, h * 0.12]]), 0.07, 0.008)), boss));
+  P.push(part('metal', bbox([0.035, -h * 0.02, 0], [0.012, h * 0.96, 0.06], 0.004), boss));
+  P.push(part('metal', bbox([0.035, h * 0.15, 0], [0.012, 0.05, w * 0.74], 0.004), boss));
   P.push(part('metal', ellipsoid([0.05, h * 0.15, 0], [0.04, 0.06, 0.06], { w: 14, h: 10 }), boss));
   return P;
 }
@@ -161,8 +161,8 @@ export function towerShield(w = 0.62, h = 1.12) {
   P.push(part('team', fix(extrude(sh2, 0.07, 0.01)), 0xffffff));
   // sun emblem: disc + 8 rays
   P.push(part('metal', ellipsoid([0.05, h * 0.08, 0], [0.025, w * 0.17, w * 0.17], { w: 18, h: 8 }), COL.gold));
-  for (let i = 0; i < 8; i++) {
-    const an = (i / 8) * Math.PI * 2, g = taper(w * 0.05, 0.004, w * 0.16, 8, 2);
+  for (let i = 0; i < 6; i++) {
+    const an = (i / 6) * Math.PI * 2, g = taper(w * 0.06, 0.004, w * 0.16, 6, 1);
     g.translate(0, w * 0.17, 0); g.rotateX(an); g.translate(0.05, h * 0.08, 0);
     P.push(part('metal', g, COL.gold));
   }
@@ -293,8 +293,7 @@ export function pauldron(J, r, { col = COL.steel, trim = COL.gold, layers = 3, s
     const g = ellipsoid([0, 0, 0], [rr * 1.15, rr * 0.8, rr * 1.15], { w: 16, h: 6, theta: [0, 1.5] });
     g.translate(0, 0.0, 0); xf(g, { rot: [0, 0, side * -0.4], pos: [J.x + side * r * 0.12, y, J.z] });
     P.push(part('metal', g, col));
-    P.push(part('metal', torusGeo(rr * 1.12, r * 0.045, [Math.PI / 2, 0, 0], [0, 0, 0], [1, 1, 1], 18), trim));
-    const last = P[P.length - 1].geo; xf(last, { rot: [0, 0, side * -0.4], pos: [J.x + side * r * 0.12, y - rr * 0.02, J.z] });
+    if (i === 0 || i === layers - 1) { const tg = torusGeo(rr * 1.12, r * 0.045, [Math.PI / 2, 0, 0], [0, 0, 0], [1, 1, 1], 14); xf(tg, { rot: [0, 0, side * -0.4], pos: [J.x + side * r * 0.12, y - rr * 0.02, J.z] }); P.push(part('metal', tg, trim)); }
   }
   for (let i = 0; i < spikes; i++) {
     const a = (i / spikes) * Math.PI * 1.6 - 0.8;
@@ -323,7 +322,7 @@ const side = (s) => (s === 'L' ? 1 : -1);
 export function plateArms(B, s, { col = COL.steel, trim = COL.gold, layers = 3, spikes = 0, spike = COL.bone, pad = 1, gaunt = true, gauntCol, mail = null } = {}) {
   const { kit, sc } = B, sg = side(s), [J] = B.armEnds(s), E = B.P('lowerArm_' + s);
   const k = 0.016 * sc;
-  if (mail) B.arm(s, { off: 0.011 * sc, s0: 0, s1: 0.95, bucket: 'metal', color: mail, capB: 'rim', bones: B.armBones(s) });
+  if (mail) B.arm(s, { radial: 12, off: 0.011 * sc, s0: 0, s1: 0.95, bucket: 'metal', color: mail, capB: 'rim', bones: B.armBones(s) });
   B.arm(s, { off: k, s0: 0.2, s1: 0.5, bucket: 'metal', color: col, capA: 'rim', capB: 'rim', bones: ['upperArm_' + s] });
   kit.add('metal', ellipsoid([E.x, E.y + 0.005 * sc, E.z - 0.012 * sc], [0.052 * sc * (B.prof.arm[4][1] / 0.04) ** 0.5, 0.06 * sc, 0.06 * sc], { w: 20, h: 12 }), { color: trim, bones: ['upperArm_' + s, 'lowerArm_' + s] });
   B.arm(s, { off: k, s0: 0.6, s1: 0.94, bucket: 'metal', color: col, capA: 'rim', capB: 'rim', bones: ['lowerArm_' + s] });
@@ -353,9 +352,9 @@ export function cuirass(B, { col = COL.steel, trim = COL.gold, y0, faulds = 3 } 
   const T = torsoAt(B.neckY);
   kit.add('metal', tube([[0, B.neckY - 0.02 * sc, 0], [0, B.neckY + 0.04 * sc, 0]], (t) => [B.prof.neck * sc * 1.55, B.prof.neck * sc * 1.55], { radial: 20, step: 0.015, capA: 'rim', capB: 'rim', thick: 0.01 }), { color: col, bones: ['neck', 'chest'] });
   // faulds: overlapping skirt lames from the waist
-  for (let i = 0; i < faulds; i++) {
+  for (let i = 0; i < Math.min(faulds, 2); i++) {
     const y = B.hipsY + 0.04 * sc - i * 0.05 * sc, T2 = torsoAt(Math.max(y, B.hipsY - 0.02 * sc));
-    const g = tube([[0, y, 0], [0, y - 0.06 * sc, 0]], (t) => [T2.a + (0.02 + i * 0.012 + t * 0.01) * sc, T2.b + (0.02 + i * 0.012 + t * 0.01) * sc, 0, T2.z], { radial: 24, step: 0.03, capA: 'rim', capB: 'rim', thick: 0.01 });
+    const g = tube([[0, y, 0], [0, y - 0.06 * sc, 0]], (t) => [T2.a + (0.02 + i * 0.012 + t * 0.01) * sc, T2.b + (0.02 + i * 0.012 + t * 0.01) * sc, 0, T2.z], { radial: 18, step: 0.06, capA: 'rim', capB: 'rim', thick: 0.01 });
     kit.add('metal', g, { color: i === 0 ? trim : col, bones: ['hips'] });
   }
 }
