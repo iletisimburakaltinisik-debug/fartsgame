@@ -56,13 +56,13 @@ Everyone also loads `rts-team-workflow` (file ownership, contract, testing).
 ## Phases
 
 1. **Contract & scaffolding** (lead) — contracts.js, package, skills, agents. ✅
-2. **Parallel build**
+2. **Parallel build** ✅
    * Rigger: humanoid (3 builds) + mounted (horse/wolf) rigs, attach helpers, viewer.
    * Modeler: 12 units, 12 buildings, 3 props, 4 projectiles.
    * Animator: idle/walk/work/die + 5 attack styles, for humanoid and mounted rigs; Animator class.
    * Lead: map/terrain, camera, selection, commands, pathing, gathering,
      construction, training, combat, projectiles, AI, HUD, minimap.
-3. **Integration** (lead) — swap placeholder capsules for real models, sync attack hits with `hitTime`.
+3. **Integration** ✅ (engineer) — swap placeholder capsules for real models, sync attack hits with `hitTime`.
 4. **Polish** — balance, effects, sounds (WebAudio, procedural), performance.
 
 ## Definition of done for an asset module

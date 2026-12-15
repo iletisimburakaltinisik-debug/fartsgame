@@ -59,7 +59,7 @@ export class AI {
     const supplyLeft = p.supplyCap - p.supplyUsed;
     let want = null;
     if (!halls.length && !count(tech.hall)) want = tech.hall;
-    else if (supplyLeft <= 4 && p.supplyCap < 80 && !blds.some((b) => b.type === tech.farm && !b.built)) want = tech.farm;
+    else if (supplyLeft <= 4 && p.supplyCap < 80 && farms < 9 && !blds.some((b) => b.type === tech.farm && !b.built)) want = tech.farm;
     else if (!gotBarracks && workers.length >= 6) want = tech.barracks;
     else if (gotBarracks && !gotMagic && workers.length >= 8 && count(tech.barracks, true)) want = tech.magic;
     else if (gotMagic && farms >= 2 && towers < 2 && w.time > 150) want = tech.tower;
