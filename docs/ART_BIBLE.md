@@ -1,0 +1,75 @@
+# Bannerfall Art Bible (art director)
+
+Code lives in `src/art/index.js` (PALETTES, TEAM_COLORS_VIVID, TERRAIN, UI_THEME, LIGHTING, setupScene, makeMaterial, applyUITheme). Hex values below match the code; import them, do not retype.
+
+## 1. Identity
+Cheerful, saturated, hand-painted-feeling high fantasy. Chunky exaggerated shapes, flat-shaded low poly, warm gold sun + cool sky fill, tinted (violet-blue) shadows, never black or grey mud. Readable at RTS zoom: silhouette first, then team colour, then detail.
+
+Palette rule: each faction owns one hue family. Human = blue/white/gold. Orc = green skin + red-orange + brown leather + yellow bone. Undead = ivory bone + vivid purple + ghost green. Neutral = orange/brown/moss.
+
+## 2. Faction palettes (PALETTES.<f>)
+| key | human | orc | undead | neutral |
+|---|---|---|---|---|
+| primary | e8eef8 | c8421f | 7a2fd0 | d9822b |
+| secondary | 2f6fe0 | 6a4126 | 2a1850 | 7a4a2a |
+| accent | ffc83a | ffd23a | 58ffb0 | ffe14a |
+| skin | f2b88a | 5fc02a (skinDark 3f8f1c, tusk fff0c8) | f2eed6 (boneDark c8c0a0) | d8a070 |
+| metal | c9d4e6 | 8e8a96 | 7d8296 | 9a9aa6 |
+| wood | 9a6a3a | 8a5528 | 4a3a52 | 80522a |
+| cloth | 3a78e8 | d2552a | 5a2aa8 | b8742e |
+| glow | ffa030 | 45c8ff | 5dffa8 | ff6a2a |
+| leather | 9b5f2c | 7a4a24 | 3a2a48 | 6a4020 |
+| roof | 2b6fd8 | 9a3a1c | 3a1c70 | 7a4a2a |
+| stone | dcd6c8 | 9b8a72 | 4a4560 | 8a8f86 |
+
+Team colours (TEAM_COLORS_VIVID): 1f6bff blue, ff2a2a red, 22d040 green, ffd014 yellow, then b040ff, 20e0e0, ff7a10, ff5ac8. Team colour must cover a LARGE area: tabard/robe/cape/caparison, banners, roof strips, wolf-rider blanket, shield face. Never tint the whole unit; keep skin and metal true. Avoid team green on orcs: put orc team colour on a big loincloth/shoulder banner plus war-paint stripes; orcs keep green skin only.
+
+Material kinds (makeMaterial): matte r.85; metal r.32 m.75; cloth r.95; skin r.7; glow emissive 1.0 (use for eyes, crystals, runes, magic orbs); bone r.6 + faint emissive 0.12 (keeps bone bright in shade); stone r.95; wood r.9. All flat-shaded and shared (userData.shared). Use vertex-colour gradients: lighten top faces ~+12% and darken bottoms ~-15% toward violet (not grey) for painted look.
+
+## 3. Proportions (multipliers on the rigger's `normal` build unless stated)
+Human `normal`: baseline. Upright, shoulders square, head 1.0, hands 1.0.
+
+Orc `bulky` (STOCKY + COMIC, apply to RIG_PROPORTIONS.humanoid.bulky then re-normalise to height 2.0 m; the rig scales to total height so keep ratios):
+* torso width x1.55 and depth x1.35 vs normal; chest barrel-shaped, belly slightly forward
+* legs: upperLeg x0.72, lowerLeg x0.70 (short), hipWidth x1.5 so legs stand wide and bowed (rest knees ~6 deg out)
+* neck: x0.5 (almost none); head small: headSize x0.78, jutting forward 0.08 m, lower jaw + tusks (tusk length 0.10 m, thickness 0.03)
+* upperArm length x1.0 but radius x1.8; lowerArm length x1.25 and radius x2.1 (HUGE forearms); hand/fist x1.9 (about 0.22 m fist). Arms hang to the knees.
+* shoulderWidth x1.5; shoulder pads/spikes extra +0.1 m
+* posture: spine tilted forward ~10 deg at rest (hunch), brute 5 deg, shaman 18 deg.
+* heights: worker 1.7 m, thrower 1.85 m, brute/shaman 2.0 m, hero 2.3 m (1.15x). Orc silhouette must be as wide as it is tall at the shoulders (width : height about 0.55).
+Undead `thin`: limbs radius x0.6, ribcage visible, skull x1.1, spikes (shoulder spurs 0.18 m, crown tines), rusty edges. Pointy, angular, narrow.
+Heroes: height x1.15 (contract), PLUS shoulders x1.1, weapon x1.3, gold accent trim on all, a coloured ground ring (hero aura) radius 1.1 m in faction glow colour at 35% opacity, emissive eyes. Hero names glow: human ffe070, orc ff7a30, undead 5dffa8.
+Neutral creeps: ogre 1.5x (pot belly x1.6 forward, one eye 1.5x bigger), golem 1.3x with moss 62b83a patches and glowing crystal core ff6a2a, bandit like human with brown/orange only, no blue.
+Buildings: roof colour from palette roof, team colour on banners/trim (>=15% of visible surface), height variation mandatory; chunky exaggerated rooflines, slight random lean on orc buildings, symmetric on human, spikes on undead.
+
+## 4. Animation personality
+* Human: disciplined. Upright torso, symmetric 1.0 s stride, minimal sway (2 deg), sharp attack with brief anticipation, shield up on idle.
+* Orc: comic waddle. Wide stance (feet +0.18 m outside hips), pelvis roll +/-9 deg side to side per step, upper body counter-roll +/-6 deg, bounce +0.05 m per footfall (double frequency of stride), head bobbing forward-back 4 deg, arms swing HEAVILY (+/-45 deg) with knuckles nearly dragging, slight toe-out. Stride 0.85 s (shorter, quicker steps than human). Attacks: big windup (lean back 20 deg, hold 0.15 s) then slam with squash on landing; idle: breathing belly heave, arms swing slowly, occasional scratch/chest-thump. Death: dramatic flop.
+* Undead: jerky. Stepped/snappy interpolation, 6-8 deg random-looking head twitch, stiff knees, arms barely swing, shuffle with drag; idle sway slowly and lag-behind jaw. Casters hover glow pulse.
+* Heroes: calmer, bigger movement amplitude x1.15, level-up clip: raise weapon, golden burst (engineer spawns particle ring), 1.2 s.
+* Mounts: horse elegant gallop, wolf low scrambling with ears back.
+
+## 5. Terrain bands (TERRAIN)
+Level height ~2 m. Each level has its own grass tint and a lighter rim along cliff tops so heights read in a top-down RTS view.
+| level | grass | alt patch | cliff face | rim |
+|---|---|---|---|---|
+| 0 low | 4fc23a | 3aa832 | 6b4a3a | 9cdc5a |
+| 1 mid | 8ad03a | 72bc34 | 7a5238 | d4e868 |
+| 2 high | c8d44a | b4c240 | 8a5a3a | fff0a0 |
+Cliff face: vertical dark warm rock, lerp 6b4a3a at the top to 3f2a28 at the base (cliffDark), banded with horizontal strata (alternate 8% lightness). Cliff top rim 0.35 m wide in `rim` colour (cliffTop a88a60 on rock props). Ramps: ramp c8944a (warm dirt path) with grass blended at the edges. Also dirt b07838, road d2a45a, sand f0d080, water 22a8ff (deep 1560c8, foam d8f4ff), forest floor 2f8a2a, blight (undead ground) 6a3a9a. Add height tint: +12% lightness per 2 m. Vertex colour noise +/-6% hue-preserving so no flat fields. Trees: leaf 2faa3a 1f8a38 6ac83a 3a9a50, trunk 7a4a24. Rocks 9a96a8. Gold ore ffcc20 with glow.
+
+## 6. Lighting (LIGHTING, setupScene)
+* Tone mapping ACESFilmic, exposure 1.1, sRGB output.
+* Sun ffe2a8, intensity 3.1, direction (-0.55, 1.0, 0.45) normalised, distance 90 m, soft PCF shadows 2048 (1024 low), ortho half-extent 48 m, bias -0.0004, normalBias 0.04, re-centred on camera target each frame (snapped to 4 m grid).
+* Hemisphere sky 8cc8ff / ground d8a860, intensity 1.15.
+* Fill directional 5a50a0 (violet) 0.55 from the opposite side, no shadows: keeps shadows blue-purple.
+* Fog linear bfe2ff, near 90 far 330 (engineer: camera far must be >= 700 for the sky dome radius 600; sky follows the target).
+* Sky gradient dome: top 2f86ee, mid 7cc4ff, horizon dff2ff.
+* Magic lights: glow materials only; at most 6 point lights alive (hero auras, spells), warm for human, cyan for orc, green for undead.
+
+## 7. UI theme (UI_THEME CSS variables; call applyUITheme(document.documentElement))
+Carved warm wood panels (5a3f24 to 2c1d10) with gold (ffd54a, edge d8982a) borders, cream text fff3d0. Bars: hp 3cdc3c / ffd020 / ff3030, mana 3a9aff, xp c060ff. Resources: wood 6ad040, gold ffd54a, food ff9a3a. Faction accents: human 3a7aff, orc ff5a20, undead 9a4aff, neutral e0902a. Hero frame glows ffe070. Font Trebuchet MS stack. Rounded 4 px corners, 2 px borders, inner dark shadow; icons coloured, never grey. Selection rings use the team colour (2.5 px, bright), hero rings gold.
+
+## 8. Do / Don't
+Do: use makeMaterial + PALETTES; saturated mid-tones; strong value contrast between unit and terrain (units lighter or more saturated than grass); big team-colour areas; exaggerate hands, heads, weapons; rim-light via emissive on bone/glow; vary colour per instance by +/-5%.
+Don't: pure black or grey (min value 0x201830 violet-black); desaturated browns for everything; thin weapons (min 0.06 m); team colour identical to grass green on a green orc (use red/blue/yellow first for orcs); copy any existing game's designs; textures; point-light spam; scale units non-uniformly at runtime.
