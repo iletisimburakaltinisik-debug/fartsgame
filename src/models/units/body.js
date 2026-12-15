@@ -297,6 +297,9 @@ export function createBody(kit, prof, cfg = {}) {
       for (let i = 0; i < 4; i++) parts.push(ellipsoid([A.x + (1.5 - i) * w * 0.4 * (s === 'L' ? 1 : -1), 0.026 * sc, A.z + fl * 0.88 - Math.abs(1.5 - i) * 0.008], [w * 0.2, 0.026 * sc, w * 0.26], { w: 10, h: 8 }));
     }
     const geo = mergeGeos(parts.map((x) => prepare(x)));
+    // built for an ankle at y = ankleHeight; riders' ankle bone sits higher, so lift the boot onto the real bone
+    const dy = A.y - ah;
+    if (Math.abs(dy) > 1e-6) geo.translate(0, dy, 0);
     if (o.add !== false) kit.add(o.bucket ?? 'skin', geo, { color: o.color ?? skin, bones: o.bones ?? ['lowerLeg_' + s, 'foot_' + s] });
     return geo;
   };

@@ -49,7 +49,10 @@ function buildTemplate(unitTypeId, teamColor) {
     opts.height = base * v.heightScale;
   }
   const rig = v.rig === 'mounted'
-    ? createRig('mounted', { mount: v.mount, riderBuild: v.riderBuild })
+    ? createRig('mounted', {
+      mount: v.mount, riderBuild: v.riderBuild,
+      ...(unitTypeId === 'undead_rider' ? { riderHeight: RIG.baseHeight(v.riderBuild) * 1.1 } : {}),
+    })
     : createRig('humanoid', opts);
   const extra = fn(rig, v.faction === 'neutral' ? null : teamColor) || {};
   const root = new THREE.Group();
