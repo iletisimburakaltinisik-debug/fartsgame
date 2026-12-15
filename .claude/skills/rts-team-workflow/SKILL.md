@@ -10,6 +10,9 @@ Three.js RTS (Humans, Orcs, Undead, with wizards). The lead manages and
 reviews; the engineer writes the game in `src/game/`. You build assets in
 code. Read these first, every time:
 
+0. `docs/ART_BIBLE.md` (once it exists) — the art director's rules for colours,
+   proportions and motion. Use `src/art/index.js` (PALETTES, makeMaterial,
+   setupScene) instead of inventing colours or lights.
 1. `src/contracts.js` — names, conventions, APIs. **It is the law.** Never rename
    anything defined there. Never edit it (lead owns it).
 2. `docs/PLAN.md` — architecture and who owns what.
@@ -19,6 +22,7 @@ code. Read these first, every time:
 
 | Folder | Owner |
 |--------|-------|
+| `src/art/`, `docs/ART_BIBLE.md`, `docs/ART_REVIEW.md` | art director |
 | `src/rig/`, `src/viewer/`, `viewer.html` | rigger |
 | `src/models/` | modeler |
 | `src/anim/` | animator |
@@ -50,7 +54,7 @@ short entry in `docs/TEAM_NOTES.md` (append only, prefix with your role).
   reported as SKIP, not failures. Fix every FAIL in your area.
 * Visual check: `viewer.html` (built by the rigger). Each member has its own
   dev-server port so servers do not clash: lead 5199, rigger 5201, modeler
-  5202, animator 5203, engineer 5204. Start `npx vite --port <yours> --strictPort &` once, then screenshot with Playwright (Chromium is
+  5202, animator 5203, engineer 5204, art director 5205. Start `npx vite --port <yours> --strictPort &` once, then screenshot with Playwright (Chromium is
   pre-installed; `require('playwright')` works, never run `playwright install`):
 
   ```js

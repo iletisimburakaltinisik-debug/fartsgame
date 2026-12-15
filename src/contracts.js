@@ -19,6 +19,7 @@ export const CELL_SIZE = 1;
 // Factions
 // ---------------------------------------------------------------------------
 export const FACTIONS = {
+  neutral: { id: 'neutral', name: 'Wildlands', palette: { primary: 0x8a6a4a, secondary: 0x5a4a3a, accent: 0xe08a30, skin: 0xc89a70 } },
   human:  { id: 'human',  name: 'Human Kingdom', palette: { primary: 0xb8b8c8, secondary: 0x7a5a3a, accent: 0xd4af37, skin: 0xe0b48c } },
   orc:    { id: 'orc',    name: 'Orc Clans',     palette: { primary: 0x6b4a2b, secondary: 0x3d3d3d, accent: 0xb03020, skin: 0x5e8a3a } },
   undead: { id: 'undead', name: 'Undead Legion', palette: { primary: 0x3a3a4a, secondary: 0x2a2030, accent: 0x5fd3a0, skin: 0xd8d4c0 } },
@@ -209,6 +210,15 @@ export const UNIT_VISUALS = {
   undead_archer:   { faction: 'undead', name: 'Bone Archer',     rig: 'humanoid', build: 'thin',   attackStyle: 'bow',   projectile: 'bone', desc: 'skeleton with tattered cloak and a bone bow' },
   undead_necromancer:{ faction: 'undead', name: 'Necromancer',   rig: 'humanoid', build: 'thin',   attackStyle: 'cast',  projectile: 'shadow', caster: true, desc: 'gaunt skeletal sorcerer in a high-collared black-purple robe, bone crown, scythe-staff topped with a glowing purple skull' },
   undead_rider:    { faction: 'undead', name: 'Dread Rider',     rig: 'mounted',  mount: 'horse', riderBuild: 'thin', attackStyle: 'lance', desc: 'armoured skeleton on a skeletal horse with ghostly green glow' },
+  // Heroes (one per faction, unique, level 1–5, carry a 6-slot inventory).
+  // heightScale is passed to createRig as options.height = base height * heightScale.
+  human_hero:      { faction: 'human',  name: 'Lionheart Champion', hero: true, rig: 'humanoid', build: 'normal', heightScale: 1.15, attackStyle: 'sword', desc: 'gleaming gold-trimmed plate, lion-mane helm, long team-colour cape, big warhammer in hand_R, tower shield with a sun emblem' },
+  orc_hero:        { faction: 'orc',    name: 'Bloodtusk Warlord',  hero: true, rig: 'humanoid', build: 'bulky',  heightScale: 1.15, attackStyle: 'axe2h', desc: 'enormous stocky orc, giant forearms and fists, horned iron helm, huge tusks, war-banner on the back, massive cleaver' },
+  undead_hero:     { faction: 'undead', name: 'Grave Sovereign',    hero: true, rig: 'humanoid', build: 'thin',   heightScale: 1.15, attackStyle: 'sword', desc: 'tall skeletal king, jagged bone crown, tattered royal robe and cape, glowing rune greatsword, ghost-green eye flames' },
+  // Neutral creeps guarding mines and item drops (faction 'neutral', no team colour — use NEUTRAL palette).
+  neutral_bandit:  { faction: 'neutral', name: 'Road Bandit',  rig: 'humanoid', build: 'normal', attackStyle: 'sword', desc: 'masked brigand, patched hood, leather vest, short sword and torch-brown cloak' },
+  neutral_ogre:    { faction: 'neutral', name: 'Hill Ogre',    rig: 'humanoid', build: 'bulky',  heightScale: 1.5, attackStyle: 'axe2h', desc: 'huge dim-witted ogre, pot belly, one eye bigger than the other, tree-trunk club' },
+  neutral_golem:   { faction: 'neutral', name: 'Moss Golem',   rig: 'humanoid', build: 'bulky',  heightScale: 1.3, attackStyle: 'axe2h', desc: 'chunky stone body with moss and glowing crystal core, boulder fists (no weapon)' },
 };
 
 // Building visuals. Footprints in cells (CELL_SIZE). Model must fit inside.
@@ -230,8 +240,49 @@ export const BUILDING_VISUALS = {
   undead_tower:    { faction: 'undead', name: 'Spirit Spire',    footprint: [2, 2], desc: 'twisted obelisk with a floating green orb', projectile: 'bolt' },
 };
 
+// Items: dropped by neutral creeps, carried by heroes (6 slots). Stats live in
+// src/game/data.js (engineer). The modeler builds a small ground model per item
+// (buildItemModel); the HUD draws icons from `glyph` + `color`.
+export const ITEM_VISUALS = {
+  potion_heal:   { name: 'Healing Draught',   color: 0xff3b4a, glyph: '♥', desc: 'red potion bottle' },
+  potion_mana:   { name: 'Mana Phial',        color: 0x3b8bff, glyph: '✦', desc: 'blue potion bottle' },
+  ring_might:    { name: 'Ring of Might',     color: 0xffb020, glyph: '◎', desc: 'chunky gold ring with a red gem' },
+  boots_haste:   { name: 'Windstep Boots',    color: 0x40d0a0, glyph: '➹', desc: 'pair of green winged boots' },
+  amulet_ward:   { name: 'Warding Amulet',    color: 0xb070ff, glyph: '✧', desc: 'purple gem pendant on a chain' },
+  tome_wisdom:   { name: 'Tome of Wisdom',    color: 0xf0e070, glyph: '❖', desc: 'thick glowing book' },
+  blade_ember:   { name: 'Emberforged Blade', color: 0xff6a20, glyph: '⚔', desc: 'short sword with a glowing orange edge' },
+  scroll_return: { name: 'Scroll of Return',  color: 0xe8dcc0, glyph: '✉', desc: 'rolled parchment with a wax seal' },
+};
+
 export const PROP_VISUALS = {
   tree:     { footprint: [1, 1], desc: 'stylised pine/oak; vary by seed (height, shape, colour)' },
   goldmine: { footprint: [3, 3], desc: 'rocky mound with a timber-framed entrance and gold nuggets' },
   rock:     { footprint: [1, 1], desc: 'grey boulder; vary by seed' },
 };
+
+// ---------------------------------------------------------------------------
+// Models API additions (MODELER)
+//   buildItemModel(itemId) -> THREE.Object3D   // ~0.5 m ground pickup, sits on y = 0, slight emissive glow
+// Units with `hero: true` / `heightScale` build their rig with
+//   createRig(rig, { build, height: baseHeight(build) * heightScale })
+// Neutral units get teamColor = null -> use FACTIONS.neutral palette.
+
+// ---------------------------------------------------------------------------
+// Art direction (owned by the ART DIRECTOR, src/art/index.js)
+//   PALETTES: { human, orc, undead, neutral } -> { primary, secondary, accent, skin, metal, wood, cloth, glow, ... } (vivid)
+//   TEAM_COLORS_VIVID: number[]            // saturated team colours (replace TEAM_COLORS usage)
+//   TERRAIN: { grassLow, grassHigh, dirt, cliff, cliffTop, sand, water, ... } colours per elevation band
+//   UI_THEME: { css variables for the HUD }
+//   setupScene(scene, renderer, { quality: 'high'|'low' }) -> { sun, hemi, update(cameraTarget) }
+//       lights, sky gradient/background, fog, tone mapping, shadow settings. Used by the game and the viewer.
+//   makeMaterial(color, kind = 'matte'|'metal'|'cloth'|'skin'|'glow'|'bone'|'stone'|'wood') -> cached material
+// Models use PALETTES/makeMaterial; the game uses TERRAIN/UI_THEME/setupScene.
+
+// ---------------------------------------------------------------------------
+// Terrain elevation (owned by the ENGINEER, src/game/)
+// The map has height levels (0, 1, 2 plateaus, ~2 m per level) joined by ramps,
+// with steep rocky cliffs between levels. Models are always built with their
+// origin at y = 0; the game places them at world.heightAt(x, z). Buildings
+// need flat ground under their whole footprint. Cliffs block movement; ramps
+// do not. High-ground rule: attacks from lower ground on a higher target have
+// a 25% miss chance; units on higher ground get +2 sight.

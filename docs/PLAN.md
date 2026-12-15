@@ -47,6 +47,7 @@ game spawns unit -> models.buildUnitModel(typeId, teamColor)
 |------|-------|------|-------|
 | Lead / manager | main session (plans, reviews, commits — writes no game code) | `src/contracts.js`, `tools/`, `docs/`, `.claude/` | — |
 | Game-core engineer | `rts-engineer` (sonnet) | `src/game/`, `src/main.js`, `index.html` | `rts-game-core` |
+| Art director | `rts-art-director` (sonnet) | `src/art/`, `docs/ART_BIBLE.md`, `docs/ART_REVIEW.md` | `rts-art-direction` |
 | Rigger (skeleton) | `rts-rigger` (haiku) | `src/rig/`, `src/viewer/`, `viewer.html` | `rts-rigging` |
 | Modeler | `rts-modeler` (sonnet) | `src/models/` | `rts-modeling` |
 | Animator | `rts-animator` (sonnet) | `src/anim/` | `rts-animation` |
@@ -64,6 +65,26 @@ Everyone also loads `rts-team-workflow` (file ownership, contract, testing).
      construction, training, combat, projectiles, AI, HUD, minimap.
 3. **Integration** ✅ (engineer) — swap placeholder capsules for real models, sync attack hits with `hitTime`.
 4. **Polish** — balance, effects, sounds (WebAudio, procedural), performance.
+5. **Art & depth pass** (current) — see "Phase 5" below.
+
+## Phase 5 — art director, elevation, heroes, inventory
+
+Goals: vivid colours and a strong art identity (new **art director**), terrain
+height levels with ramps/cliffs and high-ground rules, stocky comic orcs with a
+waddle walk and huge arms, heroes with levels/abilities/auras and a 6-slot
+inventory, neutral creep camps that drop items.
+
+| Wave | Who (model) | Task |
+|------|-------------|------|
+| A | art director (sonnet) | `docs/ART_BIBLE.md`, `src/art/` (palettes, materials, lighting, terrain colours, UI theme) |
+| A | rigger (haiku) | stocky orc `bulky` proportions, hero/ogre height scaling, viewer uses `setupScene` + new units/items |
+| A | engineer (sonnet) | recipe 16 terrain elevation (+17 art integration when src/art lands) |
+| B | modeler (sonnet) | vivid repaint, stocky orcs, 3 heroes, 3 creeps, 8 item models |
+| B | animator (sonnet) | orc waddle + heavy arms personality pass, `levelup` clip |
+| B | engineer (sonnet) | recipes 18–21 heroes, inventory, items, creeps, AI |
+| C | art director (sonnet) | review screenshots → `docs/ART_REVIEW.md`; fix-ups by haiku/sonnet agents per size |
+
+The lead plans, dispatches, reviews screenshots and commits; it writes no game code.
 
 ## Definition of done for an asset module
 

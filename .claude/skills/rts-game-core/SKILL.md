@@ -87,3 +87,47 @@ Genre-like only: all names/designs are original (see `src/contracts.js`).
   "index.html?auto=human,orc&seconds=60" out.png` — support a debug URL mode
   `?auto=<you>,<ai>` that skips the menu, `&seconds=N` fast-forwards the sim N
   seconds, `&aivsai=1` lets a second AI play your side. Check screenshots.
+
+## Phase 5 recipes (elevation, heroes, inventory, creeps, art)
+
+16. **Terrain elevation** (see contract "Terrain elevation"): heightmap with
+    3 levels (~2 m apart) — plateaus for each main base, a lower central
+    valley, ramps (≥3 cells wide) between levels, steep rock cliffs elsewhere.
+    `world.heightAt(x, z)` (bilinear), `world.levelAt(i, j)`. Cliff cells are
+    blocked in the grid; ramps walkable. Every unit, building, prop, projectile
+    (arcs), effect, selection ring, health bar and the camera use terrain
+    height. Buildings only on flat cells of one level (placement ghost red
+    otherwise). Terrain mesh with vertex colours by band from `TERRAIN`
+    (src/art); cliff faces darker rock with lighter rims. Minimap shades
+    levels. High-ground rule: 25% miss from low to high (show "miss" text),
+    +2 sight on high ground. Keep the map symmetric and deterministic.
+17. **Art integration**: replace ad-hoc lights with `setupScene(scene,
+    renderer)` from src/art (call `update(cameraTarget)` each frame), use
+    `TEAM_COLORS_VIVID`, apply `UI_THEME` CSS variables to the HUD. If
+    src/art is missing, keep the current look (dynamic import + fallback).
+18. **Heroes**: one per faction (`*_hero` in the contract), trained at the hall
+    (unique — button disabled while alive), costs 300 gold 100 lumber, 4 supply.
+    Levels 1–5 from XP (kills give XP to heroes in range 12, creeps too);
+    each level +HP, +damage, +mana. Each hero: one active ability (unlocked
+    lv1, stronger at lv3/5) and one passive aura (allies within 8 m):
+    Champion — *Rallying Strike* (stun + damage around him) / aura +armor;
+    Warlord — *Earthshaker Slam* (knock-back AoE) / aura +attack speed;
+    Sovereign — *Soul Drain* (drain HP from a target) / aura HP regen for
+    undead. Dead hero can be revived at the hall (cost scales by level).
+    Level-up: golden ring effect + `animator.play('levelup')` if it exists.
+19. **Inventory & items**: heroes have 6 slots (2×3 grid in the HUD info
+    panel, icons drawn from `ITEM_VISUALS` glyph + colour, tooltips, hotkeys
+    Numpad/Alt+1..6 optional). Right-click an item on the ground to pick it
+    up (walk there); click a slot to use consumables; drag/right-click to
+    drop. Item stats in data.js: Healing Draught (+300 HP), Mana Phial (+150
+    mana), Ring of Might (+6 dmg), Windstep Boots (+15% speed), Warding Amulet
+    (+3 armor), Tome of Wisdom (+1 level-worth XP, consumed), Emberforged
+    Blade (+10 dmg, attacks burn), Scroll of Return (teleport to hall).
+    Ground items use `buildItemModel` (fallback: glowing gem) with a bob/spin.
+20. **Neutral creep camps**: 4–6 camps guarding the contested mines and map
+    corners (bandits, ogres, golems; faction `neutral`, own team that attacks
+    anyone in range 7 and returns to its camp when leashed > 14 m). Each camp
+    drops 1–2 random items on death. Creeps show on the minimap in orange.
+21. **AI with heroes**: AI trains its hero first after the barracks, uses its
+    ability, picks up items, drinks potions under 35% HP, clears a creep camp
+    with its army before the first attack wave.

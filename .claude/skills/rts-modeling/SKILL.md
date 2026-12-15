@@ -80,3 +80,21 @@ src/models/buildings/*.js   src/models/props.js   src/models/projectiles.js
 * Screenshots: `viewer.html?gallery=units`, `?gallery=buildings`,
   `?gallery=props`, and close-ups like `?unit=human_knight&cam=side`.
   Check each faction reads differently and team colour is visible.
+
+## Phase 5 additions (art pass, heroes, creeps, items)
+
+* **Use the art module**: colours from `PALETTES` / `TEAM_COLORS_VIVID` and
+  materials from `makeMaterial(color, kind)` in `src/art/index.js`. Follow
+  `docs/ART_BIBLE.md` and fix every `[modeler]` item in `docs/ART_REVIEW.md`.
+* **Vivid colour pass** on every unit and building (saturated, strong
+  faction identity, team colour on big areas).
+* **Stocky comic orcs**: wide barrel torso, short bowed legs, HUGE forearms
+  and fists (forearm radius ≈ 1.8× upper arm), shoulder pads, small head
+  jutting forward, big tusks and ears. All orc units incl. rider and hero.
+* **Heroes** (`hero: true`): build the rig with `height: base × heightScale`,
+  gold trims, a cape/banner in team colour, and a faint glowing ring/aura
+  disc at the feet (emissive, thin, attached to `root`'s Group not a bone).
+* **Neutral creeps** (`faction: 'neutral'`, `teamColor` may be null):
+  bandit, ogre, golem using the NEUTRAL palette.
+* **Items**: `buildItemModel(itemId)` for every `ITEM_VISUALS` entry — small
+  (~0.4–0.6 m) readable pickup on y = 0 with emissive glint in the item colour.

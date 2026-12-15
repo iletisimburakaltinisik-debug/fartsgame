@@ -31,10 +31,12 @@ proportions, and to give the modeler and animator the tools to use them.
 * Left = +X. `shoulder_L` is at +X of the chest.
 * `root` is at the origin. `hips.position.y` = hip height. Feet bottoms touch
   y = 0 in rest pose (ankle height ≈ 0.08 × height).
-* Builds (humanoid): `normal` ≈ 1.8 m human; `bulky` ≈ 2.0 m orc — broad
-  shoulders, thick limbs, slight forward stoop is done by the ANIMATOR not the
-  rig (rest stays identity); `thin` ≈ 1.75 m skeleton — narrow, long limbs.
-  `options.height` rescales uniformly.
+* Builds (humanoid): `normal` ≈ 1.8 m human; `bulky` = STOCKY ORC ≈ 1.8 m —
+  very wide shoulders/torso, short thick legs (≈0.75× normal leg length,
+  wide hip stance), LONG heavy arms (hands reach about knee height), small
+  neck; forward hunch is done by the animator (rest stays identity). `thin`
+  ≈ 1.75 m skeleton — narrow, long limbs. Follow the numbers in
+  docs/ART_BIBLE.md when it exists. `options.height` rescales uniformly.
 * Mounted: quadruped (`horse` ≈ 1.6 m at the back, long legs; `wolf` ≈ 1.1 m at
   the back, longer body, shorter legs) + rider bones (`rider_` prefix, all
   humanoid bones except `root`). `rider_hips` is a child of `saddle`, placed so

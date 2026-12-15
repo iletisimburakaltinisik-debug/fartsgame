@@ -72,3 +72,21 @@ src/anim/animator.js    Animator class around THREE.AnimationMixer
   and `viewer.html?rig=humanoid&anim=walk&t=0.25&cam=side&skeleton=1`.
   If models are not ready, test on bare rigs (`rig=` param). Check that elbows
   and knees bend the natural way and feet don't sink into the ground.
+
+## Phase 5 additions (personality pass)
+
+Follow `docs/ART_BIBLE.md` animation notes and fix every `[animator]` item in
+`docs/ART_REVIEW.md`.
+
+* **Orc (`bulky`) comic waddle walk**: wide stance, strong side-to-side hip
+  sway (hips Z roll ±8–10°, hips X shift via position ±5 cm), bouncy bob,
+  short quick steps, torso hunched forward, HEAVY arm swing with big fists
+  (shoulders roll, elbows bent ~30°). Idle: breathing chest heave, knuckle
+  crack / fist clench, occasional shoulder roll. Attacks: big wind-ups,
+  overshoot and settle. Keep it readable and fun, not realistic.
+* **Humans**: disciplined, upright, crisp. **Undead**: jerky, stiff, head tilts.
+* **Heroes**: same rigs; add an extra one-shot clip `victory` / `levelup`
+  (arms raised, weapon up) — expose it via getClips and the Animator (the
+  engineer plays it on level-up). Optional `cast` for heroes reuses the style.
+* The terrain now has slopes: walk clips stay the same (the game tilts nothing),
+  but avoid feet going below y = 0 in rest-space.

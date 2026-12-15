@@ -169,5 +169,36 @@ else if (modMod) {
   }
 }
 
+// ---------------- items ----------------
+if (modMod) {
+  if (typeof modMod.buildItemModel !== 'function') skp('buildItemModel not written yet');
+  else for (const id of Object.keys(C.ITEM_VISUALS)) {
+    const it = tryRun(`buildItemModel ${id}`, () => modMod.buildItemModel(id));
+    if (it) it instanceof THREE.Object3D ? ok(`item ${id}`) : bad(`item ${id} not an Object3D`);
+  }
+}
+
+// ---------------- art ----------------
+console.log('\n== art (src/art/index.js) ==');
+const artMod = await load('../src/art/index.js');
+if (artMod === null) skp('src/art/index.js not written yet');
+else if (artMod) {
+  for (const k of ['PALETTES', 'TEAM_COLORS_VIVID', 'TERRAIN', 'UI_THEME', 'setupScene', 'makeMaterial'])
+    k in artMod ? ok(`exports ${k}`) : bad(`missing export ${k}`);
+  for (const f of ['human', 'orc', 'undead', 'neutral'])
+    artMod.PALETTES?.[f] ? ok(`palette ${f}`) : bad(`PALETTES.${f} missing`);
+  if (typeof artMod.makeMaterial === 'function') {
+    const a = tryRun('makeMaterial', () => artMod.makeMaterial(0xff0000, 'metal'));
+    const b = tryRun('makeMaterial', () => artMod.makeMaterial(0xff0000, 'metal'));
+    a && a === b ? ok('makeMaterial caches') : bad('makeMaterial must return a cached material');
+  }
+  if (typeof artMod.setupScene === 'function') {
+    const scene = new THREE.Scene();
+    const fakeRenderer = { shadowMap: {}, toneMapping: 0, toneMappingExposure: 1, outputColorSpace: '' };
+    const r = tryRun('setupScene(scene, fakeRenderer) in Node', () => artMod.setupScene(scene, fakeRenderer, { quality: 'low' }));
+    if (r) r.sun && typeof r.update === 'function' ? ok('setupScene returns { sun, update }') : bad('setupScene result shape');
+  }
+}
+
 console.log(`\n${pass} pass, ${fail} fail, ${skip} skip`);
 process.exit(fail ? 1 : 0);
