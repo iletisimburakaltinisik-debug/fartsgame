@@ -225,7 +225,8 @@ reg('shadow_burst', (fx, h) => {
 
 reg('fireball_explode', (fx, h) => {
   const s = h.scale, { x, y, z } = h.pos, c = h.color ?? 0xff8a22, gy = h.gy;
-  fx.add({ x, y, z, life: 0.2, s0: 1.5 * s, s1: 5 * s, tile: T.star, rot: fx.rnd() * 6, c0: hot(0xffffff, 1.6), c1: 0xffd080, a0: 0.9, fadeIn: 0.04 });
+  fx.add({ x, y, z, life: 0.45, hold: 0.44, s0: 1.5 * s, s1: 5 * s, tile: T.star, rot: fx.rnd() * 6, c0: hot(0xffffff, 1.6), c1: 0xffd080, a0: 0.9, fadeIn: 0.04 }); // flash held ~0.2 s (review #16)
+  fx.gnorm({ x, y: gy + 0.01, z, life: 0.9, hold: 0.5, s0: 1.7 * s, s1: 2.5 * s, tile: T.ring, c0: 0xff8a1a, a0: 0.9, fadeIn: 0.03 }); // orange ring decal, radius ~1.2 m (review #16)
   fx.add({ x, y, z, life: 0.45, s0: 1.6 * s, s1: 5 * s, tile: T.soft, c0: hot(0xffc060, 1.1), c1: c, a0: 0.6, fadeIn: 0.05 });
   for (let i = 0; i < fx.n(16); i++) {
     fx.dir(_d); const v = (1.5 + fx.rnd() * 4) * s;
@@ -467,32 +468,35 @@ reg('levelup', (fx, h) => {
 });
 
 reg('heal', (fx, h) => {
-  const s = h.scale * 1.3, { x, y, z } = h.pos, c = h.color ?? 0x6dff9a, gy = h.gy, dur = 1.0;
-  fx.gadd({ x, y: gy, z, life: 0.9, s0: 0.5, s1: 3.6 * s, tile: T.ring, c0: hot(c, 1.5), a0: 0.9 });
-  fx.gadd({ x, y: gy, z, life: 1.3, s0: 3.2 * s, s1: 2 * s, tile: T.soft, c0: hot(c, 0.9), a0: 0.45, fadeIn: 0.15 });
-  glow(fx, x, gy + 0.9, z, 1.4 * s, 2.4 * s, 0.7, hot(c, 0.9), 0.35);
+  const s = h.scale * 1.3, { x, y, z } = h.pos, gy = h.gy, dur = 1.0;
+  const CORE = 0xffe9a0, RIM = 0xff7ab8; // review #5: warm gold-white core, pink rim, readable on grass
+  fx.gnorm({ x, y: gy, z, life: 0.9, hold: 0.5, s0: 0.55 * 1.3, s1: 3.9 * s * 1.3, tile: T.ring, c0: 0x0c5a2a, a0: 0.35 }); // dark underlay, slightly wider so it shows as an outline
+  fx.gadd({ x, y: gy, z, life: 0.9, hold: 0.5, s0: 0.5 * 1.3, s1: 3.6 * s * 1.3, tile: T.ring, c0: hot(CORE, 1.0), c1: RIM, a0: 0.9 });
+  fx.gadd({ x, y: gy, z, life: 1.3, s0: 3.2 * s, s1: 2 * s, tile: T.soft, c0: hot(CORE, 0.9), a0: 0.45, fadeIn: 0.15 });
+  glow(fx, x, gy + 0.9, z, 1.4 * s, 2.4 * s, 0.7, hot(CORE, 0.9), 0.35);
   for (let i = 0; i < fx.n(5); i++) {
     const an = (i / 5) * TAU + fx.rnd(), d = (0.4 + fx.rnd() * 0.4) * s;
-    fx.add({ x: x + cos(an) * d, y: gy + 0.2 + fx.rnd() * 0.8, z: z + sin(an) * d, vy: 0.9 + fx.rnd() * 0.8, life: 1.1 + fx.rnd() * 0.4, s0: 0.6 * s, s1: 0.42 * s, tile: T.plus, c0: hot(0xd8ffe4, 1.7), c1: c, a0: 0.95, fadeIn: 0.2 });
+    fx.add({ x: x + cos(an) * d, y: gy + 0.2 + fx.rnd() * 0.8, z: z + sin(an) * d, vy: 0.9 + fx.rnd() * 0.8, life: 1.1 + fx.rnd() * 0.4, s0: 0.6 * s, s1: 0.42 * s, tile: T.plus, c0: hot(CORE, 1.5), c1: RIM, a0: 0.95, fadeIn: 0.2 });
   }
   return (dt) => {
     if (h.age < dur) for (let i = rate(h, 's', 38 * fx.q, dt); i > 0; i--) {
       const an = fx.rnd() * TAU, d = 0.5 * s;
-      fx.add({ x: x + cos(an) * d, y: gy + 0.1, z: z + sin(an) * d, vx: -sin(an) * 0.8, vy: 1.2 + fx.rnd() * 2, vz: cos(an) * 0.8, life: 0.9, s0: 0.32 * s, s1: 0.06, tile: T.sparkle, c0: hot(0xc8ffd8, 1.8), c1: c, a0: 1, noise: 0.6 });
+      fx.add({ x: x + cos(an) * d, y: gy + 0.1, z: z + sin(an) * d, vx: -sin(an) * 0.8, vy: 1.2 + fx.rnd() * 2, vz: cos(an) * 0.8, life: 0.9, s0: 0.32 * s, s1: 0.06, tile: T.sparkle, c0: hot(0xfff4c8, 1.8), c1: RIM, a0: 1, noise: 0.6 });
     }
     return h.age < dur;
   };
 });
 
 reg('mana', (fx, h) => {
-  const s = h.scale * 1.3, { x, y, z } = h.pos, c = h.color ?? 0x4aa8ff, gy = h.gy, dur = 1.0;
-  fx.gadd({ x, y: gy, z, life: 1.0, s0: 4 * s, s1: 1.0 * s, tile: T.ring, c0: hot(c, 1.5), a0: 0.9, fadeIn: 0.1 });
-  fx.gadd({ x, y: gy, z, life: 1.3, hold: 0.3, s0: 2.6 * s, s1: 2.6 * s, spin: 1, tile: T.sigil, c0: hot(c, 1.3), a0: 0.55, fadeIn: 0.2 });
-  glow(fx, x, gy + 0.9, z, 1.4 * s, 2.4 * s, 0.7, hot(c, 0.9), 0.3);
+  const s = h.scale * 1.3, { x, y, z } = h.pos, c = h.color ?? 0x3a8aff, gy = h.gy, dur = 1.0;
+  // review #5: saturated blue core #3a8aff, ring #1a3cff at 60%, white sparkle; ground rings x1.3
+  fx.gadd({ x, y: gy, z, life: 1.0, hold: 0.5, s0: 4 * s * 1.3, s1: 1.0 * s * 1.3, tile: T.ring, c0: hot(0x1a3cff, 1.0), a0: 0.6, fadeIn: 0.1 });
+  fx.gadd({ x, y: gy, z, life: 1.3, hold: 0.3, s0: 2.6 * s * 1.3, s1: 2.6 * s * 1.3, spin: 1, tile: T.sigil, c0: hot(0x1a3cff, 1.0), a0: 0.6, fadeIn: 0.2 });
+  glow(fx, x, gy + 0.9, z, 1.4 * s, 2.4 * s, 0.7, hot(c, 1.2), 0.4);
   return (dt) => {
     if (h.age < dur) for (let i = rate(h, 's', 42 * fx.q, dt); i > 0; i--) {
       const an = fx.rnd() * TAU, d = (1.4 - 0.7 * h.age) * s;
-      fx.add({ x: x + cos(an) * d, y: gy + 0.1 + fx.rnd() * 0.4, z: z + sin(an) * d, vx: -cos(an) * 0.8 - sin(an) * 0.9, vy: 1.0 + fx.rnd() * 2, vz: -sin(an) * 0.8 + cos(an) * 0.9, life: 1.0, s0: 0.3 * s, s1: 0.06, tile: T.sparkle, c0: hot(0xbfe4ff, 1.9), c1: c, a0: 1, noise: 0.8 });
+      fx.add({ x: x + cos(an) * d, y: gy + 0.1 + fx.rnd() * 0.4, z: z + sin(an) * d, vx: -cos(an) * 0.8 - sin(an) * 0.9, vy: 1.0 + fx.rnd() * 2, vz: -sin(an) * 0.8 + cos(an) * 0.9, life: 1.0, s0: 0.3 * s, s1: 0.06, tile: T.sparkle, c0: 0xffffff, c1: c, a0: 1, noise: 0.8 });
     }
     return h.age < dur;
   };
