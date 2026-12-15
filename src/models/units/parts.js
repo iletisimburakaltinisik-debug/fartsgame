@@ -81,7 +81,7 @@ export function buildBody(rig, cfg) {
   G.put(B('neck'), G.cyl(0.05 * hk * t, 0.06 * hk * t, d.neckLength + 0.05, 5, 'b'), cfg.neck ?? skin, 0, 0, 0);
 
   // arms + legs
-  const rU = 0.085 * hk * t, rL = 0.07 * hk * t;
+  const rU = cfg.upperR ?? 0.085 * hk * t, rL = cfg.foreR ?? 0.07 * hk * t;
   for (const s of ['L', 'R']) {
     const sx = s === 'L' ? 1 : -1;
     const ua = B('upperArm_' + s), la = B('lowerArm_' + s), hand = B('hand_' + s);
@@ -90,13 +90,20 @@ export function buildBody(rig, cfg) {
     }
     G.put(ua, G.limb(rU, rL * 1.05, d.upperArmLength, 6), sleeveM);
     G.put(ua, G.sphere(rU * 1.15, 5, 4), sleeveM, 0, 0, 0);
+    if (cfg.fist) { // comic orc arm: forearm fattens toward a huge fist
+      G.put(la, G.limb(rL * 0.85, rL * 1.15, d.lowerArmLength, 7), cfg.forearm ?? sleeveM);
+      G.put(la, G.sphere(rL * 0.95, 6, 4), cfg.forearm ?? sleeveM, 0, 0, 0);
+      G.put(hand, G.sphere(cfg.fist, 7, 5), gloveM, 0, -cfg.fist * 0.45, cfg.fist * 0.1, null, [1, 0.95, 1.05]);
+      for (let k = -1; k <= 1; k++) G.put(hand, G.sphere(cfg.fist * 0.33, 5, 4), gloveM, k * cfg.fist * 0.55, -cfg.fist * 0.9, cfg.fist * 0.55);   // knuckles
+    } else {
     G.put(la, G.limb(rL * 1.05, rL * 0.9, d.lowerArmLength, 6), cfg.forearm ?? sleeveM);
     G.put(la, G.sphere(rL * 1.0, 5, 4), cfg.forearm ?? sleeveM, 0, 0, 0);
     // hand: chunky fist
     G.put(hand, G.box(rL * 2.1, d.handLength * 0.75, rL * 2.1, 't'), gloveM, 0, rL * 0.5, 0);
+    }
     if (!cfg.noLegs) {
       const ul = B('upperLeg_' + s), ll = B('lowerLeg_' + s), ft = B('foot_' + s);
-      const lr = 0.1 * hk * t;
+      const lr = cfg.legR ?? 0.1 * hk * t;
       G.put(ul, G.limb(lr, lr * 0.85, d.upperLegLength, 6), pantsM);
       G.put(ul, G.sphere(lr * 1.05, 5, 4), pantsM);
       G.put(ll, G.limb(lr * 0.88, lr * 0.75, d.lowerLegLength, 6), bootsM);
@@ -132,22 +139,22 @@ export function humanHead(head, d, { skin, hair = 0x6b4a2b, beard = null, eyes =
   return hs;
 }
 
-export function orcHead(head, d, { skin, tuskMat = M.bone, mohawk = null, eyeGlow = 0xff4020, jawScale = 1 }) {
-  const hs = d.headSize * 1.25;
-  const sm = getMat(skin), dk = getMat(shade(skin, 0.7));
-  G.put(head, G.box(hs * 0.95, hs * 0.7, hs * 0.9), sm, 0, hs * 0.6, 0, [0.08, 0, 0]);             // skull
-  G.put(head, G.box(hs * 0.98 * jawScale, hs * 0.4, hs * 0.8), sm, 0, hs * 0.2, hs * 0.1);          // heavy jaw
-  G.put(head, G.box(hs * 1.0, hs * 0.14, hs * 0.3), dk, 0, hs * 0.78, hs * 0.38);                   // brow
-  G.put(head, G.box(hs * 0.18, hs * 0.1, hs * 0.05), glowMat(eyeGlow, 1.2), hs * 0.2, hs * 0.66, hs * 0.45);
-  G.put(head, G.box(hs * 0.18, hs * 0.1, hs * 0.05), glowMat(eyeGlow, 1.2), -hs * 0.2, hs * 0.66, hs * 0.45);
-  G.put(head, G.box(hs * 0.25, hs * 0.18, hs * 0.2), dk, 0, hs * 0.5, hs * 0.5);                    // snout
+export function orcHead(head, d, { skin, tuskMat = M.tusk, mohawk = null, eyeGlow = 0xff3a20, jaw = 1, tusk = 1 }) {
+  const hs = d.headSize * 1.2, J = 0.08 * (d.height / 1.8);   // small head jutting forward
+  const sm = getMat(skin), dk = getMat(PO.skinDark);
+  G.put(head, G.box(hs * 0.95, hs * 0.7, hs * 0.85), sm, 0, hs * 0.62, J, [0.1, 0, 0]);               // skull
+  G.put(head, G.box(hs * 1.05 * jaw, hs * 0.5, hs * 0.85), sm, 0, hs * 0.2, J + hs * 0.18);            // heavy underbite jaw
+  G.put(head, G.box(hs * 1.02, hs * 0.16, hs * 0.34), dk, 0, hs * 0.84, J + hs * 0.38);                // brow
+  for (const sx of [1, -1]) G.put(head, G.box(hs * 0.2, hs * 0.11, hs * 0.06), glowMat(eyeGlow, 1.3), sx * hs * 0.22, hs * 0.7, J + hs * 0.56);
+  G.put(head, G.box(hs * 0.3, hs * 0.2, hs * 0.22), dk, 0, hs * 0.5, J + hs * 0.55);                  // snout
   for (const sx of [1, -1]) {
-    G.put(head, G.cone(hs * 0.07, hs * 0.38, 4, 'b'), tuskMat, sx * hs * 0.3, hs * 0.28, hs * 0.5, [0.25, 0, -sx * 0.1]);
-    G.put(head, G.cone(hs * 0.1, hs * 0.4, 4, 'b'), sm, sx * hs * 0.55, hs * 0.65, -hs * 0.05, [0, 0, -sx * 1.25]); // ear
+    G.put(head, G.cone(hs * 0.11 * tusk, hs * 0.62 * tusk, 5, 'b'), tuskMat, sx * hs * 0.34, hs * 0.1, J + hs * 0.62, [0.3, 0, -sx * 0.2]);   // tusks
+    G.put(head, G.cone(hs * 0.2, hs * 0.7, 4, 'b'), sm, sx * hs * 0.5, hs * 0.66, J - hs * 0.05, [0.2, 0, -sx * 1.25]);                    // big ears
+    G.put(head, G.cone(hs * 0.1, hs * 0.4, 4, 'b'), dk, sx * hs * 0.52, hs * 0.66, J - hs * 0.04, [0.2, 0, -sx * 1.25]);
   }
   if (mohawk !== null) {
     const mm = getMat(mohawk);
-    for (let i = 0; i < 4; i++) G.put(head, G.cone(hs * 0.1, hs * (0.45 - i * 0.04), 4, 'b'), mm, 0, hs * 0.92, hs * (0.28 - i * 0.2), [-0.15, 0, 0]);
+    for (let i = 0; i < 4; i++) G.put(head, G.cone(hs * 0.12, hs * (0.55 - i * 0.05), 4, 'b'), mm, 0, hs * 0.95, J + hs * (0.3 - i * 0.22), [-0.15, 0, 0]);
   }
   return hs;
 }
