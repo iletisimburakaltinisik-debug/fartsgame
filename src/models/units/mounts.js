@@ -73,7 +73,8 @@ function mountFinish(kit, teamColor) {
   const meshes = finishKit(kit, teamColor, makeMaterial, vcMaterial, THREE.DoubleSide);
   for (const m of meshes) {
     const b = m.userData.bucket;
-    if (b === 'fur' || b === 'skin') m.material = vcMaterial('fur', { textured: false, roughness: 0.9 });
+    if (b === 'fur') m.material = vcMaterial('fur', { roughness: 0.9 });   // textured strands (normalScale capped at 0.25 by the art module)
+    else if (b === 'skin') m.material = vcMaterial('fur', { textured: false, roughness: 0.9 });
     else if (b === 'team') m.material = makeMaterial(teamColor ?? 0xd9822b, 'cloth', { side: THREE.DoubleSide, repeat: 0.6, normalScale: 0.06 });
   }
   return meshes;
