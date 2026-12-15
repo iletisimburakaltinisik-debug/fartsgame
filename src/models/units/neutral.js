@@ -64,8 +64,8 @@ function ogre(rig) {
 
 function golem(rig) {
   const d = rig.dims, s = d.height / 2.0;
-  const stone = makeMaterial(PN.stone, 'stone'), stoneD = makeMaterial(0x6a6f68, 'stone'), stoneL = makeMaterial(0xa8ada0, 'stone');
-  const moss = makeMaterial(PN.moss, 'matte'), crystal = glowMat(PN.glow, 2.0), crystalH = glowMat(PN.glow, 0.9, { opacity: 0.25 });
+  const stone = makeMaterial(0x7a9a5a, 'stone'), stoneD = makeMaterial(0x58744a, 'stone'), stoneL = makeMaterial(0x96b070, 'stone');
+  const moss = makeMaterial(PN.moss, 'matte'), crystal = glowMat(0xff8a1a, 2.2), crystalH = glowMat(0xff8a1a, 0.9, { opacity: 0.25 });
   P.buildBody(rig, { skin: PN.stone, chest: stone, waist: stoneD, pants: stoneD, boots: stoneD, thick: 1.5, glove: stone, forearm: stone, neck: stoneD });
   const ch = rig.bones.chest, sp = rig.bones.spine;
   // boulder chest and shoulders

@@ -154,6 +154,11 @@ function bulkyWalkSpecs(style) {
   });
 }
 
+// Orc idle only (ART_REVIEW #10): the brute's axe clipped through the right shoulder pad.
+// DROP: upper arm X in degrees (+ = arm swings down/back), ~4 cm lower hand at arm length.
+// WRIST: hand_R X in radians, tilts the weapon haft off the pad.
+const BULKY_IDLE_DROP_R = 4;
+const BULKY_IDLE_WRIST_R = 0.1 * 180 / Math.PI;
 function bulkyIdleSpecs(style) {
   const hd = holdOf(style);
   return sampleKeys(12, (ph) => {
@@ -165,8 +170,9 @@ function bulkyIdleSpecs(style) {
     const sway = 5 * sin(ph + 0.15);
     return {
       uL: [hd.uL[0] - 3 * br + sway - 10 * roll, 0, hd.uL[2] + 2 + 2.5 * br + 9 * roll], lL: hd.lL - 22 * clench - 3 * br,
-      uR: [hd.uR[0] - 3 * br - sway * 0.6 - 10 * roll, 0, hd.uR[2] - 2 - 2.5 * br - 9 * roll], lR: hd.lR - 6 * clench,
+      uR: [hd.uR[0] + BULKY_IDLE_DROP_R - 3 * br - sway * 0.6 - 10 * roll, 0, hd.uR[2] - 2 - 2.5 * br - 9 * roll], lR: hd.lR - 6 * clench,
       hL: [-22 * clench, 0, 0],
+      hR: [BULKY_IDLE_WRIST_R, 0, 0],
       hp: [0, 0, 2.5 * sh],
       sp: [3 - 3 * br + 2 * snort, 3 * sh, -2 * sh], ch: [3 - 7 * br + 3 * snort + 3 * roll, -10 * roll + 3 * sh, 0], nk: [1, 0, 0],
       hd: [-3 + 2 * br - 5 * snort, 22 * sin(ph - 0.3) * (1 - roll), 4 * sh],

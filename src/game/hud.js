@@ -167,7 +167,7 @@ export class HUD {
   // ---- info panel ----
   infoHtml() {
     const g = this.g, w = g.world, sel = g.sel;
-    if (!sel.length) return '<div class="hint">Select units or buildings.<br>Left-drag: box select. Right-click: order.</div>';
+    if (!sel.length) return '<div class="hint"><div class="ht">Nothing selected</div>Left-drag: box select<br>Double-click: select same type<br>Right-click: move / attack / gather<br>Space: jump to base</div>';
     const bar = (cls, v, m, label) => `<div class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, (v / m) * 100)).toFixed(1)}%"></i><span>${label}</span></div>`;
     if (sel.length > 1) {
       return `<div class="multi">${sel.slice(0, 28).map((u) => `<div class="tile" data-s="${u.id}" title="${esc(u.def.name)}"><div class="gl" style="background:${ROLE_COLOR[u.def.role] || '#777'}">${esc(glyph(u.def.name))}</div><i style="width:${(u.hp / u.maxHp) * 100}%"></i></div>`).join('')}</div><div class="count">${sel.length} units selected</div>`;

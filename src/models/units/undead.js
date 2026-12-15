@@ -8,9 +8,9 @@ const { M } = P;
 const PU = PALETTES.undead;
 const GLOW = PU.glow;
 const sc = (d) => d.height / 1.75;
-const robeM = makeMaterial(PU.cloth, 'cloth'), robeL = makeMaterial(PU.primary, 'cloth'), robeD = makeMaterial(PU.secondary, 'cloth');
+const robeM = makeMaterial(0x6e3cc0, 'cloth'), robeL = makeMaterial(0x9a52f0, 'cloth'), robeD = makeMaterial(0x4a3590, 'cloth');
 const glowG = (i = 0.8) => glowMat(GLOW, i);
-const armor = makeMaterial(PU.metal, 'metal');
+const armor = makeMaterial(0xa4a8c4, 'metal');
 
 function skel(rig, extra = {}) {
   P.buildBody(rig, { skin: PU.skin, chest: M.boneD, waist: M.boneD, pants: M.bone, boots: M.bone, skeleton: true, thick: 0.6, neck: M.bone, ...extra });

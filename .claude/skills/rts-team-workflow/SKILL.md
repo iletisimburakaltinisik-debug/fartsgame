@@ -68,6 +68,11 @@ short entry in `docs/TEAM_NOTES.md` (append only, prefix with your role).
 
 ## Git
 
+Several members edit the same working tree at the same time. NEVER run
+`git stash`, `git reset`, `git checkout -- <file>`, `git restore` or any other
+command that rewrites files — it silently rolls back other members' work. For
+before/after comparisons copy single files to your scratchpad instead.
+
 Do not commit or push — the lead reviews and commits. Leave your files in the
 working tree. Finish with a short report: what you built, what you checked,
 open issues, anything the lead must wire up.

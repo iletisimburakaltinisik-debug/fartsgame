@@ -18,7 +18,7 @@ function worker(rig, tc) {
   // team-colour tunic and sleeves, cream apron
   P.buildBody(rig, { skin: SKIN, chest: T, waist: T, sleeve: T, pants, boots: M.leatherD, forearm: makeMaterial(SKIN, 'skin'), glove: makeMaterial(SKIN, 'skin') });
   P.belt(rig.bones.spine, d, M.leather);
-  P.tabard(rig.bones.chest, d, M.cloth, null, 0.32, 0.6);   // cream apron
+  P.tabard(rig.bones.chest, d, M.cloth, null, 0.32, 0.78);   // cream apron
   const hs = P.humanHead(rig.bones.head, d, { skin: SKIN, hair: 0xb07830 });
   G.put(rig.bones.head, G.dome(hs * 0.58, 8, 4), T, 0, hs * 0.62, 0, null, [1, 0.8, 1.08]);
   G.put(rig.bones.head, G.cyl(hs * 0.62, hs * 0.62, 0.03, 8), M.cloth, 0, hs * 0.66, 0.03);
@@ -30,7 +30,7 @@ function swordsman(rig, tc) {
   const d = rig.dims, s = sc(d), T = teamMat(tc);
   P.buildBody(rig, { skin: SKIN, chest: mailM, waist: white, sleeve: mailM, pants: blue, boots: M.leatherD, glove: M.leatherD, thick: 1.1, pad: { mat: M.gold, r: 0.14 } });
   P.belt(rig.bones.spine, d, M.leather);
-  P.tabard(rig.bones.chest, d, T, M.gold, 0.85, 1.0);
+  P.tabard(rig.bones.chest, d, T, M.gold, 0.85, 1.3);
   P.cape(rig.bones.chest, d, T, 0.9, 0.9, M.gold);
   const hs = P.humanHead(rig.bones.head, d, { skin: SKIN, hair: null });
   const h = rig.bones.head;
@@ -49,7 +49,7 @@ function archer(rig, tc) {
   const green = makeMaterial(0x3fa040, 'cloth'), leath = makeMaterial(PH.leather, 'matte');
   P.buildBody(rig, { skin: SKIN, chest: leath, waist: green, sleeve: green, pants: makeMaterial(0x7a5a34, 'matte'), boots: M.leatherD, glove: M.leatherD, forearm: M.leather });
   P.belt(rig.bones.spine, d, M.leatherD);
-  P.tabard(rig.bones.chest, d, T, M.gold, 0.5, 0.75);
+  P.tabard(rig.bones.chest, d, T, M.gold, 0.5, 0.98);
   P.cape(rig.bones.chest, d, T, 1.05, 1.1, M.gold);
   const hs = P.humanHead(rig.bones.head, d, { skin: SKIN, hair: null });
   const h = rig.bones.head;
@@ -85,7 +85,7 @@ function knight(rig, tc) {
   buildHorse(rig, { teamColor: tc, caparison: true });
   P.buildBody(rig, { prefix: pre, dims: d, skin: SKIN, chest: plateM, waist: plateM, sleeve: plateM, pants: M.steelD, boots: M.steelD, glove: M.steelD, thick: 1.15, pad: { mat: M.gold, r: 0.17 } });
   const B = (n) => rig.bones[pre + n];
-  P.tabard(B('chest'), d, T, M.gold, 0.5, 0.8);
+  P.tabard(B('chest'), d, T, M.gold, 0.5, 1.04);
   P.belt(B('spine'), d, M.leatherD);
   const head = B('head'), hs = d.headSize * 1.25;
   G.put(head, G.cyl(hs * 0.58, hs * 0.6, hs * 0.95, 8, 'b'), plateM, 0, -hs * 0.02, 0);
@@ -106,7 +106,7 @@ function hero(rig, tc) {
     pad: { mat: gold, r: 0.22 }, forearm: plateM });
   const ch = rig.bones.chest;
   P.belt(rig.bones.spine, d, M.leatherD, gold);
-  P.tabard(ch, d, T, gold, 0.95, 1.0);
+  P.tabard(ch, d, T, gold, 0.95, 1.3);
   P.cape(ch, d, T, 1.55, 1.5, gold);
   // gold breastplate with a team gem
   G.put(ch, G.box(d.torsoWidth * 0.8, d.chestLength * 0.7, 0.05, 'b'), gold, 0, d.chestLength * 0.2, d.torsoDepth * 0.66);

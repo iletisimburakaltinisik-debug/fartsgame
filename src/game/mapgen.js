@@ -80,7 +80,9 @@ export function generateMap(seed = 1) {
     const edge = Math.min(i, j, W - 1 - i, H - 1 - j);
     if (edge === 0) addTree(i, j);
     else if (edge === 1 && hash2(i, j, seed) < 0.75) addTree(i, j);
-    else if (edge === 2 && hash2(i, j, seed + 5) < 0.3) addTree(i, j);
+    else if (edge === 2 && hash2(i, j, seed + 5) < 0.85) addTree(i, j);
+    else if (edge === 3 && hash2(i, j, seed + 7) < 0.6) addTree(i, j);
+    else if (edge === 4 && hash2(i, j, seed + 8) < 0.3) addTree(i, j);
     let dens = 0;
     for (const [cx, cz, r] of all) {
       const d = Math.hypot(i - cx, j - cz);
@@ -106,10 +108,10 @@ export function generateMap(seed = 1) {
     nA[k] = valueNoise(i * 0.12, j * 0.12, seed + 3) * 0.6 + valueNoise(i * 0.45, j * 0.45, seed + 9) * 0.4;
     nB[k] = hash2(i, j, seed + 21);
     let dd = 0;
-    for (const z of clearZones) dd = Math.max(dd, 1 - Math.max(0, Math.hypot(i - z.x, j - z.z) - 5) / 6);
+    for (const z of clearZones) dd = Math.max(dd, 1 - Math.max(0, Math.hypot(i - z.x, j - z.z) - 4) / 4);
     for (const m of mines) dd = Math.max(dd, 0.9 - Math.max(0, Math.hypot(i - m.gx - 1.5, j - m.gz - 1.5) - 2.5) / 3);
     for (const c of camps) dd = Math.max(dd, 0.8 - Math.max(0, Math.hypot(i - c.x, j - c.z) - 2) / 3);
-    dirtAmt[k] = Math.max(0, Math.min(1, dd)) * 0.85;
+    dirtAmt[k] = Math.max(0, Math.min(1, dd)) * 0.45;
     treeDark[k] = Math.min(1, treeDark[k]) * 0.7;
   }
   return { seed, W, H, bases, mines, camps, trees, rocks, terrain, nA, nB, dirtAmt, treeDark, colors: null, cellColor: new Uint8Array(W * H * 3) };

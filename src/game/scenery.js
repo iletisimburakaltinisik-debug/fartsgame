@@ -48,14 +48,6 @@ export function paintTerrain(map, T = FALLBACK_TERRAIN) {
     tmp.lerp(dirt, map.dirtAmt[k]);
     tmp.lerp(forest, map.treeDark[k] * (1 - map.dirtAmt[k]));
     if (rampVert[k]) tmp.lerp(rampC, 0.75);
-    if (mx - mn > 1.0) {      // vertex touches a cliff face
-      const rock = lv[Math.min(2, Math.max(0, Math.round(mx / 2)))].cliff;
-      if (h >= mx - 0.01) tmp2.copy(rock).lerp(lv[Math.min(2, Math.round(h / 2))].rim, 0.4);  // lit rim at the top edge
-      else if (h <= mn + 0.01) tmp2.copy(dark).lerp(rock, 0.25);               // shadowed foot
-      else tmp2.copy(rock);
-      tmp2.multiplyScalar(0.86 + 0.28 * map.nB[k]);
-      tmp.copy(tmp2);
-    }
     colors[k * 3] = tmp.r; colors[k * 3 + 1] = tmp.g; colors[k * 3 + 2] = tmp.b;
   }
   map.colors = colors;
@@ -77,14 +69,37 @@ export function paintTerrain(map, T = FALLBACK_TERRAIN) {
 export function createTerrain(scene, map, T) {
   paintTerrain(map, T);
   const W = map.W, H = map.H, S = W + 1, vh = map.terrain.vh;
-  // flat-shaded, non-indexed so cliffs read as crisp facets
-  const n = W * H * 6;
+  // flat-shaded, non-indexed. Cliff cells are subdivided (SUB x SUB) and painted per face:
+  // flat rock colour on the wall, lit rim only on the top ~0.35 m, never blended into the grass.
+  const SUB = 8, cliffCells = map.terrain.cliff.reduce((s, v) => s + v, 0);
+  const n = (W * H - cliffCells) * 6 + cliffCells * SUB * SUB * 6;
   const pos = new Float32Array(n * 3), colr = new Float32Array(n * 3);
+  const lvc = (T?.levels || FALLBACK_TERRAIN.levels).map((l) => ({ cliff: col(l.cliff), rim: col(l.rim) }));
+  const darkC = col(T?.cliffDark || 0x3f2a28), cc = new THREE.Color();
   let o = 0;
   const put = (i, j) => { const k = j * S + i; pos[o * 3] = i; pos[o * 3 + 1] = vh[k]; pos[o * 3 + 2] = j; colr[o * 3] = map.colors[k * 3]; colr[o * 3 + 1] = map.colors[k * 3 + 1]; colr[o * 3 + 2] = map.colors[k * 3 + 2]; o++; };
+  const putC = (x, y, z, c) => { pos[o * 3] = x; pos[o * 3 + 1] = y; pos[o * 3 + 2] = z; colr[o * 3] = c.r; colr[o * 3 + 1] = c.g; colr[o * 3 + 2] = c.b; o++; };
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    // split along the diagonal that best follows the surface
     const a = vh[j * S + i], b = vh[j * S + i + 1], c = vh[(j + 1) * S + i], d = vh[(j + 1) * S + i + 1];
+    if (map.terrain.cliff[j * W + i]) {
+      const mx = Math.max(a, b, c, d), mn = Math.min(a, b, c, d), L = lvc[Math.min(2, Math.max(0, Math.round(mx / 2)))];
+      const hAt = (u, v) => a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+      const colAt = (u, v) => {
+        const h = hAt(u, v), t = (h - mn) / Math.max(0.01, mx - mn);
+        cc.copy(L.cliff).multiplyScalar(0.8 + 0.2 * t);
+        if (t < 0.12) cc.lerp(darkC, 0.25 * (1 - t / 0.12));
+        const r = Math.max(0, Math.min(1, (h - (mx - 0.4)) / 0.15));
+        if (r > 0) cc.lerp(L.rim, 0.7 * r);
+        return cc;
+      };
+      const v = (u, w) => { const h = hAt(u, w); putC(i + u, h, j + w, colAt(u, w)); };
+      for (let q = 0; q < SUB; q++) for (let p = 0; p < SUB; p++) {
+        const u0 = p / SUB, u1 = (p + 1) / SUB, w0 = q / SUB, w1 = (q + 1) / SUB;
+        v(u0, w0); v(u0, w1); v(u1, w0); v(u1, w0); v(u0, w1); v(u1, w1);
+      }
+      continue;
+    }
+    // split along the diagonal that best follows the surface
     if (Math.abs(a - d) <= Math.abs(b - c)) { put(i, j); put(i, j + 1); put(i + 1, j); put(i + 1, j); put(i, j + 1); put(i + 1, j + 1); }
     else { put(i, j); put(i, j + 1); put(i + 1, j + 1); put(i, j); put(i + 1, j + 1); put(i + 1, j); }
   }
@@ -95,7 +110,7 @@ export function createTerrain(scene, map, T) {
   const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
   mesh.receiveShadow = true; scene.add(mesh);
   // outer skirt
-  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: T?.forestFloor ?? 0x1f3318 }));
+  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1c5a26 }));
   skirt.position.set(W / 2, -0.05, H / 2); skirt.receiveShadow = true; scene.add(skirt);
   return mesh;
 }

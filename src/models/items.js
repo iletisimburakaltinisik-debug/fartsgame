@@ -94,14 +94,15 @@ export function buildItem(itemId) {
   const box = new THREE.Box3().setFromObject(body);
   if (box.min.y !== 0 && Number.isFinite(box.min.y)) body.position.y -= box.min.y;
   // pickup glow: flat ring + disc on the ground, and a small star glint floating above
-  const ringM = new THREE.Mesh(G.ring(0.3, 0.38, 20), getMat(v.color, { emissive: v.color, emissiveIntensity: 1.3, opacity: 0.55, roughness: 1 }));
-  const disc = new THREE.Mesh(G.disc(0.3, 20), getMat(v.color, { emissive: v.color, emissiveIntensity: 0.8, opacity: 0.18, roughness: 1 }));
+  const ringM = new THREE.Mesh(G.ring(0.48, 0.6, 20), getMat(v.color, { emissive: v.color, emissiveIntensity: 1.3, opacity: 0.55, roughness: 1 }));
+  const disc = new THREE.Mesh(G.disc(0.48, 20), getMat(v.color, { emissive: v.color, emissiveIntensity: 0.8, opacity: 0.18, roughness: 1 }));
   for (const m of [ringM, disc]) { m.rotation.x = -Math.PI / 2; m.position.y = 0.02; m.castShadow = false; root.add(m); }
-  const top = box.max.y - box.min.y;
-  const glint = new THREE.Group(); glint.position.y = top + 0.18; glint.name = 'glint'; root.add(glint);
+  const K = 1.6; body.scale.setScalar(K); body.position.y *= K;
+  const top = (box.max.y - box.min.y) * K;
+  const glint = new THREE.Group(); glint.position.y = top + 0.3; glint.name = 'glint'; root.add(glint);
   const gm = glowMat(v.color, 2.2, { opacity: 0.95 });
-  for (const rz of [0, Math.PI / 2]) G.put(glint, G.box(0.16, 0.025, 0.025), gm, 0, 0, 0, [0, 0, rz], null, false);
-  G.put(glint, G.ico(0.03, 0), glowMat(0xffffff, 2.5), 0, 0, 0, null, null, false);
+  for (const rz of [0, Math.PI / 2]) G.put(glint, G.box(0.3, 0.04, 0.04), gm, 0, 0, 0, [0, 0, rz], null, false);
+  G.put(glint, G.ico(0.05, 0), glowMat(0xffffff, 2.5), 0, 0, 0, null, null, false);
   root.userData = { itemId, height: top + 0.3, footprint: [1, 1] };
   return root;
 }

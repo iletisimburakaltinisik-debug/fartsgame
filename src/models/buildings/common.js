@@ -14,7 +14,7 @@ export const C = {
   hide: makeMaterial(0xd8b070, 'cloth'), hideD: makeMaterial(0xa87a46, 'cloth'), hideR: makeMaterial(PO.primary, 'cloth'), bone: makeMaterial(PO.tusk, 'bone'), boneD: makeMaterial(PU.boneDark, 'bone'),
   boneY: makeMaterial(PO.accent, 'bone'), orcRoof: makeMaterial(PO.roof, 'cloth'),
   // undead
-  obs: makeMaterial(PU.stone, 'stone'), obsD: makeMaterial(0x30284a, 'stone'), obsL: makeMaterial(0x6a6490, 'stone'), purple: makeMaterial(PU.cloth, 'cloth'), purpleRoof: makeMaterial(PU.primary, 'matte'), purpleD: makeMaterial(PU.roof, 'matte'), ivory: makeMaterial(PU.skin, 'bone'),
+  obs: makeMaterial(0x5a5478, 'stone'), obsD: makeMaterial(0x453c70, 'stone'), obsL: makeMaterial(0x8a84b4, 'stone'), purple: makeMaterial(PU.cloth, 'cloth'), purpleRoof: makeMaterial(PU.primary, 'matte'), purpleD: makeMaterial(PU.roof, 'matte'), ivory: makeMaterial(PU.skin, 'bone'),
   dirt: makeMaterial(0xb07838, 'matte'), grass: makeMaterial(0x4fc23a, 'matte'),
 };
 

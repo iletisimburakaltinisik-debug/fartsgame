@@ -37,6 +37,11 @@ function hall(tc, g) {
   for (const sx of [1, -1]) G.put(g, G.box(0.1, 0.9, 0.28, 'b'), glowG(), sx * 1.22, 3.4, 0.0);
   G.put(g, G.box(0.28, 1.0, 0.1, 'b'), glowG(), 0, 3.4, 1.22);
   G.put(g, G.box(0.28, 0.6, 0.1, 'b'), glowG(), 0, 5.0, 0.92);
+  for (const x of [-1.2, 1.2]) G.put(g, G.box(0.28, 0.9, 0.1, 'b'), glowG(), x, 1.2, -2.02);
+  for (const sx of [1, -1]) for (const z of [-1.0, 1.0]) G.put(g, G.box(0.1, 0.9, 0.28, 'b'), glowG(), sx * 2.02, 1.2, z);
+  G.put(g, G.box(0.28, 1.0, 0.1, 'b'), glowG(), 0, 3.4, -1.22);
+  G.put(g, G.box(0.28, 0.6, 0.1, 'b'), glowG(), 0, 5.0, -0.92);
+  for (const sx of [1, -1]) G.put(g, G.box(0.1, 0.6, 0.28, 'b'), glowG(), sx * 0.92, 5.0, 0);
   // gate: bone arch + door + skull
   G.put(g, G.box(1.2, 1.7, 0.2, 'b'), getMat(0x201830), 0, 0.3, 2.0);
   boneArch(g, 0, 0.3, 2.12, 1.6, 2.0, 0, 0.09);

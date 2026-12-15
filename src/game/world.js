@@ -133,7 +133,7 @@ export class World {
       kind: 'unit', id: NEXT_ID++, type, def, owner, x, z, facing: opts.facing ?? Math.PI, hp: def.hp, maxHp: def.hp,
       mana: def.mana ? def.mana * 0.5 : 0, maxMana: def.mana || 0, order: { type: 'idle' }, path: null, pi: 0, goal: null, pathReq: false, pathFail: false,
       stuck: 0, repaths: 0, repathT: 0, atk: null, atkCd: 0, atkSerial: 0, scanT: Math.random() * 0.4, carry: null, working: false, moving: false, speedCap: 0,
-      radius: Math.min(0.55, Math.max(0.3, (model.radius || 0.45) * 0.8)), selRadius: model.radius || 0.45, height: model.height || 1.8,
+      radius: def.hero ? 0.7 : def.role === 'worker' ? Math.min(0.45, Math.max(0.3, (model.radius || 0.45) * 0.8)) : 0.45, selRadius: model.radius || 0.45, height: model.height || 1.8,
       gy: this.heightAt(x, z), model, animator: vis.animator, dead: false, dieT: 0, anim: '', animSpeed: 1, animSerial: -1, hitFlash: 0, spellCd: 0, summonLife: opts.life || 0, summoned: !!opts.life, selected: false, bob: Math.random() * 6,
     };
     this.units.push(u);

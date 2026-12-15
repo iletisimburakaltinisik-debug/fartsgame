@@ -40,7 +40,7 @@ export class Minimap {
     // trees
     if (this.mapVer !== (w.mapVersion || 0)) {
       this.mapVer = w.mapVersion || 0;
-      const lx = this.layer.getContext('2d'); lx.clearRect(0, 0, SIZE, SIZE); lx.fillStyle = 'rgba(10,50,12,0.85)';
+      const lx = this.layer.getContext('2d'); lx.clearRect(0, 0, SIZE, SIZE); lx.fillStyle = 'rgba(42,133,50,0.9)';
       for (const t of w.treeGrid) if (t) lx.fillRect(t.i * s, t.j * s, Math.max(1.5, s), Math.max(1.5, s));
     }
     ctx.drawImage(this.layer, 0, 0);

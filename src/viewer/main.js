@@ -229,14 +229,15 @@ async function build() {
     // all units: 3 factions + heroes + neutral creeps, two rows
     for (const id of unitIds) await tryAdd(() => makeUnitItem(id));
     const perRow = Math.ceil(list.length / 2);
-    spacing = 2.8;
-    const rowGap = 3.2;
+    spacing = 3.2;
+    const rowGap = 3.4;
     list.forEach((it, i) => {
       const r = Math.floor(i / perRow), c = i % perRow;
       const n = Math.min(perRow, list.length - r * perRow);
       it.obj.position.set((c - (n - 1) / 2) * spacing, 0, (r - 0.5) * rowGap);
       scene.add(it.obj);
-      addLabel(it.label, it.obj, it.height + 0.25);
+      // three label levels cycling along the row so neighbouring names never share a line
+      addLabel(it.label, it.obj, it.height + 0.25 + (i % 3) * 0.6);
     });
     current = list;
     frame(list, perRow * spacing + 1);
