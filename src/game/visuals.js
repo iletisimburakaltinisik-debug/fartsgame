@@ -238,6 +238,7 @@ export class Visuals {
       if (v.z > 1 || v.x < -1.1 || v.x > 1.1 || v.y < -1.1 || v.y > 1.1) return;
       const sx = (v.x * 0.5 + 0.5) * w, sy = (-v.y * 0.5 + 0.5) * h;
       const f = Math.max(0, e.hp / e.maxHp);
+      if (!(f > 0)) return;   // never draw the dark backing alone
       ctx.fillStyle = '#000000cc'; ctx.fillRect(sx - wd / 2 - 1, sy - 1, wd + 2, 7);
       ctx.fillStyle = f > 0.6 ? '#3fd04a' : f > 0.3 ? '#e0c030' : '#d83a2a';
       ctx.fillRect(sx - wd / 2, sy, wd * f, 5);

@@ -17,7 +17,7 @@ export class Fog {
     const W = this.W = world.W, H = this.H = world.H;
     this.state = new Uint8Array(W * H);
     this.disp = new Float32Array(W * H);          // smoothed 0..1 brightness
-    this.tmp = new Float32Array(W * H);
+    this.tmp = new Float32Array(W * H); this.tmp2 = new Float32Array(W * H);
     this.data = new Uint8Array(W * H).fill(255);
     this.tex = new THREE.DataTexture(this.data, W, H, THREE.RedFormat, THREE.UnsignedByteType);
     this.tex.magFilter = THREE.LinearFilter; this.tex.minFilter = THREE.LinearFilter;
@@ -60,7 +60,7 @@ export class Fog {
           float fv = texture2D(fogTex, vFogWorld.xz * fogInv).r;
           float lum = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
           vec3 dimmed = mix(vec3(lum), outgoingLight, 0.4) * 0.5;
-          vec3 fogged = mix(vec3(0.0), dimmed, smoothstep(0.02, ${T_EXPLORED.toFixed(2)}, fv));
+          vec3 fogged = mix(vec3(0.012, 0.022, 0.046), dimmed, smoothstep(0.0, ${T_EXPLORED.toFixed(2)}, fv));
           outgoingLight = mix(fogged, outgoingLight, smoothstep(${(T_EXPLORED + 0.02).toFixed(2)}, 0.97, fv));
         }
         #include <opaque_fragment>`);
@@ -160,9 +160,18 @@ export class Fog {
     if (!moving && !this.dirty) return;
     this.dirty = false;
     // 3x3 binomial blur -> soft edges beyond the bilinear filter
-    const W = this.W, H = this.H, tmp = this.tmp, out = this.data;
+    const W = this.W, H = this.H, tmp = this.tmp, d2 = this.tmp2, out = this.data;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const a = d[j * W + Math.max(0, i - 1)], b = d[j * W + i], c = d[j * W + Math.min(W - 1, i + 1)];
+      tmp[j * W + i] = a * 0.25 + b * 0.5 + c * 0.25;
+    }
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const a = tmp[Math.max(0, j - 1) * W + i], b = tmp[j * W + i], c = tmp[Math.min(H - 1, j + 1) * W + i];
+      d2[j * W + i] = a * 0.25 + b * 0.5 + c * 0.25;
+    }
+    // second pass: ~1.5 cell total blur radius so the explored/unexplored edge is a smooth gradient, not a jagged blob
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const a = d2[j * W + Math.max(0, i - 1)], b = d2[j * W + i], c = d2[j * W + Math.min(W - 1, i + 1)];
       tmp[j * W + i] = a * 0.25 + b * 0.5 + c * 0.25;
     }
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {

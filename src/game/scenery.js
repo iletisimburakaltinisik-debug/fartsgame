@@ -33,8 +33,8 @@ export function paintTerrain(map, T = FALLBACK_TERRAIN) {
   const dirt = col(T.dirt), dark = col(T.cliffDark || 0x3f2a28), rampC = col(T.ramp || T.dirt), forest = col(T.forestFloor || 0x2a6a22);
   const tint = T.heightTint ?? 0.1;
   const tmp = new THREE.Color(), tmp2 = new THREE.Color();
-  const rampVert = new Uint8Array(S * (H + 1));
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (t.ramp[j * W + i]) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) rampVert[(j + b) * S + i + a] = 1;
+  const rampVert = new Float32Array(S * (H + 1));
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (t.ramp[j * W + i]) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) rampVert[(j + b) * S + i + a] += 0.25;
   for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) {
     const k = j * S + i, h = vh[k];
     let mx = h, mn = h;
@@ -45,9 +45,10 @@ export function paintTerrain(map, T = FALLBACK_TERRAIN) {
     // base grass: blend of the two bands, noisy
     tmp.copy(lo.grass).lerp(hi.grass, f).lerp(L.alt, map.nA[k] * 0.7).offsetHSL(0, 0, (map.nB[k] - 0.5) * 0.08 + h * tint * 0.04);
     // dirt around bases / mines, dark forest floor
-    tmp.lerp(dirt, map.dirtAmt[k]);
-    tmp.lerp(forest, map.treeDark[k] * (1 - map.dirtAmt[k]));
-    if (rampVert[k]) tmp.lerp(rampC, 0.75);
+    { const s0 = Math.min(1, map.dirtAmt[k] / 0.45); const sm = s0 * s0 * (3 - 2 * s0); map.dirtSoft = map.dirtSoft || new Float32Array(S * (H + 1)); map.dirtSoft[k] = sm * 0.45 * (0.6 + 0.8 * map.nA[k]); }
+    tmp.lerp(dirt, map.dirtSoft[k]);
+    tmp.lerp(forest, map.treeDark[k] * (1 - map.dirtSoft[k]));
+    if (rampVert[k] > 0) { const rv = rampVert[k] * rampVert[k] * (3 - 2 * rampVert[k]); tmp.lerp(rampC, rv * (0.4 + 0.3 * map.nB[k])); }
     colors[k * 3] = tmp.r; colors[k * 3 + 1] = tmp.g; colors[k * 3 + 2] = tmp.b;
   }
   map.colors = colors;
@@ -75,7 +76,7 @@ export function createTerrain(scene, map, T, fog, art) {
   const W = map.W, H = map.H, S = W + 1, vh = map.terrain.vh;
   const SUB = 8;
   const lvc = (T?.levels || FALLBACK_TERRAIN.levels).map((l) => ({ cliff: col(l.cliff), rim: col(l.rim) }));
-  const darkC = col(T?.cliffDark || 0x3f2a28), cc = new THREE.Color();
+  const rockGrey = col(0x7a6858), rimC = col(0x9a8a78), darkC = col(T?.cliffDark || 0x3f2a28), cc = new THREE.Color();
   const G = { pos: [], nor: [], col: [], uv: [] }, R = { pos: [], nor: [], col: [], uv: [] };
   // smooth ground normal at a vertex from central differences (steps larger than a cliff are ignored)
   const hv = (i, j, h0) => { const v = vh[Math.max(0, Math.min(H, j)) * S + Math.max(0, Math.min(W, i))]; return Math.abs(v - h0) > 1.2 ? h0 : v; };
@@ -84,18 +85,22 @@ export function createTerrain(scene, map, T, fog, art) {
     const k = j * S + i, n = nrm(i, j);
     G.pos.push(i, vh[k], j); G.nor.push(n[0], n[1], n[2]); G.col.push(map.colors[k * 3], map.colors[k * 3 + 1], map.colors[k * 3 + 2]); G.uv.push(i / TEX_M, j / TEX_M);
   };
-  const putC = (x, y, z, c, n) => { R.pos.push(x, y, z); R.nor.push(n[0], n[1], n[2]); R.col.push(c.r, c.g, c.b); R.uv.push((x + z) / TEX_M * 0.7, y / TEX_M * 1.4 + (x - z) * 0.05); };
+  // wall texture: one repeat per 4 m, u runs along the wall axis (x for walls facing z, z for walls facing x), v = height
+  const CM = 4;
+  let alongX = true;
+  const putC = (x, y, z, c, n) => { R.pos.push(x, y, z); R.nor.push(n[0], n[1], n[2]); R.col.push(c.r, c.g, c.b); R.uv.push((alongX ? x : z) / CM, y / CM); };
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const a = vh[j * S + i], b = vh[j * S + i + 1], c = vh[(j + 1) * S + i], d = vh[(j + 1) * S + i + 1];
     if (map.terrain.cliff[j * W + i]) {
       const mx = Math.max(a, b, c, d), mn = Math.min(a, b, c, d), L = lvc[Math.min(2, Math.max(0, Math.round(mx / 2)))];
+      alongX = Math.abs((b + d) - (a + c)) < Math.abs((c + d) - (a + b));
       const hAt = (u, v) => a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
       const colAt = (u, v) => {
         const h = hAt(u, v), t = (h - mn) / Math.max(0.01, mx - mn);
-        cc.copy(L.cliff).multiplyScalar(0.8 + 0.2 * t);
+        cc.copy(L.cliff).lerp(rockGrey, 0.4).multiplyScalar(0.8 + 0.2 * t);
         if (t < 0.12) cc.lerp(darkC, 0.25 * (1 - t / 0.12));
         const r = Math.max(0, Math.min(1, (h - (mx - 0.4)) / 0.15));
-        if (r > 0) cc.lerp(L.rim, 0.7 * r);
+        if (r > 0) cc.lerp(rimC, 0.7 * r);
         return cc;
       };
       const v = (u, w) => {
@@ -136,8 +141,13 @@ export function createTerrain(scene, map, T, fog, art) {
   const mesh = build(G, mk('grass', 1));
   build(R, mk('rock', 1));
   // outer skirt
-  const sm = new THREE.MeshLambertMaterial({ color: 0x1c5a26 });
-  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), fog ? fog.applyTo(sm) : sm);
+  // skirt: the playfield grass material in the edge colour of level 0, so the map border does not turn flat dark green
+  const sm = mk('grass', 1), L0 = (T?.levels || FALLBACK_TERRAIN.levels)[0];
+  sm.vertexColors = false; sm.color.copy(col(L0.grass)).lerp(col(L0.grassAlt), 0.35).multiplyScalar(1.05);
+  const sg = new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2);
+  const suv = sg.attributes.uv, spos = sg.attributes.position;
+  for (let q = 0; q < suv.count; q++) suv.setXY(q, (spos.getX(q) + W / 2) / TEX_M, (spos.getZ(q) + H / 2) / TEX_M);
+  const skirt = new THREE.Mesh(sg, sm);
   skirt.position.set(W / 2, -0.05, H / 2); skirt.receiveShadow = true; scene.add(skirt);
   return mesh;
 }
@@ -168,6 +178,10 @@ export class StaticProps {
         const inst = new THREE.InstancedMesh(m.geometry, this.world.fog?.enabled ? this.world.fog.applyTo(m.material.clone()) : m.material, list.length);
         inst.castShadow = true; inst.receiveShadow = false; inst.frustumCulled = false;
         const mc = m.material.color; inst.userData.tint = !!(leafCols && mc && mc.g > mc.r * 1.05 && mc.g >= mc.b);
+        if (inst.userData.tint) {   // leaves: big flat clumps, no fur-like texture detail
+          if (inst.material === m.material) inst.material = m.material.clone();
+          const lm = inst.material; lm.map = null; lm.normalMap = null; lm.bumpMap = null; lm.roughnessMap = null; if ('roughness' in lm) lm.roughness = 0.8; lm.needsUpdate = true;
+        }
         this.scene.add(inst);
         return { inst, local: m.matrixWorld.clone() };
       });

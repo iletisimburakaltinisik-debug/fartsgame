@@ -103,6 +103,14 @@ export class Game {
     this.quality = q;
     try { localStorage.setItem('bannerfall.gfx', q); } catch { /* ignore */ }
     this.postfx?.setQuality(q);
+    // shadows stay on at every level; only the shadow map size / filter changes
+    const sz = q === 'high' ? 2048 : q === 'medium' ? 1536 : 1024;
+    if (this.sun && this.sun.shadow.mapSize.x !== sz) {
+      this.sun.shadow.mapSize.set(sz, sz);
+      this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
+    }
+    this.renderer.shadowMap.type = q === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.scene.traverse((o) => { if (o.material) { for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true; } });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'low' ? 1 : 1.5));
     this.resize();
   }
