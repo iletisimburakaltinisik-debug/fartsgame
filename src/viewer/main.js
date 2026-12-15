@@ -480,7 +480,7 @@ function buildPanel() {
   sel('building', ['', ...buildingIds], P('building') || '', (v) => v && goMode('building', v));
   sel('prop', ['', ...propIds], P('prop') || '', (v) => v && goMode('prop', v));
   sel('item', ['', ...itemIds], P('item') || '', (v) => v && goMode('item', v));
-  sel('anim', ['', 'idle', 'walk', 'attack', 'work', 'die'], animName || '', (v) => go('anim', v));
+  sel('anim', ['', 'idle', 'walk', 'run', 'attack', 'work', 'die', 'levelup'], animName || '', (v) => go('anim', v));
   sel('team', TEAM.map((_, i) => String(i)), String(teamIdx), (v) => go('team', v));
   sel('cam', ['iso', 'front', 'back', 'side', 'top'], P('cam', 'iso'), (v) => go('cam', v));
   sel('skeleton', ['0', '1'], showSkel ? '1' : '0', (v) => go('skeleton', v));

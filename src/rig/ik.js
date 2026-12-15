@@ -5,7 +5,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 const _t = new THREE.Vector3(), _ax = new THREE.Vector3(), _n = new THREE.Vector3();
 const _b2 = new THREE.Vector3(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _wq = new THREE.Quaternion();
-const _rq = new THREE.Quaternion();
+const _rq = new THREE.Quaternion(), _sU = new THREE.Quaternion(), _sL = new THREE.Quaternion();
 
 // Rotate `bone` so its world-space direction `from` becomes `to` (both unit vectors),
 // keeping its twist (pre-multiplies a shortest-arc world rotation).
@@ -93,8 +93,12 @@ export function solveTwoBoneIK(rig, upperName, lowerName, endName, targetWorld, 
   rotateBoneWorld(lower, _v2.copy(_c).sub(_b).normalize(), tClamped.sub(_b).normalize());
 
   if (weight < 1) {
-    upper.quaternion.copy(origUpper).slerp(upper.quaternion, weight);
-    lower.quaternion.copy(origLower).slerp(lower.quaternion, weight);
+    // slerp from the animated pose (orig) to the solved pose (solved), per bone.
+    // Save the solved quaternions first: copying orig into the bone before slerping
+    // used to slerp orig against itself, so the bones never left the animated pose.
+    _sU.copy(upper.quaternion); _sL.copy(lower.quaternion);
+    upper.quaternion.copy(origUpper).slerp(_sU, weight);
+    lower.quaternion.copy(origLower).slerp(_sL, weight);
     upper.updateMatrixWorld(true);
   }
   return info;
