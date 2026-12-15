@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SPELLS } from './data.js';
 import { distToRect } from './grid.js';
+import { abilityScale } from './heroes.js';
 
 export function nearestCorpse(w, x, z, r) {
   let best = null, bd = r;
@@ -67,6 +68,40 @@ export function castSpell(w, u, o) {
       const sk = w.spawnUnit('undead_skeleton', u.owner, c.x + Math.cos(a) * 0.9, c.z + Math.sin(a) * 0.9, { life: s.life });
       w.nudgeOut(sk);
     }
+    return true;
+  }
+  if (s.id === 'rallying_strike' || s.id === 'earthshaker_slam') {
+    u.mana -= s.cost; u.spellCd = s.cooldown;
+    const k = abilityScale(u), x = u.x, z = u.z, R = s.radius * (0.85 + 0.15 * k);
+    const gold = s.id === 'rallying_strike';
+    fx.ring(x, z, R * 2, gold ? 0xffd860 : 0xc88a50, 0.7); fx.ring(x, z, R * 1.2, gold ? 0xffffff : 0xffb060, 0.5);
+    fx.pillar(x, z, R * 0.5, 3, gold ? 0xffd040 : 0xaa7a40, 0.5);
+    fx.burst(x, u.gy + 0.4, z, { color: gold ? 0xffe890 : 0xb08a58, count: 60, speed: 5, life: 0.9, up: 4, gravity: 6 });
+    w.emit('sound', { name: gold ? 'zap' : 'collapse', x, z });
+    for (const n of w.unitsNear(x, z, R + 1, [])) {
+      if (n.owner === u.owner || n.dead) continue;
+      const d = Math.hypot(n.x - x, n.z - z);
+      if (d > R + n.radius) continue;
+      w.damage(n, s.damage * k, u);
+      if (n.dead) continue;
+      n.stunT = (s.stun || 0.5) * (gold ? k : 1); n.atk = null;
+      if (s.knock) { const L = d || 1, kk = s.knock * (0.8 + 0.2 * k); n.kb = { vx: d < 0.01 ? kk / 0.3 : ((n.x - x) / L) * kk / 0.3, vz: d < 0.01 ? 0 : ((n.z - z) / L) * kk / 0.3, t: 0.3 }; }
+    }
+    for (const b of w.buildings) if (b.owner !== u.owner && !b.dead && distToRect(x, z, b.rect) <= R) w.damage(b, s.damage * k * 0.4, u);
+    return true;
+  }
+  if (s.id === 'soul_drain') {
+    const t = o.target && !o.target.dead ? o.target : nearestEnemyUnit(w, u.owner, o.x, o.z, 3);
+    if (!t) { w.msg(u.owner, 'No target'); return false; }
+    u.mana -= s.cost; u.spellCd = s.cooldown;
+    const dmg = s.damage * abilityScale(u), before = t.hp;
+    w.damage(t, dmg, u);
+    const got = Math.max(0, before - Math.max(0, t.hp));
+    u.hp = Math.min(u.maxHp, u.hp + got);
+    fx.lightning([new THREE.Vector3(u.x, u.gy + u.height * 0.7, u.z), new THREE.Vector3(t.x, t.gy + t.height * 0.6, t.z)], 0x66ff99, 0.6);
+    fx.burst(u.x, u.gy + 1, u.z, { color: 0x66ff99, count: 24, speed: 1, life: 0.9, up: 3, gravity: -1 });
+    w.floatText(u.x, u.gy + u.height + 0.4, u.z, `+${Math.round(got)}`, '#7affb0');
+    w.emit('sound', { name: 'raise', x: t.x, z: t.z });
     return true;
   }
   return false;

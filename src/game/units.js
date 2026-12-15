@@ -1,6 +1,6 @@
 // Per-unit behaviour: orders state machine, movement, combat, gathering, building.
 import * as THREE from 'three';
-import { SPELLS, GATHER, AGGRO_RANGE, MANA_REGEN } from './data.js';
+import { SPELLS, GATHER, AGGRO_RANGE, MANA_REGEN, CREEP_AGGRO, CREEP_LEASH } from './data.js';
 import { distToRect } from './grid.js';
 import { castSpell } from './spells.js';
 
@@ -49,7 +49,7 @@ function stepMove(w, u, dt) {
 }
 
 function startSwing(w, u, target, spellOrder) {
-  const dur = spellOrder ? 1.1 : u.def.cooldown;
+  const dur = spellOrder ? 1.1 : u.def.cooldown / (1 + (u.auraAS || 0));
   const hit = u.animator?.hitTime ? u.animator.hitTime('attack') : 0.5;
   u.atk = { t: 0, dur, hitAt: Math.max(0.05, hit * dur), fired: false, target, spell: spellOrder || null };
   u.atkSerial++;
@@ -64,6 +64,7 @@ function fireAttack(w, u, a) {
   } else if (w.dist(u, t) <= u.def.range + 1.4) {
     if (w.highGroundMiss(u, t)) { w.floatText(t.x, (t.gy || 0) + t.height * 0.8, t.z, 'miss', '#dddddd'); return; }
     w.damage(t, u.def.damage, u);
+    if (u.burnHit && !t.dead && t.kind === 'unit') { t.burnT = 4; t.burnSrc = u; }
     w.emit('sound', { name: 'hit', x: t.x, z: t.z });
     w.fx.burst(t.x, (t.gy || 0) + (t.kind === 'building' ? 1 : t.height * 0.6), t.z, { color: 0xffddaa, count: 4, speed: 1.2, life: 0.3, up: 1, gravity: 3 });
   }
@@ -109,6 +110,27 @@ export function updateUnit(w, u, dt) {
   if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + MANA_REGEN * dt);
   if (u.spellCd > 0) u.spellCd -= dt;
   u.moving = false; u.working = false;
+  if (u.isHero && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + dt);
+  if (u.auraRegen && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + u.auraRegen * dt);
+  if (u.levelupT > 0) u.levelupT -= dt;
+  if (u.burnT > 0) {
+    u.burnT -= dt; u.burnAcc = (u.burnAcc || 0) + dt;
+    if (Math.random() < 0.5) w.fx.emit(u.x + (Math.random() - 0.5) * 0.5, u.gy + 0.5 + Math.random() * u.height * 0.6, u.z + (Math.random() - 0.5) * 0.5, 0, 1.2, 0, 0.5, 1, 0.45, 0.1, 0);
+    if (u.burnAcc >= 0.5) { u.burnAcc = 0; w.damage(u, 5, u.burnSrc, true); if (u.dead) return; }
+  }
+  if (u.stunT > 0) {
+    u.stunT -= dt; u.atk = null; u.path = null; u.pathReq = false;
+    if (u.kb) {
+      const k = u.kb, s = Math.min(dt, k.t); k.t -= dt;
+      const nx = u.x + k.vx * s, nz = u.z + k.vz * s;
+      if (w.grid.walkableAt(nx, nz) && Math.abs(w.heightAt(nx, nz) - u.gy) < 1.2) { u.x = nx; u.z = nz; }
+      if (k.t <= 0) u.kb = null;
+    }
+    if (Math.random() < 0.15) w.fx.emit(u.x + (Math.random() - 0.5) * 0.6, u.gy + u.height + 0.1, u.z + (Math.random() - 0.5) * 0.6, 0, 0.3, 0, 0.5, 1, 0.9, 0.3, 0);
+    u.gy = w.heightAt(u.x, u.z);
+    return;
+  }
+  if (u.camp) creepLeash(w, u);
   const o = u.order;
   switch (o.type) {
     case 'idle':
@@ -116,7 +138,7 @@ export function updateUnit(w, u, dt) {
         u.scanT -= dt;
         if (u.scanT <= 0) {
           u.scanT = 0.3 + Math.random() * 0.1;
-          const e = w.findEnemy(u, AGGRO_RANGE);
+          const e = w.findEnemy(u, u.camp ? CREEP_AGGRO : AGGRO_RANGE);
           if (e) w.setOrder(u, { type: 'attack', target: e, auto: true, from: { x: u.x, z: u.z } });
         }
       }
@@ -133,7 +155,7 @@ export function updateUnit(w, u, dt) {
         u.scanT -= dt;
         if (u.scanT <= 0) {
           u.scanT = 0.3 + Math.random() * 0.1;
-          const e = w.findEnemy(u, AGGRO_RANGE);
+          const e = w.findEnemy(u, u.camp ? CREEP_AGGRO : AGGRO_RANGE);
           if (e) { o.target = e; u.path = null; u.pathReq = false; u.repathT = 0; break; }
         }
       }
@@ -144,7 +166,7 @@ export function updateUnit(w, u, dt) {
     case 'attack': {
       const t = o.target;
       if (!t || t.dead) {
-        const e = o.auto && !u.def.worker ? w.findEnemy(u, AGGRO_RANGE) : null;
+        const e = o.auto && !u.def.worker ? w.findEnemy(u, u.camp ? CREEP_AGGRO : AGGRO_RANGE) : null;
         if (e) { o.target = e; u.path = null; u.pathReq = false; } else if (!u.atk) w.setOrder(u, { type: 'idle' });
         break;
       }
@@ -155,10 +177,29 @@ export function updateUnit(w, u, dt) {
     case 'gather': gatherStep(w, u, o, dt); break;
     case 'build': buildStep(w, u, o, dt); break;
     case 'cast': castStep(w, u, o, dt); break;
+    case 'pickup': pickupStep(w, u, o, dt); break;
     default: break;
   }
   if (u.atk) advanceSwing(w, u, dt);
   u.gy = w.heightAt(u.x, u.z);
+}
+
+// Neutral creeps: chase intruders but go home when dragged too far, healing on the way.
+function creepLeash(w, u) {
+  const h = u.home, d = Math.hypot(u.x - h.x, u.z - h.z);
+  if (u.returning) {
+    u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.12 * 0.05);
+    if (d < 1.5 || u.order.type === 'idle') { u.returning = false; if (u.order.type !== 'idle') w.setOrder(u, { type: 'idle' }); }
+    return;
+  }
+  if (d > CREEP_LEASH) { u.returning = true; w.setOrder(u, { type: 'move', x: h.x, z: h.z }); w.requestPath(u, h.x, h.z, null); }
+}
+
+function pickupStep(w, u, o, dt) {
+  const it = o.item;
+  if (!it || it.dead || !u.isHero) { w.setOrder(u, { type: 'idle' }); return; }
+  const rect = { x0: Math.floor(it.x), z0: Math.floor(it.z), w: 1, d: 1 };
+  if (approach(w, u, o, rect, it.x, it.z, 1.1, dt)) { w.pickupItem(u, it); w.setOrder(u, { type: 'idle' }); }
 }
 
 function approach(w, u, o, rect, x, z, near, dt) {

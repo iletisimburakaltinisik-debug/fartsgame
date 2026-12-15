@@ -6,6 +6,10 @@ const ringGeo = new THREE.RingGeometry(0.88, 1, 36).rotateX(-Math.PI / 2);
 const sackGeo = new THREE.BoxGeometry(0.28, 0.28, 0.2), logGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.6, 6).rotateZ(Math.PI / 2);
 const sackMat = new THREE.MeshStandardMaterial({ color: 0xe8c030, roughness: 0.5, emissive: 0x443300 }), logMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 });
 
+const teamRingMats = new Map();
+const teamRingMat = (c) => { if (!teamRingMats.has(c)) teamRingMats.set(c, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.95, depthWrite: false })); return teamRingMats.get(c); };
+const goldRing = new THREE.MeshBasicMaterial({ color: 0xffd040, transparent: true, opacity: 0.95, depthWrite: false });
+
 export class Visuals {
   constructor(game) {
     this.g = game; this.scene = game.scene;
@@ -42,6 +46,7 @@ export class Visuals {
     this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm);
     for (const u of w.units) this.syncUnit(u, dt);
     for (const b of w.buildings) this.syncBuilding(b, dt);
+    for (const it of w.items) this.syncItem(it, dt);
     this.syncRings();
     w.fx.update(dt);
   }
@@ -58,8 +63,13 @@ export class Visuals {
       y -= sink;
     } else {
       let want = 'idle';
-      if (u.atk) want = 'attack'; else if (u.moving) want = 'walk'; else if (u.working) want = 'work';
-      if (want === 'attack') {
+      if (u.levelupT > 0 && a?.clips?.levelup) {
+        if (u.lvSerial !== u.levelupSerial) { u.lvSerial = u.levelupSerial; u.anim = 'levelup'; try { a.play('levelup', { fade: 0.1 }); } catch { /* ignore */ } }
+      } else if (u.anim === 'levelup' && a) { u.anim = ''; try { a.play('idle', { fade: 0.2 }); } catch { /* ignore */ } }
+      if (u.anim === 'levelup' && u.levelupT > 0) want = 'levelup';
+      else if (u.atk) want = 'attack'; else if (u.moving) want = 'walk'; else if (u.working) want = 'work';
+      if (want === 'levelup') { /* one-shot clip is playing */ }
+      else if (want === 'attack') {
         if (u.animSerial !== u.atkSerial) { u.animSerial = u.atkSerial; u.anim = 'attack'; if (a) { try { a.play('attack', { fade: 0.08, duration: u.atk.dur }); } catch { /* ignore */ } } }
       } else if (want === 'walk') this.setAnim(u, 'walk', { speed: Math.min(1.5, Math.max(0.5, (u.speedCap ? Math.min(u.speedCap, u.def.speed) : u.def.speed) / (u.model.strideSpeed || u.animator?.strideSpeed || 1.7))) });
       else this.setAnim(u, want, { fade: 0.2 });
@@ -80,10 +90,17 @@ export class Visuals {
         u.carryType = want2;
       }
     }
+    if (u.isHero) { const au = root.getObjectByName('aura') || root.children.find((c) => c.name?.toLowerCase().includes('aura')); if (au) { const k = 1 + Math.sin(this.t * 2 + u.id) * 0.06; au.scale.set(k, 1, k); } }
     root.position.set(u.x, u.gy + y, u.z);
     root.rotation.y = u.facing;
     root.visible = vis || u.selected;
     if (a && (vis || u.selected)) a.update(dt);
+  }
+
+  syncItem(it, dt) {
+    it.mesh.position.y = it.gy + 0.15 + (Math.sin(it.t * 2.4) * 0.5 + 0.5) * 0.18;
+    it.model.rotation.y += dt * 1.3;
+    it.mesh.visible = Math.hypot(it.x - this.g.cam.tx, it.z - this.g.cam.tz) < 80;
   }
 
   syncBuilding(b, dt) {
@@ -106,9 +123,16 @@ export class Visuals {
     const g = this.g;
     for (const e of g.sel) {
       if (e.dead) continue;
-      const mat = e.kind === 'tree' || e.kind === 'mine' ? this.mats.neutral : e.owner === g.me ? this.mats.own : this.mats.enemy;
-      if (e.kind === 'unit') this.ring(e.x, e.z, e.selRadius * 1.15 + 0.1, mat);
-      else if (e.kind === 'building') this.ring(e.x, e.z, Math.max(e.w, e.d) * 0.62 + 0.4, mat);
+      const mat = e.kind === 'tree' || e.kind === 'mine' || e.kind === 'item' ? this.mats.neutral : e.owner === g.me ? this.mats.own : this.mats.enemy;
+      if (e.kind === 'unit') {
+        const r = e.selRadius * 1.15 + 0.1;
+        this.ring(e.x, e.z, r, mat);
+        const tc = g.world.players[e.owner]?.teamColor;
+        if (tc !== null && tc !== undefined) this.ring(e.x, e.z, r * 1.22, teamRingMat(tc));
+        if (e.isHero) this.ring(e.x, e.z, r * 1.45, goldRing);
+      }
+      else if (e.kind === 'item') this.ring(e.x, e.z, 0.7, this.mats.neutral);
+      else if (e.kind === 'building') { this.ring(e.x, e.z, Math.max(e.w, e.d) * 0.62 + 0.4, mat); const tc = g.world.players[e.owner]?.teamColor; if (tc != null) this.ring(e.x, e.z, Math.max(e.w, e.d) * 0.62 + 0.75, teamRingMat(tc)); }
       else if (e.kind === 'mine') this.ring(e.x, e.z, 2.4, mat);
       else if (e.kind === 'tree') this.ring(e.x, e.z, 0.7, mat);
     }
@@ -142,6 +166,7 @@ export class Visuals {
       ctx.fillStyle = '#000000cc'; ctx.fillRect(sx - wd / 2 - 1, sy - 1, wd + 2, 7);
       ctx.fillStyle = f > 0.6 ? '#3fd04a' : f > 0.3 ? '#e0c030' : '#d83a2a';
       ctx.fillRect(sx - wd / 2, sy, wd * f, 5);
+      if (e.isHero) { ctx.font = 'bold 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd84a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(`Lv ${e.level}`, sx, sy - 4); ctx.fillText(`Lv ${e.level}`, sx, sy - 4); }
       let yy = sy + 6;
       if (e.maxMana && e.owner === g.me) { ctx.fillStyle = '#000000cc'; ctx.fillRect(sx - wd / 2 - 1, yy, wd + 2, 5); ctx.fillStyle = '#3a7bff'; ctx.fillRect(sx - wd / 2, yy + 1, wd * (e.mana / e.maxMana), 3); yy += 5; }
       if (e.kind === 'building' && !e.built) { ctx.fillStyle = '#000000cc'; ctx.fillRect(sx - wd / 2 - 1, yy, wd + 2, 5); ctx.fillStyle = '#e8d070'; ctx.fillRect(sx - wd / 2, yy + 1, wd * e.progress, 3); }
@@ -153,7 +178,7 @@ export class Visuals {
       ctx.globalAlpha = Math.max(0, 1 - f.t); ctx.fillStyle = '#000'; ctx.fillText(f.text, (v.x * 0.5 + 0.5) * w + 1, (-v.y * 0.5 + 0.5) * h + 1);
       ctx.fillStyle = f.color; ctx.fillText(f.text, (v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h); ctx.globalAlpha = 1;
     }
-    for (const u of world.units) if (!u.dead && (u.selected || u.hp < u.maxHp)) bar(u, 34, u.gy + u.height + 0.35);
+    for (const u of world.units) if (!u.dead && (u.selected || u.hp < u.maxHp || u.isHero)) bar(u, u.isHero ? 44 : 34, u.gy + u.height + 0.35);
     for (const b of world.buildings) if (!b.dead && (b.selected || b.hp < b.maxHp || !b.built)) bar(b, Math.max(50, b.w * 16), b.gy + b.height + 0.4);
     for (const e of g.sel) if (e.kind === 'mine' || e.kind === 'tree') {
       v.set(e.x, world.heightAt(e.x, e.z) + (e.kind === 'mine' ? 3.4 : 3), e.z).project(cam);

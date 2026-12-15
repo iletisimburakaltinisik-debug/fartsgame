@@ -10,6 +10,7 @@ import { TEAM_COLORS_VIVID } from './art.js';
 import { makeUnitVisual, makeBuildingVisual, makePropVisual, makeProjectileVisual, disposeVisual } from './assets.js';
 import { Effects } from './effects.js';
 import { updateUnit, separateUnits, processPaths } from './units.js';
+import { initHero, onKill, updateAuras, heroTrainInfo, dropItem, useItem, dropFromSlot, pickupItem, spawnCamps, NEUTRAL } from './heroes.js';
 
 const HASH = 4, HW = Math.ceil(MAP_W / HASH);
 let NEXT_ID = 1;
@@ -23,17 +24,19 @@ export class World {
     this.grid = new Grid(this.W, this.H);
     this.terrain = this.map.terrain;
     this.floaters = [];
-    this.units = []; this.buildings = []; this.mines = []; this.projectiles = []; this.corpses = [];
+    this.units = []; this.items = []; this.itemSerial = 0; this.camps = []; this.buildings = []; this.mines = []; this.projectiles = []; this.corpses = [];
     this.treeGrid = new Array(this.W * this.H).fill(null); this.treeCount = 0; this.treeVis = null;
     this.time = 0; this.over = null; this.listeners = []; this.pathQueue = [];
     this.hash = Array.from({ length: HW * HW }, () => []);
     this.scratch = [];
     this.fx = new Effects(scene, (x, z) => this.heightAt(x, z));
-    this.alerts = [{ t: -99, x: 0, z: 0 }, { t: -99, x: 0, z: 0 }];
+    this.alerts = [{ t: -99, x: 0, z: 0 }, { t: -99, x: 0, z: 0 }, { t: -99, x: 0, z: 0 }];
     this.players = [0, 1].map((id) => ({
       id, faction: id === 0 ? opts.playerFaction : opts.aiFaction, teamColor: (TEAM_COLORS_VIVID() || TEAM_COLORS)[id], ai: null,
       gold: START_RESOURCES.gold, lumber: START_RESOURCES.lumber, supplyUsed: 0, supplyCap: 0, stats: { kills: 0, lost: 0, built: 0 },
     }));
+    // players[2] = neutral creeps (hostile to everybody, no team colour)
+    this.players.push({ id: NEUTRAL, faction: 'neutral', teamColor: null, ai: null, gold: 0, lumber: 0, supplyUsed: 0, supplyCap: 0, stats: { kills: 0, lost: 0, built: 0 } });
     this.setupMap();
   }
 
@@ -79,7 +82,7 @@ export class World {
       mine.rect = { x0: mine.gx, z0: mine.gz, w: 3, d: 3 };
       this.grid.occupy(mine.gx, mine.gz, 3, 3, mine); this.mines.push(mine);
     }
-    for (const p of this.players) {
+    for (const p of this.players.slice(0, 2)) {
       const base = m.bases[p.id], tech = FACTION_TECH[p.faction];
       const hall = this.placeBuilding(p.id, tech.hall, base.hall.gx, base.hall.gz, true);
       hall.rally = { res: this.nearestMine(hall.x, hall.z) };
@@ -92,6 +95,7 @@ export class World {
         if (hall.rally?.res) this.orderGather([w], hall.rally.res);
       }
     }
+    spawnCamps(this);
     this.recalcSupply();
   }
 
@@ -133,6 +137,7 @@ export class World {
       gy: this.heightAt(x, z), model, animator: vis.animator, dead: false, dieT: 0, anim: '', animSpeed: 1, animSerial: -1, hitFlash: 0, spellCd: 0, summonLife: opts.life || 0, summoned: !!opts.life, selected: false, bob: Math.random() * 6,
     };
     this.units.push(u);
+    if (def.hero) initHero(u, opts.heroState);
     return u;
   }
 
@@ -187,14 +192,21 @@ export class World {
     if (b.dead) return { ok: false, msg: '' };
     if (!b.built) return { ok: false, msg: 'Still under construction' };
     if (b.queue.length >= 5) return { ok: false, msg: 'Queue is full' };
-    if (!this.canAfford(p, def.cost)) return { ok: false, msg: p.gold < def.cost.gold ? 'Not enough gold' : 'Not enough lumber' };
+    let cost = def.cost, time = def.time, revive = false;
+    if (def.hero) {
+      const hi = heroTrainInfo(this, b.owner, type);
+      if (hi.alive) return { ok: false, msg: 'Your hero is already alive' };
+      if (hi.queued) return { ok: false, msg: 'Your hero is already being trained' };
+      cost = hi.cost; time = hi.time; revive = hi.revive;
+    }
+    if (!this.canAfford(p, cost)) return { ok: false, msg: p.gold < cost.gold ? 'Not enough gold' : 'Not enough lumber' };
     if (p.supplyUsed + def.supply > p.supplyCap) return { ok: false, msg: 'Not enough supply - build farms' };
-    this.pay(p, def.cost); b.queue.push({ type, t: 0 }); p.supplyUsed += def.supply;
+    this.pay(p, cost); b.queue.push({ type, t: 0, cost, time, revive }); p.supplyUsed += def.supply;
     return { ok: true };
   }
   cancelTrain(b, idx) {
     const q = b.queue[idx]; if (!q) return;
-    this.refund(this.players[b.owner], UNITS[q.type].cost, 1);
+    this.refund(this.players[b.owner], q.cost || UNITS[q.type].cost, 1);
     b.queue.splice(idx, 1); this.recalcSupply();
   }
   cancelBuilding(b) {
@@ -214,10 +226,16 @@ export class World {
     }
     return best || [b.x, b.z + b.d / 2 + 1];
   }
-  finishTrain(b, type) {
+  finishTrain(b, type, q) {
     const tx = b.rally ? (b.rally.res ? b.rally.res.x : b.rally.x) : this.W / 2, tz = b.rally ? (b.rally.res ? b.rally.res.z : b.rally.z) : this.H / 2;
     const [sx, sz] = this.spawnPoint(b, tx, tz);
-    const u = this.spawnUnit(type, b.owner, sx + (Math.random() - 0.5) * 0.3, sz + (Math.random() - 0.5) * 0.3);
+    const hp = this.players[b.owner];
+    const u = this.spawnUnit(type, b.owner, sx + (Math.random() - 0.5) * 0.3, sz + (Math.random() - 0.5) * 0.3, { heroState: q?.revive ? hp.heroState : null });
+    if (u.isHero) {
+      hp.hero = u; hp.heroState = null;
+      this.fx.pillar(u.x, u.z, 1, 5, 0xffd040, 1); this.fx.ring(u.x, u.z, 3, 0xffd040, 0.9);
+      this.msg(b.owner, q?.revive ? `${u.def.name} has been revived` : `${u.def.name} has joined you`);
+    }
     u.facing = Math.atan2(tx - sx, tz - sz);
     if (b.rally) {
       if (b.rally.res && u.def.worker && !b.rally.res.dead) this.orderGather([u], b.rally.res);
@@ -278,6 +296,11 @@ export class World {
       u.carry = kept;
     }
   }
+  orderPickup(u, item) { if (!u.dead && u.isHero) this.setOrder(u, { type: 'pickup', item }); }
+  dropItem(id, x, z) { return dropItem(this, id, x, z); }
+  useItem(u, slot) { return useItem(this, u, slot); }
+  dropFromSlot(u, slot) { return dropFromSlot(this, u, slot); }
+  pickupItem(u, it) { return pickupItem(this, u, it); }
   orderBuild(units, b) {
     for (const u of units) { if (u.dead || !u.def.worker) continue; this.setOrder(u, { type: 'build', b }); }
   }
@@ -305,6 +328,10 @@ export class World {
     const mine = units.filter((u) => !u.dead);
     if (!mine.length) return 'none';
     const owner = mine[0].owner;
+    if (target && target.kind === 'item') {
+      const heroes = mine.filter((u) => u.isHero).sort((a, c) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(c.x - target.x, c.z - target.z));
+      if (heroes.length) { this.orderPickup(heroes[0], target); const rest = mine.filter((u) => u !== heroes[0]); if (rest.length) this.orderMove(rest, x, z); return 'pickup'; }
+    }
     if (target && target.kind === 'unit' && target.owner !== owner) { this.orderAttack(mine, target); return 'attack'; }
     if (target && target.kind === 'building' && target.owner !== owner) { this.orderAttack(mine, target); return 'attack'; }
     const workers = mine.filter((u) => u.def.worker), rest = mine.filter((u) => !u.def.worker);
@@ -380,7 +407,7 @@ export class World {
   // ---------------- combat ----------------
   damage(t, amount, attacker, raw = false) {
     if (t.dead) return;
-    const dmg = raw ? amount : Math.max(1, amount - (t.def.armor || 0));
+    const dmg = raw ? amount : Math.max(1, amount - (t.def.armor || 0) - (t.auraArmor || 0));
     t.hp -= dmg; t.hitFlash = 0.12;
     const a = this.alerts[t.owner];
     if (t.hp > 0 && attacker && attacker.owner !== t.owner) {
@@ -396,6 +423,7 @@ export class World {
     const p = this.players[t.owner];
     p.stats.lost++;
     if (killer) this.players[killer.owner].stats.kills++;
+    onKill(this, t, killer);
     if (t.kind === 'unit') {
       t.order = { type: 'idle' }; t.path = null; t.atk = null; t.selected = false;
       if (!t.summoned) this.corpses.push({ x: t.x, z: t.z, t: 0 });
@@ -474,6 +502,8 @@ export class World {
     // buildings
     for (const b of this.buildings) this.updateBuilding(b, dt);
     this.updateProjectiles(dt);
+    this._au = (this._au || 0) + dt; if (this._au > 0.5) { this._au = 0; updateAuras(this); }
+    for (const it of this.items) it.t += dt;
     for (const c of this.corpses) c.t += dt;
     for (let i = this.floaters.length - 1; i >= 0; i--) { this.floaters[i].t += dt; if (this.floaters[i].t > 1) this.floaters.splice(i, 1); }
     if (this.corpses.length && this.corpses[0].t > 30) this.corpses = this.corpses.filter((c) => c.t < 30);
@@ -507,7 +537,7 @@ export class World {
     if (b.queue.length) {
       const q = b.queue[0];
       q.t += dt;
-      if (q.t >= UNITS[q.type].time) { b.queue.shift(); this.finishTrain(b, q.type); this.recalcSupply(); }
+      if (q.t >= (q.time ?? UNITS[q.type].time)) { b.queue.shift(); this.finishTrain(b, q.type, q); this.recalcSupply(); }
     }
     if (b.def.attack) {
       b.atkCd -= dt;

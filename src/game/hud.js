@@ -1,9 +1,12 @@
 // HUD: resource bar, selection info, command card, tooltips, toasts.
 import { UNITS, BUILDINGS, FACTION_TECH, HOTKEYS, SPELLS, SPELL_OF } from './data.js';
-import { FACTIONS } from '../contracts.js';
+import { FACTIONS, ITEM_VISUALS } from '../contracts.js';
+import { ITEMS, AURAS, HERO_LEVELS } from './data.js';
+import { heroTrainInfo, abilityLevel } from './heroes.js';
 
-const ROLE_COLOR = { worker: '#8a7a50', melee: '#7a8aa8', ranged: '#6a9a5a', caster: '#9a6ad0', mounted: '#b0703a', hall: '#a08850', barracks: '#8a6a4a', farm: '#8aa050', magic: '#7a5ad0', tower: '#8a8a90' };
+const ROLE_COLOR = { worker: '#8a7a50', melee: '#7a8aa8', ranged: '#6a9a5a', caster: '#9a6ad0', mounted: '#b0703a', hero: '#e0b040', creep: '#c87a30', hall: '#a08850', barracks: '#8a6a4a', farm: '#8aa050', magic: '#7a5ad0', tower: '#8a8a90' };
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 const glyph = (name) => { const p = name.split(/\s+/); return (p.length > 1 ? p.map((w) => w[0]).join('') : name.slice(0, 2)).slice(0, 2); };
 
 export class HUD {
@@ -24,7 +27,35 @@ export class HUD {
       if (q) { const b = game.sel[0]; if (b?.kind === 'building') { game.world.cancelTrain(b, +q.dataset.q); game.sfx.play('order'); } }
       else if (s) { const u = game.world.units.find((x) => x.id === +s.dataset.s); if (u && !u.dead) game.setSel(e.shiftKey ? game.sel.filter((x) => x !== u) : [u]); }
     });
+    // inventory: mousedown (the panel re-renders often, so a full click can be lost). Left = use, right / shift = drop.
+    const info = this.el.info;
+    info.addEventListener('contextmenu', (e) => e.preventDefault());
+    info.addEventListener('mousedown', (e) => {
+      const el = e.target.closest('[data-i]'); const h = game.sel[0];
+      if (!el || !h?.isHero || h.owner !== game.me) return;
+      e.preventDefault(); this.slotAction(h, +el.dataset.i, e.button === 2 || e.shiftKey);
+    });
+    info.addEventListener('mouseover', (e) => { const el = e.target.closest('[data-i]'); this.tipSlot = el ? +el.dataset.i : null; if (el) this.showItemTip(el); else this.el.tip.style.display = 'none'; });
+    info.addEventListener('mouseleave', () => { this.tipSlot = null; this.el.tip.style.display = 'none'; });
     this.refreshCard(true);
+  }
+
+  slotAction(h, i, drop) {
+    const g = this.g, w = g.world, id = h.inv[i];
+    if (!id) return;
+    if (drop) { w.dropFromSlot(h, i); g.sfx.play('order'); }
+    else { const r = w.useItem(h, i); if (!r.ok && r.msg) { g.msg(r.msg); g.sfx.play('error'); } else if (r.ok) g.sfx.play('train'); }
+    this.tipSlot = null; this.el.tip.style.display = 'none'; this.infoSig = '';
+  }
+  showItemTip(el) {
+    const h = this.g.sel[0]; if (!h?.inv) return;
+    const id = h.inv[+el.dataset.i], t = this.el.tip;
+    if (!id) { t.style.display = 'none'; return; }
+    const v = ITEM_VISUALS[id];
+    t.innerHTML = `<div class="tt" style="color:${hex(v.color)}">${esc(v.name)}</div><div class="tl">${esc(ITEMS[id].desc)}</div><div class="tl" style="margin-top:3px;color:#9a8a6a">${ITEMS[id].use ? 'Click to use. ' : ''}Right-click to drop. Alt+${+el.dataset.i + 1}</div>`;
+    t.style.display = 'block';
+    const r = el.getBoundingClientRect();
+    t.style.left = Math.max(4, Math.min(innerWidth - t.offsetWidth - 4, r.left - 40)) + 'px'; t.style.top = r.top - t.offsetHeight - 8 + 'px';
   }
 
   setMenu(m) { if (this.menu !== m) { this.menu = m; this.refreshCard(true); } }
@@ -74,7 +105,7 @@ export class HUD {
       if (casters.length) {
         const s = SPELLS[SPELL_OF[casters[0].type]];
         const ready = casters.some((u) => u.mana >= s.cost && u.spellCd <= 0);
-        slots[5] = { label: s.name, glyph: glyph(s.name), key: s.hotkey, enabled: ready, color: '#9a6ad0', tip: { title: `${s.name} (${s.hotkey})`, cost: `<span class="m">${s.cost} mana</span>`, lines: [s.desc, `Range ${s.range}  Cooldown ${s.cooldown}s`] }, run: () => { if (!ready) { g.msg(casters.some((u) => u.mana < s.cost) ? 'Not enough mana' : 'Spell is not ready'); g.sfx.play('error'); return; } g.input.setMode({ type: 'spell', spell: s.id }); } };
+        slots[5] = { label: s.name, glyph: glyph(s.name), key: s.hotkey, enabled: ready, color: '#9a6ad0', tip: { title: `${s.name} (${s.hotkey})`, cost: `<span class="m">${s.cost} mana</span>`, lines: [s.desc, `Range ${s.range}  Cooldown ${s.cooldown}s`] }, run: () => { if (!ready) { g.msg(casters.some((u) => u.mana < s.cost) ? 'Not enough mana' : 'Spell is not ready'); g.sfx.play('error'); return; } if (s.target === 'self') { const c = casters.find((u) => u.mana >= s.cost && u.spellCd <= 0); w.orderCast([c], s.id, c.x, c.z, null); g.sfx.play('order'); } else g.input.setMode({ type: 'spell', spell: s.id }); } };
       }
       return slots;
     }
@@ -83,10 +114,13 @@ export class HUD {
       if (!b.built) { slots[11] = { label: 'Cancel', glyph: 'X', key: 'Del', keyName: 'Delete', enabled: true, color: '#a04030', tip: { title: 'Cancel construction (Del)', lines: ['Refunds 75% of the cost.'] }, run: () => { w.cancelBuilding(b); g.setSel([]); } }; return slots; }
       b.def.trains.forEach((t, i) => {
         const d = UNITS[t], key = HOTKEYS[d.role];
-        const ok = w.canAfford(p, d.cost) && p.supplyUsed + d.supply <= p.supplyCap && b.queue.length < 5;
+        const hi = d.hero ? heroTrainInfo(w, b.owner, t) : null;
+        const cost = hi ? hi.cost : d.cost;
+        const ok = w.canAfford(p, cost) && p.supplyUsed + d.supply <= p.supplyCap && b.queue.length < 5 && !(hi && hi.blocked);
+        const hs = hi ? (hi.alive ? 'Hero is alive' : hi.queued ? 'Hero is in training' : hi.revive ? `Revive (level ${hi.level}, ${hi.time}s)` : '') : '';
         slots[i] = {
-          label: d.name, glyph: glyph(d.name), key, enabled: ok, color: ROLE_COLOR[d.role],
-          tip: { title: `${d.name} (${key})`, cost: this.cost(d.cost, d.supply), lines: [`HP ${d.hp}  Armor ${d.armor}`, d.projectile || d.range > 2 ? `Ranged ${d.damage} dmg, range ${d.range}` : `Damage ${d.damage}`, d.mana ? `Casts ${SPELLS[SPELL_OF[t]].name}` : '', `Train time ${d.time}s`] },
+          label: hi?.revive ? 'Revive' : d.name, glyph: glyph(d.name), key, enabled: ok, color: ROLE_COLOR[d.role],
+          tip: { title: `${hi?.revive ? 'Revive ' : ''}${d.name} (${key})`, cost: this.cost(cost, d.supply), lines: [hs, d.hero ? `A unique hero: levels 1-5, ${SPELLS[SPELL_OF[t]].name}, ${AURAS[t].name}, 6 item slots.` : '',`HP ${d.hp}  Armor ${d.armor}`, d.projectile || d.range > 2 ? `Ranged ${d.damage} dmg, range ${d.range}` : `Damage ${d.damage}`, d.mana ? `Casts ${SPELLS[SPELL_OF[t]].name}` : '', `Train time ${hi ? hi.time : d.time}s`] },
           run: () => { const r = w.train(b, t); if (!r.ok) { g.msg(r.msg); g.sfx.play('error'); } else g.sfx.play('order'); },
         };
       });
@@ -140,18 +174,26 @@ export class HUD {
     }
     const e = sel[0];
     if (e.kind === 'tree') return `<div class="nm">Pine Tree</div><div class="sub">Lumber remaining: ${e.amount}</div>`;
+    if (e.kind === 'item') { const v = ITEM_VISUALS[e.itemId]; return `<div class="head"><div class="slot" style="--c:${hex(v.color)};width:54px;height:54px"><span>${esc(v.glyph)}</span></div><div><div class="nm" style="color:${hex(v.color)}">${esc(v.name)}</div><div class="sub">${esc(ITEMS[e.itemId].desc)}</div></div></div><div class="stats">Right-click with a hero selected to pick it up.</div>`; }
     if (e.kind === 'mine') return `<div class="nm">Gold Mine</div><div class="sub">Gold remaining: ${e.amount}</div>`;
     const def = e.def, own = e.owner === g.me;
     const fac = FACTIONS[def.faction].name;
     let h = `<div class="head"><div class="gl big" style="background:${ROLE_COLOR[def.role] || '#777'}">${esc(glyph(def.name))}</div><div><div class="nm">${esc(def.name)}</div><div class="sub">${esc(fac)}${own ? '' : ' (enemy)'}</div></div></div>`;
+    const hero = e.kind === 'unit' && e.isHero;
+    if (hero) h = `<div class="hero"><div class="hl">` + h.replace('<div class="sub">', `<div class="sub">Level ${e.level} &middot; `);
     h += bar('hp', e.hp, e.maxHp, `${Math.ceil(e.hp)} / ${e.maxHp}`);
     if (e.maxMana) h += bar('mp', e.mana, e.maxMana, `${Math.floor(e.mana)} / ${e.maxMana}`);
+    if (hero) h += e.level >= 5 ? bar('xp', 1, 1, 'Max level') : bar('xp', e.xp - HERO_LEVELS[e.level - 1], HERO_LEVELS[e.level] - HERO_LEVELS[e.level - 1], `XP ${Math.floor(e.xp)} / ${HERO_LEVELS[e.level]}`);
     if (e.kind === 'unit') h += `<div class="stats">Damage <b>${def.damage}</b> &nbsp; Armor <b>${def.armor}</b> &nbsp; Range <b>${def.range >= 2 ? def.range : 'melee'}</b> &nbsp; Speed <b>${def.speed}</b>${e.carry ? ` &nbsp; Carrying <b>${e.carry.n} ${e.carry.type}</b>` : ''}</div>`;
-    else {
+    if (hero) {
+      h += `<div class="stats aura">${esc(AURAS[e.type].name)}: ${esc(AURAS[e.type].desc)}</div></div>`;
+      if (own) h += '<div class="inv">' + e.inv.map((id, i) => id ? `<div class="slot" data-i="${i}" style="--c:${hex(ITEM_VISUALS[id].color)}"><span>${esc(ITEM_VISUALS[id].glyph)}</span><em>${i + 1}</em></div>` : `<div class="slot empty" data-i="${i}"><em>${i + 1}</em></div>`).join('') + '</div>';
+      h += '</div>';
+    } else if (e.kind !== 'unit') {
       h += `<div class="stats">Armor <b>${def.armor}</b>${def.supply ? ` &nbsp; Supply <b>+${def.supply}</b>` : ''}${def.attack ? ` &nbsp; Damage <b>${def.attack.damage}</b>` : ''}</div>`;
       if (!e.built) h += bar('pg', e.progress, 1, `Building ${Math.floor(e.progress * 100)}%`);
       else if (own && e.queue.length) {
-        h += '<div class="queue">' + e.queue.map((q, i) => `<div class="qs" data-q="${i}" title="Click to cancel"><div class="gl" style="background:${ROLE_COLOR[UNITS[q.type].role]}">${esc(glyph(UNITS[q.type].name))}</div>${i === 0 ? `<i style="width:${Math.min(100, (q.t / UNITS[q.type].time) * 100)}%"></i>` : ''}</div>`).join('') + '</div>';
+        h += '<div class="queue">' + e.queue.map((q, i) => `<div class="qs" data-q="${i}" title="Click to cancel"><div class="gl" style="background:${ROLE_COLOR[UNITS[q.type].role]}">${esc(glyph(UNITS[q.type].name))}</div>${i === 0 ? `<i style="width:${Math.min(100, (q.t / (q.time ?? UNITS[q.type].time)) * 100)}%"></i>` : ''}</div>`).join('') + '</div>';
         h += `<div class="stats">Training ${esc(UNITS[e.queue[0].type].name)}</div>`;
       }
     }
@@ -170,7 +212,10 @@ export class HUD {
     this.el.supply.parentElement.classList.toggle('warn', p.supplyUsed >= p.supplyCap);
     const s = Math.floor(g.world.time); this.el.clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const h = this.infoHtml();
-    if (h !== this.infoSig) { this.infoSig = h; this.el.info.innerHTML = h; }
+    if (h !== this.infoSig) {
+      this.infoSig = h; this.el.info.innerHTML = h;
+      if (this.tipSlot != null) { const el = this.el.info.querySelector(`[data-i="${this.tipSlot}"]`); if (el) this.showItemTip(el); }
+    }
     this.refreshCard(false);
   }
 }

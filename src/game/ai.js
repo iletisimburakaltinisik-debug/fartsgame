@@ -1,6 +1,7 @@
 // AI opponent: economy, build order, army production, attack waves, defence, spells.
 import { UNITS, BUILDINGS, FACTION_TECH, SPELLS, SPELL_OF } from './data.js';
 import { nearestCorpse } from './spells.js';
+import { heroTrainInfo, campAlive } from './heroes.js';
 
 const WORKER_TARGET = 14;
 
@@ -8,7 +9,7 @@ export class AI {
   constructor(world, owner) {
     this.w = world; this.o = owner; this.p = world.players[owner]; this.tech = FACTION_TECH[this.p.faction];
     this.acc = 0; this.waveSize = 8; this.lastWave = -999; this.attacking = false; this.waveUnits = 0; this.mix = 0;
-    this.army = []; this.goalRally = null;
+    this.army = []; this.goalRally = null; this.campDone = false; this.campTarget = null; this.campStart = 0;
   }
   update(dt) {
     this.acc += dt;
@@ -77,13 +78,23 @@ export class AI {
       }
     }
 
+    // ---- hero (after the barracks) ----
+    const hall0 = halls[0];
+    const heroType = tech.hero;
+    let wantHero = false;
+    if (hall0 && count(tech.barracks, true)) {
+      const hi = heroTrainInfo(w, o, heroType);
+      if (!hi.blocked) { wantHero = true; if (hall0.queue.length < 2 || true) w.train(hall0, heroType); }
+    }
+    const reserve = wantHero ? 300 : 0;
+
     // ---- army production ----
     const types = tech.units.filter((t) => !UNITS[t].worker);
     for (const b of blds) {
       if (!b.built || !b.def.trains.length || b.def.dropoff || b.queue.length >= 2) continue;
       const opts = b.def.trains;
       const t = opts[(this.mix++) % opts.length];
-      if (w.canAfford(p, UNITS[t].cost)) w.train(b, t);
+      if (w.canAfford(p, UNITS[t].cost) && p.gold - UNITS[t].cost.gold >= reserve) w.train(b, t);
       else if (b.def.role === 'magic') continue;
     }
     void types;
@@ -97,12 +108,33 @@ export class AI {
     if (this.attacking && launched < Math.max(2, this.waveUnits * 0.25) && !underAttack) this.attacking = false;
     const idleArmy = fighters.filter((u) => u.order.type === 'idle' && !u.atk);
     const mil = fighters.filter((u) => !SPELL_OF[u.type] || true).length;
-    if (!this.attacking && mil >= this.waveSize && w.time - this.lastWave > 25 && enemyHall) {
+    const hero = p.hero && !p.hero.dead ? p.hero : null;
+    // clear one creep camp before the first wave
+    let campBusy = false;
+    if (!this.campDone && !this.attacking && enemyHall) {
+      if (!this.campTarget && mil >= 5 && (hero || w.time > 360)) {
+        let best = null, bs = Infinity;
+        for (const c of w.camps) { const al = campAlive(c); if (!al.length) continue; const sc = Math.hypot(c.x - base.x, c.z - base.z) + al.reduce((a, u) => a + u.hp, 0) * 0.02; if (sc < bs) { bs = sc; best = c; } }
+        if (best) { this.campTarget = best; this.campStart = w.time; w.orderAttackMove(fighters, best.x, best.z); } else this.campDone = true;
+      }
+      if (this.campTarget) {
+        const c = this.campTarget, al = campAlive(c);
+        if (!al.length || w.time - this.campStart > 140 || underAttack) { this.campDone = !underAttack || !al.length; this.campTarget = null; }
+        else {
+          campBusy = true;
+          const idle = fighters.filter((u) => u.order.type === 'idle' && !u.atk && !(u.isHero && this.itemNear(u)));
+          if (idle.length) w.orderAttackMove(idle, al[0].x, al[0].z);
+        }
+      }
+    }
+    if (!this.campDone && !this.attacking && w.time < 420 && !campBusy && mil >= this.waveSize) { /* hold the first wave until a camp is cleared */ }
+    if (!this.attacking && !campBusy && (this.campDone || w.time > 420) && mil >= this.waveSize && w.time - this.lastWave > 25 && enemyHall) {
       this.attacking = true; this.lastWave = w.time; this.waveUnits = mil; this.waveSize = Math.min(45, this.waveSize + 4);
       const tgt = this.pickTarget(eb, base);
       if (tgt) w.orderAttackMove(fighters, tgt.x, tgt.z);
     }
-    if (underAttack && !this.attacking) {
+    if (campBusy) { /* army is busy at the camp */ }
+    else if (underAttack && !this.attacking) {
       const near = fighters.filter((u) => u.order.type === 'idle' || (u.order.type === 'move'));
       if (near.length) w.orderAttackMove(near, al.x2, al.z2);
     } else if (this.attacking && idleArmy.length && eb.length) {
@@ -115,8 +147,31 @@ export class AI {
 
     // ---- spells ----
     for (const u of army) if (SPELL_OF[u.type]) this.autoCast(u);
+    if (hero) this.heroLogic(hero);
   }
 
+  itemNear(h) {
+    let best = null, bd = 24;
+    for (const it of this.w.items) { const d = Math.hypot(it.x - h.x, it.z - h.z); if (d < bd) { bd = d; best = it; } }
+    return best;
+  }
+  // potions under 35% HP, scroll as a last resort, tome at once, pick up loot when not fighting
+  heroLogic(h) {
+    const w = this.w, inv = h.inv;
+    const enemiesNear = w.unitsNear(h.x, h.z, 10, []).some((n) => n.owner !== h.owner && !n.dead);
+    const slot = (id) => inv.indexOf(id);
+    if (h.hp < h.maxHp * 0.35) {
+      if (slot('potion_heal') >= 0) w.useItem(h, slot('potion_heal'));
+      else if (slot('scroll_return') >= 0 && enemiesNear && h.hp < h.maxHp * 0.25) w.useItem(h, slot('scroll_return'));
+    }
+    if (h.mana < h.maxMana * 0.25 && slot('potion_mana') >= 0) w.useItem(h, slot('potion_mana'));
+    if (slot('tome_wisdom') >= 0 && h.level < 5) w.useItem(h, slot('tome_wisdom'));
+    if (h.order.type === 'pickup') return;
+    if (!enemiesNear && !h.atk && inv.includes(null)) {
+      const it = this.itemNear(h);
+      if (it) w.orderPickup(h, it);
+    }
+  }
   rallyPoint(base, toward) {
     if (!this.goalRally) {
       const r = 12; let best = null, bs = -1;
@@ -156,13 +211,24 @@ export class AI {
   }
 
   autoCast(u) {
-    if (u.dead || u.atk || u.order.type === 'cast') return;
+    if (u.dead || (u.atk && !u.isHero) || u.order.type === 'cast') return;
     const s = SPELLS[SPELL_OF[u.type]], w = this.w;
     if (u.mana < s.cost || u.spellCd > 0) return;
     const near = w.unitsNear(u.x, u.z, s.range + 2, []).filter((n) => n.owner !== u.owner && !n.dead);
     if (s.id === 'raise_bones') {
       const c = nearestCorpse(w, u.x, u.z, s.range);
       if (c && (near.length || u.order.type !== 'idle')) w.orderCast([u], s.id, c.x, c.z, null);
+      return;
+    }
+    if (s.id === 'rallying_strike' || s.id === 'earthshaker_slam') {
+      const close = near.filter((n) => Math.hypot(n.x - u.x, n.z - u.z) < s.radius);
+      if (close.length >= 2 || (close.length && u.hp < u.maxHp * 0.6)) w.orderCast([u], s.id, u.x, u.z, null);
+      return;
+    }
+    if (s.id === 'soul_drain') {
+      let best = null, bd = Infinity;
+      for (const n of near) { const d = Math.hypot(n.x - u.x, n.z - u.z); if (d < s.range && d < bd) { bd = d; best = n; } }
+      if (best && (u.atk || u.order.type === 'attack' || u.order.type === 'attackmove')) w.orderCast([u], s.id, best.x, best.z, best);
       return;
     }
     if (near.length < 2) return;

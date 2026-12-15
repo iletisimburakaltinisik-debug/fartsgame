@@ -1,6 +1,7 @@
 // Scene dressing: lights, terrain mesh and instanced static props (trees, rocks).
 import * as THREE from 'three';
 import { makePropVisual } from './assets.js';
+import { getArt } from './art.js';
 
 export function createLights(scene) {
   scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x4a5a38, 0.85));
@@ -111,16 +112,20 @@ export class StaticProps {
   build(kind, items, variants, variantOf) {
     const byVar = Array.from({ length: variants }, () => []);
     for (const it of items) byVar[variantOf(it)].push(it);
-    const dummy = new THREE.Object3D();
+    const dummy = new THREE.Object3D(), tint = new THREE.Color(), white = new THREE.Color(1, 1, 1);
     byVar.forEach((list, v) => {
       if (!list.length) return;
       const tpl = makePropVisual(kind, v * 17 + 3);
       tpl.position.set(0, 0, 0); tpl.rotation.set(0, 0, 0); tpl.scale.set(1, 1, 1); tpl.updateMatrixWorld(true);
       const meshes = [];
       tpl.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      // leaf-like (green) sub-meshes get a per-instance tint from TERRAIN.treeLeaf
+      const leaf = kind === 'tree' ? (getArt()?.TERRAIN?.treeLeaf || null) : null;
+      const leafCols = leaf ? leaf.map((c) => { const k = new THREE.Color(c); const m = Math.max(k.r, k.g, k.b) || 1; return k.multiplyScalar(1 / m); }) : null;
       const insts = meshes.map((m) => {
         const inst = new THREE.InstancedMesh(m.geometry, m.material, list.length);
         inst.castShadow = true; inst.receiveShadow = false; inst.frustumCulled = false;
+        const mc = m.material.color; inst.userData.tint = !!(leafCols && mc && mc.g > mc.r * 1.05 && mc.g >= mc.b);
         this.scene.add(inst);
         return { inst, local: m.matrixWorld.clone() };
       });
@@ -129,9 +134,14 @@ export class StaticProps {
         const s = 0.85 + ((it.seed || k) % 7) * 0.05, ry = ((it.seed || k) * 2.399) % (Math.PI * 2);
         dummy.position.set(it.x, this.world.heightAt(it.x, it.z), it.z); dummy.rotation.set(0, ry, 0); dummy.scale.set(s, s * (0.9 + ((it.seed || 0) % 5) * 0.04), s); dummy.updateMatrix();
         for (const { inst, local } of insts) { m4.multiplyMatrices(dummy.matrix, local); inst.setMatrixAt(k, m4); }
+        if (leafCols) {
+          const base = leafCols[(it.seed || k) % leafCols.length], j = 0.95 + (((it.seed || k) * 7) % 11) / 110;
+          tint.copy(white).lerp(base, 0.55).multiplyScalar(j);
+          for (const { inst } of insts) if (inst.userData.tint) inst.setColorAt(k, tint);
+        }
         it.instIdx = k; it.instGroup = insts;
       });
-      for (const { inst } of insts) inst.instanceMatrix.needsUpdate = true;
+      for (const { inst } of insts) { inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true; }
     });
   }
   remove(t) {

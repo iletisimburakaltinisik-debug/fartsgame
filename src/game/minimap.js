@@ -47,7 +47,8 @@ export class Minimap {
     ctx.fillStyle = '#ffd24a';
     for (const m of w.mines) if (!m.dead) ctx.fillRect(m.gx * s, m.gz * s, 3 * s, 3 * s);
     for (const b of w.buildings) { if (b.dead) continue; ctx.fillStyle = b.owner === g.me ? '#3a8cff' : '#ff3a3a'; ctx.fillRect(b.gx * s, b.gz * s, Math.max(3, b.w * s), Math.max(3, b.d * s)); }
-    for (const u of w.units) { if (u.dead) continue; ctx.fillStyle = u.owner === g.me ? '#7ad0ff' : '#ff8a6a'; ctx.fillRect(u.x * s - 1, u.z * s - 1, 2.5, 2.5); }
+    ctx.fillStyle = '#ffe070'; for (const it of w.items) ctx.fillRect(it.x * s - 1.5, it.z * s - 1.5, 3, 3);
+    for (const u of w.units) { if (u.dead) continue; ctx.fillStyle = u.owner === g.me ? (u.isHero ? '#a0f0ff' : '#7ad0ff') : u.owner === 2 ? '#ff9a20' : '#ff8a6a'; if (u.isHero) { ctx.fillRect(u.x * s - 2, u.z * s - 2, 4.5, 4.5); continue; } ctx.fillRect(u.x * s - 1, u.z * s - 1, 2.5, 2.5); }
     // camera quad
     const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([nx, ny]) => { const p = g.cam.ground(nx, ny, new THREE.Vector3()); return p ? [Math.max(0, Math.min(w.W, p.x)) * s, Math.max(0, Math.min(w.H, p.z)) * s] : null; });
     if (pts.every(Boolean)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke(); }
