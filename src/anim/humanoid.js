@@ -6,7 +6,7 @@
 //   h  hips position offset [dx,dy,dz] (metres)
 import { sampleKeys, sin, cos, pos as pz, buildClip } from './keys.js';
 
-export const LEG_KEYS = ['ulL', 'ulR', 'llL', 'llR', 'fL', 'fR', 'h', 'hp'];
+export const LEG_KEYS = ['ulL', 'ulR', 'llL', 'llR', 'fL', 'fR', 'fzL', 'fzR', 'h', 'hp'];
 
 const arr = (v) => (v == null ? null : Array.isArray(v) ? v.slice() : [v, 0, 0]);
 
@@ -25,6 +25,8 @@ export function pose(s, build = 'normal', pre = '') {
   const kn = (v) => (arr(v) || [0, 0, 0])[0];
   if (s.ulL != null || s.llL != null || s.fL != null) set('foot_L', [-(ul(s.ulL) + kn(s.llL)) + (s.fL || 0), 0, 0]);
   if (s.ulR != null || s.llR != null || s.fR != null) set('foot_R', [-(ul(s.ulR) + kn(s.llR)) + (s.fR || 0), 0, 0]);
+  if (s.fzL != null) p[pre + 'foot_L'] = (p[pre + 'foot_L'] || [0, 0, 0]).slice(), p[pre + 'foot_L'][2] = s.fzL;
+  if (s.fzR != null) p[pre + 'foot_R'] = (p[pre + 'foot_R'] || [0, 0, 0]).slice(), p[pre + 'foot_R'][2] = s.fzR;
   if (build === 'bulky') {
     const add = (bone, x) => { const k = pre + bone; (p[k] || (p[k] = [0, 0, 0]))[0] += x; };
     add('spine', 5); add('chest', 7); add('neck', 6); add('head', -8);
@@ -57,6 +59,7 @@ const holdOf = (style) => HOLD[style] || HOLD.sword;
 // idle  (2.4 s loop)
 // ---------------------------------------------------------------------------
 export function idleSpecs(style, build) {
+  if (build === 'bulky') return bulkyIdleSpecs(style);
   const hd = holdOf(style);
   const thin = build === 'thin';
   const mk = (t, br, look, shift, extra = {}) => ({
@@ -85,6 +88,7 @@ const K = 0.93, KN = Math.asin(K);
 const shape = (s) => Math.asin(K * s) / KN;
 
 export function walkSpecs(style, build) {
+  if (build === 'bulky') return bulkyWalkSpecs(style);
   const hd = holdOf(style);
   const thin = build === 'thin', bulky = build === 'bulky';
   const A = bulky ? 24 : thin ? 23 : 25;       // hip swing (deg); small angle keeps the hip bob to ~5 cm
@@ -110,6 +114,121 @@ export function walkSpecs(style, build) {
       h: [0.012 * cos(ph), 0, 0],
     };
   });
+}
+
+
+// ---------------------------------------------------------------------------
+// ORC (bulky) personality: comic waddle walk, breathing idle, heavy attacks, levelup.
+// ---------------------------------------------------------------------------
+export const BULKY_WALK_DUR = 0.85;
+const bump = (t, c, w) => Math.exp(-(((t - c) / w) ** 2));
+
+function bulkyWalkSpecs(style) {
+  const hd = holdOf(style);
+  const A = 27, B = 46;                 // leg swing / arm swing (deg)
+  const holdL = style === 'bow' || style === 'axe2h' || style === 'lance' || style === 'sword' ? 0.3 : 0.85;
+  const holdR = style === 'axe2h' || style === 'lance' || style === 'cast' ? 0.3 : 0.85;
+  return sampleKeys(16, (ph) => {
+    const sL = sin(ph), sR = -sL, cL = cos(ph);
+    const roll = -10 * cL;                // + = left hip up (left foot planted around ph 0.5)
+    const leg = (s) => [-A * shape(s), 0, 0];
+    const knee = (s, c) => 10 + (c <= 0 ? 16 * c * c : 62 * c) + 26 * Math.pow(pz(-s), 3);
+    const foot = (s) => 22 * pz(-s) * pz(-s);
+    const cR = -cL;
+    const zL = 10 + 3 * pz(cL), zR = -(10 + 3 * pz(cR));
+    const armL = (s) => hd.lL;
+    return {
+      uL: [hd.uL[0] * holdL + B * sL * (1 - holdL * 0.8), 0, hd.uL[2] + 4 + 6 * pz(-sL)],
+      lL: hd.lL * holdL + (-32 - 30 * pz(-sL)) * (1 - holdL),
+      uR: [hd.uR[0] * holdR + B * sR * (1 - holdR * 0.8), 0, hd.uR[2] - 4 - 6 * pz(-sR)],
+      lR: hd.lR * holdR + (-32 - 30 * pz(-sR)) * (1 - holdR),
+      hp: [0, -7 * sL, roll],
+      sp: [6, 4 * sL, -0.8 * roll], ch: [4 + 2 * cos(ph * 2), 10 * sL, -0.8 * roll],
+      nk: [2, 0, 0], hd: [-4 + 4 * cos(ph * 2 + 0.2), -7 * sL, 0.5 * roll],
+      ulL: [leg(sL)[0], 6, zL], ulR: [leg(sR)[0], -6, zR],
+      llL: knee(sL, cL), llR: knee(sR, cR),
+      fL: foot(sL), fR: foot(sR),
+      fzL: -(roll + zL), fzR: -(roll + zR),
+      h: [-0.06 * cL, 0, 0],
+    };
+  });
+}
+
+function bulkyIdleSpecs(style) {
+  const hd = holdOf(style);
+  return sampleKeys(12, (ph) => {
+    const br = sin(ph * 2 + 0.0);         // breathing, 2 per loop
+    const sh = sin(ph);                    // slow weight shift
+    const clench = bump(ph, 0.24, 0.05) + bump(ph, 0.33, 0.04);
+    const roll = bump(ph, 0.66, 0.07);     // shoulder roll
+    const snort = bump(ph, 0.9, 0.03);
+    const sway = 5 * sin(ph + 0.15);
+    return {
+      uL: [hd.uL[0] - 3 * br + sway - 10 * roll, 0, hd.uL[2] + 2 + 2.5 * br + 9 * roll], lL: hd.lL - 22 * clench - 3 * br,
+      uR: [hd.uR[0] - 3 * br - sway * 0.6 - 10 * roll, 0, hd.uR[2] - 2 - 2.5 * br - 9 * roll], lR: hd.lR - 6 * clench,
+      hL: [-22 * clench, 0, 0],
+      hp: [0, 0, 2.5 * sh],
+      sp: [3 - 3 * br + 2 * snort, 3 * sh, -2 * sh], ch: [3 - 7 * br + 3 * snort + 3 * roll, -10 * roll + 3 * sh, 0], nk: [1, 0, 0],
+      hd: [-3 + 2 * br - 5 * snort, 22 * sin(ph - 0.3) * (1 - roll), 4 * sh],
+      ulL: [-4, 0, 9], ulR: [-4, 0, -9], llL: 12 + 2 * sh, llR: 12 - 2 * sh,
+      fzL: -9 - 2.5 * sh, fzR: 9 - 2.5 * sh,
+      h: [0.025 * sh, 0, 0],
+    };
+  });
+}
+
+// ---- attack transform for the orc: bigger wind-up, short hold, overshoot, wide crouched stance
+const TORSO = ['sp', 'ch', 'hd', 'hp'];
+const ARMS = ['uL', 'lL', 'uR', 'lR'];
+const amp = (s, base, f, fields) => {
+  const o = { ...s };
+  for (const k of fields) {
+    if (s[k] == null) continue;
+    const a = arr(s[k]), b = arr(base[k]) || [0, 0, 0];
+    o[k] = [b[0] + (a[0] - b[0]) * f, b[1] + (a[1] - b[1]) * f, b[2] + (a[2] - b[2]) * f];
+  }
+  return o;
+};
+function bulkyAttack(a) {
+  const base = a.specs[0];
+  const hi = a.specs.findIndex((s) => Math.abs(s.t - a.hit) < 1e-6);
+  const out = a.specs.map((s, i) => {
+    let o = s;
+    if (i > 0 && i < hi) o = amp(amp(o, base, 0.9, TORSO), base, 1.1, ARMS);
+    else if (i > hi && i < a.specs.length - 2) o = amp(amp(o, base, 1.15, TORSO), base, 1.15, ARMS);
+    // wide, bent-kneed stance
+    const lz = arr(o.ulL) || [0, 0, 0], rz = arr(o.ulR) || [0, 0, 0];
+    const ulL = [lz[0], lz[1], lz[2] + 7], ulR = [rz[0], rz[1], rz[2] - 7];
+    const sq = i === hi ? 10 : 0;     // squash on impact
+    return { ...o, ulL, ulR, llL: (o.llL == null ? 14 : o.llL) + 8 + sq, llR: (o.llR == null ? 10 : o.llR) + 8 + sq, fzL: -ulL[2], fzR: -ulR[2] };
+  });
+  // hold the wind-up peak briefly
+  if (hi > 1) {
+    const pk = out[hi - 1], t = pk.t + (a.hit - pk.t) * 0.45;
+    const hold = { ...pk, t, sp: [(arr(pk.sp) || [0, 0, 0])[0] - 3, ...(arr(pk.sp) || [0, 0, 0]).slice(1)], ch: [(arr(pk.ch) || [0, 0, 0])[0] - 4, ...(arr(pk.ch) || [0, 0, 0]).slice(1)] };
+    out.splice(hi, 0, hold);
+  }
+  return { ...a, dur: a.dur * 1.15, specs: out };
+}
+
+// ---------------------------------------------------------------------------
+// levelup (1.3 s one-shot): crouch, spring up with both arms raised and the weapon high, land, hold.
+// ---------------------------------------------------------------------------
+export function levelupSpecs(style) {
+  const hd = holdOf(style);
+  const up = (t, o = {}) => ({
+    t, uL: [-168, 0, -12], lL: -22, uR: [-172, 0, 12], lR: -20,
+    sp: [-6, 0, 0], ch: [-12, 0, 0], hd: [-14, 0, 0], ulL: [-6, 0, 5], ulR: [-6, 0, -5], llL: 10, llR: 10, bl: [0, 1, 0.05], ...o,
+  });
+  return [
+    { t: 0, uL: hd.uL, lL: hd.lL, uR: hd.uR, lR: hd.lR, ...stance, bl: [0, 0.6, 0.8] },
+    { t: 0.16, uL: [18, 0, 16], lL: -25, uR: [20, 0, -16], lR: -30, ulL: [-34, 0, 8], ulR: [-30, 0, -8], llL: 60, llR: 56, sp: [14, 0, 0], ch: [18, 0, 0], hd: [6, 0, 0], h: [0, -0.1, 0.02], bl: [0, 0.3, 0.9] },
+    up(0.38, { ulL: [-30, 0, 6], ulR: [-24, 0, -6], llL: 55, llR: 45, h: [0, 0.16, 0] }),
+    up(0.54, { uL: [-176, 0, -16], uR: [-176, 0, 16], ulL: [-22, 0, 6], ulR: [-18, 0, -6], llL: 38, llR: 34, sp: [-8, 0, 0], ch: [-16, 0, 0], h: [0, 0.03, 0] }),
+    up(0.70, { uL: [-162, 0, -14], uR: [-166, 0, 14], llL: 22, llR: 22, ch: [-14, 6, 0] }),
+    up(0.86, { uL: [-166, 0, -14], uR: [-176, 0, 14], ch: [-12, -5, 0] }),
+    up(1, { uL: [-150, 0, -12], uR: [-156, 0, 12], ch: [-8, 0, 0], bl: [0, 1, 0.1] }),
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -248,8 +367,9 @@ const withBlades = (style, specs) => {
   if (!tbl) return specs;
   return specs.map((s) => (tbl[s.t] ? { ...s, bl: tbl[s.t] } : s));
 };
-export function attackSpecs(style) {
-  const a = attackSpecsRaw(style);
-  return { ...a, specs: withBlades(style, a.specs) };
+export function attackSpecs(style, build) {
+  let a = attackSpecsRaw(style);
+  a = { ...a, specs: withBlades(style, a.specs) };
+  return build === 'bulky' ? bulkyAttack(a) : a;
 }
 export function workSpecs() { return withBlades('work', workSpecsRaw()); }

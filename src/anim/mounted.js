@@ -189,6 +189,21 @@ export function buildMountedClips(rig, rest, style, ctx) {
   clips.attack = buildClip(rig, rest, 'attack', dur, atkKeys, { ground, densify: 4, pre: (ks) => solveBlades(rig, rest, ks, WEAPON_TILT[style] || 0, 'rider_') });
   clips.attack.userData.hitTime = a.hit;
 
+  // ---- levelup (1.4 s): mount rears, rider throws both arms (and weapon) up ----
+  {
+    const arms = (t, o = {}) => ({ t, uL: [-168, 0, -12], lL: -20, uR: [-172, 0, 12], lR: -18, ch: [-12, 0, 0], sp: [-2, 0, 0], hd: [-14, 0, 0], ...o });
+    const lk = [
+      { t: 0, uL: hold.uL, lL: hold.lL, uR: hold.uR, lR: hold.lR },
+      arms(0.3, { uL: [-120, 0, -10], uR: [-126, 0, 10] }),
+      arms(0.5), arms(0.75, { uL: [-160, 0, -14], uR: [-164, 0, 14] }), arms(1),
+    ].map((r) => {
+      const m = attackMountPose(r.t, 0.62, mount);
+      const rp = pose({ ...SEAT, ...r, sp: addV(r.sp, [5, 0, 0]), ch: addV(r.ch, [3, 0, 0]) }, rb, 'rider_');
+      return { t: r.t, p: merge(m, rp), pos: {}, bl: r.t > 0 ? [0, 1, 0.05] : carry.idle };
+    });
+    clips.levelup = buildClip(rig, rest, 'levelup', 1.4, lk, { ground, densify: 4, pre: (ks) => solveBlades(rig, rest, ks, WEAPON_TILT[style] || 0, 'rider_') });
+  }
+
   // ---- die (1.5 s): mount rolls onto its side, rider is thrown and lies beside it ----
   const hipY = rig.dims.mount.backHeight;
   const restLow = 0.32;                   // pivot height once lying on its side

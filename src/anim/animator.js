@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { getClips } from './clips.js';
 
-const ONE_SHOT = new Set(['attack', 'die']);
+const ONE_SHOT = new Set(['attack', 'die', 'levelup']);
 
 export class Animator {
   constructor(model) {

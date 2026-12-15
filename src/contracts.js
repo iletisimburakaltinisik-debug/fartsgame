@@ -123,6 +123,7 @@ export const ANIMS = {
   ATTACK: 'attack', // one-shot; variant chosen by the unit's attackStyle
   WORK: 'work',     // loop; worker chopping / mining / building (hammer-like swing)
   DIE: 'die',       // one-shot, clamps on the last frame (lying on the ground)
+  LEVELUP: 'levelup', // one-shot, hero level-up celebration (every rig); play idle afterwards
 };
 
 export const ATTACK_STYLES = {
