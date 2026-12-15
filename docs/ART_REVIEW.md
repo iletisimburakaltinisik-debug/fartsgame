@@ -9,6 +9,10 @@ Wave C [art] changes: plateau colours (see below), cliff/dirt/forest-floor colou
 ## Decision: pale-sand base plateaus
 Not right. Cause: level-2 grass was c8d44a (golden) and then lerped up to 85% toward dirt b07838 across a 5-11 cell zone, then ACES lightened it to beige. Fix (done in src/art): level colours are now all green (L0 3fb83a, L1 7ad838, L2 90dc3c), TERRAIN.dirt is an olive-lime yard 8fa23a (reads as trampled meadow, not sand), exposure lowered. Bases stay clearly green and still lighter than the lowlands. Remaining engineer part is item 2.
 
+## Fixed in wave D (art, verified by screenshot)
+- [art][done] Ramps were pale sand: TERRAIN.ramp c8944a -> 7a3e1e (warm brown). In the cam=60,60,18 shot the ramp samples now sit at #5a5810 to #574f0f (dark olive-brown, was beige). Residual olive cast comes from scenery.js lerping ramp 75% over green; if it still reads yellow in-engine, the engineer can lower that lerp to 0.6.
+- [art][done] Level-2 plateau green checked: samples in the cam shot are #1c9823 and #269e27 (shaded green), and the normal view shows lime-green plateau. No beige on level 2. Closed.
+
 ## Still hurts the look (priority order)
 1. [engineer][S] Cliff walls smear: wall vertices share colours with the grass rim above, so a tan/yellow gradient runs down every cliff (very visible at cam=60,60,18). Paint the wall triangles per face (non-indexed, already) with flat `levels[n].cliff` (5a3a30..70483a) multiplied 0.8..1.0 by a height ramp, and only the top 0.35 m with `rim`. Do not blend across the wall.
 2. [engineer][S] Dirt zone too big and strong: cap `dirtAmt` at 0.45 (was 0.85) and shrink the falloff radius 5..11 -> 4..8 cells, keeping the yard around the hall and mine only.

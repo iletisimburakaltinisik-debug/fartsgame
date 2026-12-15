@@ -91,7 +91,7 @@ export const TERRAIN = {
   cliff: 0x5a3a30,        // dark warm rock face
   cliffDark: 0x3f2a28,    // base of cliff (shadowed)
   cliffTop: 0xa88a60,     // lighter rim stone
-  ramp: 0xc8944a,
+  ramp: 0x7a3e1e,         // worn earthy path: warm brown; the 25% grass lerp adds the green, sun warms it (was c8944a pale sand)
   water: 0x22a8ff,
   waterDeep: 0x1560c8,
   waterFoam: 0xd8f4ff,
