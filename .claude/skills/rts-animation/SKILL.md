@@ -1,0 +1,72 @@
+---
+name: rts-animation
+description: Animator role for the Three.js RTS — authors procedural keyframe AnimationClips (idle, walk, attack styles, work, die) for the humanoid and mounted rigs and the Animator playback class with crossfades. Use when creating or changing anything in src/anim/.
+---
+
+# Animation — src/anim/
+
+Load `rts-team-workflow` too. Clip names (`ANIMS`), attack styles
+(`ATTACK_STYLES`), bone names and rotation conventions are in
+`src/contracts.js`. Read the "Rotation conventions" comment carefully — sign
+mistakes make arms bend backwards.
+
+## Deliverables
+
+`src/anim/index.js` exporting exactly `createAnimator(model)` and
+`getClips(rig, attackStyle)`, behaving as in the contract. Suggested layout:
+
+```
+src/anim/index.js
+src/anim/keys.js        helpers: euler-degrees keyframes -> QuaternionKeyframeTrack, loop closing
+src/anim/humanoid.js    idle, walk, work, die, attacks: sword, axe2h, bow, throw
+src/anim/mounted.js     mount idle/gallop/die + rider seated pose layered with rider attack (lance, sword, bow, throw)
+src/anim/animator.js    Animator class around THREE.AnimationMixer
+```
+
+## Clip rules
+
+* Author poses as Euler angles in degrees per bone per key time, convert to
+  `QuaternionKeyframeTrack('<bone>.quaternion', times, values)`. Rest =
+  identity, so a pose is the rotation away from standing straight.
+* Never animate `root`. Position tracks only on `hips` (humanoid),
+  `body` and `rider_hips` (mounted): compute them as rest position + offset
+  (read `rig.bones.hips.position`), so the same clip works on every build.
+  Cache clips per (rig.type, build/mount, attackStyle).
+* Loops (idle, walk, work) must have the first and last key identical.
+* Durations: idle 2–3 s, walk ≈ 1.0 s per full cycle (two steps) for humanoids,
+  gallop ≈ 0.6 s, work ≈ 1.0 s, die ≈ 1.2 s (ends lying flat on the ground —
+  rotate `hips` ~90° and lower it to the ground), attack ≈ 0.8–1.0 s (the game
+  stretches it with `duration`).
+* `hitTime(name)` returns the 0..1 fraction where the blow lands (melee) or the
+  projectile is released (bow/throw). Choose it from your keys.
+* Walk: legs swing opposite to arms, slight hips bob (2–4 cm) and a little
+  chest counter-twist. Report `strideSpeed` (metres travelled per second at
+  speed 1 without foot sliding) in `docs/TEAM_NOTES.md` so the modeler can put
+  it on the model; the Animator falls back to computing it from leg length.
+* Builds: the `bulky` (orc) build gets a slight forward hunch in every clip
+  (+chest/neck X); `thin` (undead) gets a jerkier, stiffer feel (slightly
+  sharper interpolation is fine via more keys).
+* Mounted: the mount gallops/idles; the rider holds a seated pose (upper legs
+  X ≈ -80° (forward), lower legs X ≈ +70° (back), spread with ±Z) throughout,
+  plus the attack on arms/torso. All in one clip per name.
+* Attack styles: `sword` (wind-up back, diagonal slash across), `axe2h`
+  (both arms overhead, chop down, torso follows), `bow` (hand_L forward
+  holding bow, hand_R draws back to the chin, release), `throw` (arm back,
+  step, overhand release), `lance` (couch and thrust forward).
+
+## Animator class
+
+* One `THREE.AnimationMixer(model.root)` per unit; actions cached per clip.
+* `play(name, {fade, duration, speed})`: crossfade from the current action;
+  one-shots (`attack`, `die`) use `LoopOnce`; `die` sets `clampWhenFinished`.
+  Re-playing `attack` while attacking restarts it. Unknown name → fall back to idle.
+* `duration` sets `timeScale = clip.duration / duration`.
+* Small random phase offset for idle so a crowd does not move in lockstep.
+
+## Checks
+
+* `npm run check` — anim section all PASS (track names must resolve to bones).
+* Screenshots with frozen time, e.g. `viewer.html?unit=orc_brute&anim=attack&t=0.45&cam=side`
+  and `viewer.html?rig=humanoid&anim=walk&t=0.25&cam=side&skeleton=1`.
+  If models are not ready, test on bare rigs (`rig=` param). Check that elbows
+  and knees bend the natural way and feet don't sink into the ground.
