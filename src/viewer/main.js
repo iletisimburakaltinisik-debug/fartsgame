@@ -53,6 +53,13 @@ controls.enableDamping = false;
 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: art?.TERRAIN?.grassLow ?? 0x4a5a3c }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+// bg=grey: neutral backdrop so the grass colour does not mask green units (no sky dome, no fog).
+if (P('bg') === 'grey') {
+  scene.background = new THREE.Color(0x8a8c92);
+  scene.fog = null;
+  ground.material.color.set(0x6f7177);
+  if (artScene && artScene.sky) artScene.sky.visible = false;
+}
 const gridHolder = new THREE.Group(); scene.add(gridHolder);
 function makeGrid(size) {
   gridHolder.clear();
@@ -448,19 +455,52 @@ function frame(list, extent) {
   const ext = list.length > 1 ? Math.max(extent, 6) : Math.max(maxW, maxH) * 1.4;
   lastExtent = ext;
   makeGrid(Math.max(20, Math.ceil(ext / 2) * 2 + 10));
-  setCam(P('cam', 'iso'), list.length > 1 ? ext : ext, maxH, list.length > 1);
+  setCam(P('cam', 'iso'), list.length === 1 ? list[0] : null, ext, maxH, list.length > 1);
 }
-function setCam(preset, ext, h, wide) {
-  const c = new THREE.Vector3(0, h * 0.45, 0);
+// Single unit: target = bounding-box centre of the model. Default distance fits the model height to
+// ~60% of the frame; cam=close uses a fixed close-up (5 m humanoid, 8 m mounted).
+function setCam(preset, single, ext, h, wide) {
   const fov = camera.fov * Math.PI / 180;
   const hf = 2 * Math.atan(Math.tan(fov / 2) * camera.aspect);
-  const d = Math.max(wide ? ext / 2 / Math.tan(hf / 2) * 1.1 : 0, h * 1.6 / Math.tan(fov / 2), 4.5) + (wide ? 2 : 0);
-  const dirs = { front: [0, 0.05, 1], back: [0.3, 0.2, -1], side: [1, 0.05, 0], top: [0, 1, 0.001], iso: [0.8, 0.7, 1] };
+  const dirs = { front: [0, 0.05, 1], back: [0.3, 0.2, -1], side: [1, 0.05, 0], top: [0, 1, 0.001], iso: [0.8, 0.7, 1], close: [0.8, 0.7, 1] };
   const v = new THREE.Vector3(...(dirs[preset] || dirs.iso)).normalize();
-  camera.position.copy(c).addScaledVector(v, d / (parseFloat(P('zoom', '1')) || 1));
+  let c, d;
+  if (single && single.obj) {
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(single.obj);
+    c = box.getCenter(new THREE.Vector3());
+    const mounted = single.rig && single.rig.type === 'mounted';
+    if (preset === 'close') d = mounted ? 8 : 5;
+    else {
+      // default: the model's silhouette spans 60% of the frame height. Refine the distance from the
+      // flat estimate by projecting sampled mesh vertices (the box corners overstate the silhouette
+      // at the iso angle because of depth).
+      const pts = [];
+      single.obj.traverse((o) => {
+        const pos = o.isMesh && o.geometry && o.geometry.attributes.position;
+        if (!pos) return;
+        const step = Math.max(1, Math.floor(pos.count / 4000));
+        for (let i = 0; i < pos.count; i += step) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
+      });
+      const H = Math.max(box.getSize(new THREE.Vector3()).y, 0.5);
+      d = H / (0.6 * 2 * Math.tan(fov / 2));
+      const p = new THREE.Vector3();
+      for (let it = 0; it < 6 && pts.length; it++) {
+        camera.position.copy(c).addScaledVector(v, d);
+        camera.lookAt(c); camera.updateMatrixWorld(true);
+        let lo = Infinity, hi = -Infinity;
+        for (const k of pts) { p.copy(k).project(camera); lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); }
+        const span = hi - lo; if (span <= 0) break;
+        d *= (span / 2) / 0.6;
+      }
+    }
+  } else {
+    c = new THREE.Vector3(0, h * 0.45, 0);
+    d = Math.max(wide ? ext / 2 / Math.tan(hf / 2) * 1.1 : 0, h * 1.6 / Math.tan(fov / 2), 4.5) + (wide ? 2 : 0);
+  }
   if (P('look')) c.y = parseFloat(P('look'));
+  camera.position.copy(c).addScaledVector(v, d / (parseFloat(P('zoom', '1')) || 1));
   controls.target.copy(c);
-  if (P('look')) camera.position.y += parseFloat(P('look')) - h * 0.45;
   controls.update();
 }
 
@@ -482,7 +522,8 @@ function buildPanel() {
   sel('item', ['', ...itemIds], P('item') || '', (v) => v && goMode('item', v));
   sel('anim', ['', 'idle', 'walk', 'run', 'attack', 'work', 'die', 'levelup'], animName || '', (v) => go('anim', v));
   sel('team', TEAM.map((_, i) => String(i)), String(teamIdx), (v) => go('team', v));
-  sel('cam', ['iso', 'front', 'back', 'side', 'top'], P('cam', 'iso'), (v) => go('cam', v));
+  sel('cam', ['iso', 'front', 'back', 'side', 'top', 'close'], P('cam', 'iso'), (v) => go('cam', v));
+  sel('bg', ['default', 'grey'], P('bg') === 'grey' ? 'grey' : 'default', (v) => go('bg', v === 'grey' ? 'grey' : ''));
   sel('skeleton', ['0', '1'], showSkel ? '1' : '0', (v) => go('skeleton', v));
   sel('skin (weights)', ['0', '1'], showSkin ? '1' : '0', (v) => go('skin', v));
   sel('ik demo', ['0', '1'], showIK ? '1' : '0', (v) => go('ik', v));
