@@ -1,132 +1,205 @@
-// Mount bodies (horse / wolf / skeletal horse) bound to the quadruped rig bones.
+// Mount bodies (horse / wolf / skeletal horse), Phase 6 (modeler B): smooth furred bodies skinned to the quadruped bones.
+// Same API as before: buildHorse(rig, opts) / buildWolf(rig, opts) add SkinnedMeshes under rig.root.
 import * as THREE from 'three';
-import { getMat, glowMat, teamMat, teamDarkMat, shade } from '../materials.js';
-import * as G from '../geo.js';
-import { M, segment } from './parts.js';
+import { PALETTES, vcMaterial, makeMaterial } from '../materials.js';
+import { Kit, V, lerp, curve, rng, ellipsoid, grid, bbox, lathe, mergeGeos, prepare, sculpt, lumpy, smoothNormals } from './body.js';
+import { tube, spline, longBone, finishKit, glowBucket } from './undead_parts.js';
 
-function ell(parent, mat, x, y, z, sx, sy, sz, rot) {
-  return G.put(parent, G.sphere(1, 8, 6), mat, x, y, z, rot || null, [sx, sy, sz]);
-}
+const zTube = (pts, prof, o = {}) => tube(pts, prof, { ref: [1, 0, 0], fwd: [0, 1, 0], ...o });
+const shadeHex = (hex, f) => { const c = new THREE.Color(hex); c.multiplyScalar(f); return c.getHex(); };
 
-function legs(rig, { coat, hoof, upperR, lowerR, skeletal, hind = 1 }) {
-  const dm = rig.dims.mount;
-  const upperLen = Math.abs(rig.bones.frontLegLower_L.position.y);
-  const lowerLen = Math.abs(rig.bones.frontFoot_L.position.y);
-  for (const f of ['front', 'back']) for (const s of ['L', 'R']) {
-    const up = rig.bones[`${f}LegUpper_${s}`], lo = rig.bones[`${f}LegLower_${s}`], ft = rig.bones[`${f}Foot_${s}`];
-    const k = f === 'back' ? hind : 1;
-    segment(up, [0, 0.06, 0], [0, -upperLen, 0], upperR * k, upperR * 0.62, coat, 6);
-    G.put(up, G.sphere(upperR * 1.05 * k, 6, 4), coat, 0, 0.02, 0, null, f === 'back' ? [1, 1.3, 1.2] : [1, 1, 1]);
-    segment(lo, [0, 0, 0], [0, -lowerLen, 0], lowerR, lowerR * 0.8, skeletal ? M.boneD : coat, 5);
-    G.put(lo, G.sphere(lowerR * 1.25, 5, 4), coat, 0, 0, 0);
-    G.put(ft, G.cyl(lowerR * 1.1, lowerR * 1.45, 0.12, 6, 'c'), hoof, 0, -0.04, 0.01);
-  }
-}
+function newKit(rig, teamColor, name) { const k = new Kit(rig, { teamColor, name }); k.group = 'mount'; return k; }
 
-export function buildHorse(rig, { teamColor, coat = 0xf0ece4, mane = 0x5a4030, caparison = false, skeletal = false, glow = 0x5fd3a0 }) {
-  const b = rig.bones;
-  const cm = getMat(coat), mm = getMat(mane), dark = getMat(0x3a2a48);
-  const bodyM = skeletal ? getMat(0x5a2aa8) : cm;
-  const bw = rig.dims.mount.bodyWidth / 2;
-  const hv = new THREE.Vector3().copy(b.head.position);
-  // barrel
-  ell(b.body, bodyM, 0, -0.06, 0.0, bw * 1.1, 0.4, 0.72);
-  ell(b.body, bodyM, 0, -0.08, 0.72, bw * 1.1, 0.4, 0.62);
-  ell(b.torso, bodyM, 0, -0.05, 0.08, bw * 1.1, 0.46, 0.5);
-  if (skeletal) {
-    for (let i = 0; i < 5; i++) {
-      const par = i < 2 ? b.body : b.torso, z = [0.1, 0.55, -0.45, -0.1, 0.22][i];
-      const t = new THREE.Mesh(G.torus(0.37, 0.028, 4, 10, Math.PI * 1.15), M.bone);
-      t.rotation.z = Math.PI / 2 - Math.PI * 0.575; t.position.set(0, -0.04, z); t.scale.set(0.85, 1, 1);
-      t.castShadow = true; par.add(t);
+/** Legs for both mounts. spec: { up (upper radius), mid (knee-ish), can (cannon), hoof, hind (hock offset), color, skeletal, paw } */
+function legs(kit, spec) {
+  const { color, hoofColor = 0x2a2420 } = spec;
+  for (const f of ['front', 'back']) for (const S of ['L', 'R']) {
+    const U = kit.pos(`${f}LegUpper_${S}`), K = kit.pos(`${f}LegLower_${S}`), A = kit.pos(`${f}Foot_${S}`);
+    const hind = f === 'back', x = U.x;
+    const top = V(x, U.y + spec.lift, U.z + (hind ? 0.02 : 0));
+    const hockZ = hind ? -spec.hind : 0;
+    if (spec.skeletal) {
+      kit.add('bone', longBone([x, top.y - 0.1, top.z], [x, K.y, K.z + hockZ * 0.5], spec.can * 1.2, 1.3, 1.5, { radial: 6 }), { color });
+      kit.add('bone', ellipsoid([x, K.y, K.z + hockZ * 0.5], [spec.can * 1.8, spec.can * 1.6, spec.can * 1.8], { w: 8, h: 6 }), { color });
+      kit.add('bone', longBone([x, K.y - 0.02, K.z + hockZ * 0.5], [x, A.y + 0.03, A.z], spec.can, 1.3, 1.6, { radial: 6 }), { color });
+      kit.add('bone', ellipsoid([x, A.y + 0.03, A.z], [spec.can * 1.7, spec.can * 1.4, spec.can * 1.7], { w: 8, h: 6 }), { color });
+    } else {
+      const pts = spline([[x, top.y, top.z], [x, lerp(top.y, K.y, 0.5), lerp(top.z, K.z, 0.5) + hockZ * 0.3], [x, K.y + 0.02, K.z + hockZ]], 8);
+      kit.add('fur', tube(pts, (t) => lerp(spec.up, spec.mid, Math.pow(t, 0.8)), { radial: 10, step: 0.06, capRings: 2 }), { color });
+      kit.add('fur', ellipsoid([x, K.y, K.z + hockZ], [spec.mid * 1.05, spec.mid * 1.2, spec.mid * 1.1], { w: 10, h: 7 }), { color });
+      kit.add('fur', tube([[x, K.y - 0.02, K.z + hockZ * 0.9], [x, A.y + 0.05, A.z]], (t) => lerp(spec.mid * 0.85, spec.can, t), { radial: 8, step: 0.08, capRings: 2 }), { color });
+      kit.add('fur', ellipsoid([x, A.y + 0.04, A.z], [spec.can * 1.35, spec.can * 1.2, spec.can * 1.45], { w: 8, h: 6 }), { color });
     }
-    G.put(b.body, G.box(0.06, 0.06, 1.5, 'c'), M.bone, 0, 0.3, 0.5);
-    ell(b.body, glowMat(glow, 0.8, { opacity: 0.18 }), 0, -0.1, 0.5, bw * 1.5, 0.55, 1.2).castShadow = false;
+    if (spec.paw) { // paw: toes + claws
+      kit.add('fur', ellipsoid([x, 0.05, A.z + 0.04], [spec.can * 1.9, 0.06, 0.1], { w: 12, h: 8 }), { color: spec.pawColor ?? color, bones: [`${f}Foot_${S}`, `${f}LegLower_${S}`] });
+      for (const cx of [-1, 0, 1]) kit.add('bone', tube([[x + cx * 0.028, 0.03, A.z + 0.12], [x + cx * 0.032, 0.005, A.z + 0.17]], (t) => 0.012 * (1 - 0.8 * t), { radial: 5, step: 0.05, capRings: 1 }), { color: 0x2a2420, bones: [`${f}Foot_${S}`] });
+    } else {
+      kit.add('bone', lathe([[0, -0.0], [0.07, 0.0], [0.082, 0.015], [0.066, 0.1], [0.045, 0.115], [0, 0.115]], 14).translate(x, A.y - 0.1, A.z + 0.02), { color: hoofColor, bones: [`${f}Foot_${S}`] });
+    }
   }
-  // neck + head
-  segment(b.neck, [0, -0.12, -0.12], [hv.x, hv.y, hv.z * 0.9], 0.2, 0.12, skeletal ? M.boneD : cm, 6);
-  for (let i = 0; i < 5; i++) { // mane
-    const t = i / 4;
-    const mmM = skeletal ? glowMat(glow, 0.9, { opacity: 0.7 }) : mm;
-    G.put(b.neck, G.box(0.06, 0.2, 0.12), mmM, 0, hv.y * t * 0.9 + 0.12, hv.z * 0.9 * t - 0.12, [0.6, 0, 0]);
+}
+
+function tail(kit, color, { n = 7, len = 0.7, root, spread = 0.05, glow = false, bucket = 'fur', thick = 0.03 } = {}) {
+  const r = rng(21);
+  for (let i = 0; i < n; i++) {
+    const sx = (i / (n - 1) - 0.5) * 2 * spread, j = r();
+    const pts = [[sx * 0.3, root.y, root.z], [sx, root.y - 0.18, root.z - 0.14 - j * 0.04], [sx * 1.6, root.y - len * 0.6, root.z - 0.2 - j * 0.1], [sx * 1.9 + (j - 0.5) * 0.05, root.y - len, root.z - 0.2 - j * 0.14]];
+    kit.add(bucket, tube(spline(pts, 8), (t) => thick * (1 - 0.8 * t * t) + 0.004, { radial: 6, step: 0.07, capRings: 2 }), { color, bones: ['tail', 'body'] });
   }
-  const hg = new THREE.Group(); hg.rotation.x = 0.75; b.head.add(hg);
-  const hm = skeletal ? M.bone : cm;
-  G.put(hg, G.box(0.22, 0.26, 0.36), hm, 0, 0.04, 0.05);
-  G.put(hg, G.box(0.15, 0.17, 0.34), hm, 0, 0.02, 0.38);
-  G.put(hg, G.box(0.16, 0.1, 0.1), dark, 0, 0.0, 0.58);
-  for (const sx of [1, -1]) {
-    G.put(hg, G.cone(0.05, 0.16, 4, 'b'), hm, sx * 0.08, 0.16, -0.1, [-0.2, 0, sx * 0.15]);
-    if (skeletal) {
-      G.put(hg, G.box(0.06, 0.07, 0.04), dark, sx * 0.1, 0.1, 0.2);
-      G.put(hg, G.ico(0.03, 0), glowMat(glow, 2.5), sx * 0.1, 0.1, 0.23);
-    } else G.put(hg, G.box(0.04, 0.05, 0.05), M.black, sx * 0.112, 0.1, 0.18);
-  }
-  G.put(b.jaw, G.box(0.12, 0.07, 0.34), skeletal ? M.boneD : cm, 0, -0.05, 0.08, [0.75, 0, 0]);
-  if (caparison) { // chamfron plate on the face
-    G.put(hg, G.box(0.24, 0.05, 0.55), M.steel, 0, 0.16, 0.22);
-    G.put(hg, G.box(0.05, 0.1, 0.1), teamMat(teamColor), 0, 0.2, 0.32);
-  }
-  // tail
-  const tailM = skeletal ? glowMat(glow, 0.9, { opacity: 0.7 }) : mm;
-  G.put(b.tail, G.cone(0.1, 0.9, 5, 'b'), tailM, 0, 0.05, -0.1, [Math.PI * 0.9, 0, 0], [1, 1, 1.2]);
-  // legs
-  legs(rig, { coat: skeletal ? M.bone : cm, hoof: dark, upperR: 0.11, lowerR: 0.055, skeletal, hind: 1.15 });
-  // saddle
-  G.put(b.saddle, G.box(0.5, 0.08, 0.6), M.leatherD, 0, -0.03, 0);
-  G.put(b.saddle, G.box(0.46, 0.14, 0.1), M.leather, 0, 0.04, -0.28);
-  if (caparison) {
-    const tm = teamMat(teamColor), td = teamDarkMat(teamColor);
+}
+
+export function buildHorse(rig, { teamColor, coat = 0xf0ece4, mane = 0x5a4030, caparison = false, skeletal = false, glow = 0x5fd3a0 } = {}) {
+  const kit = newKit(rig, teamColor, skeletal ? 'skhorse' : 'horse');
+  const P = (n) => kit.pos(n);
+  const bw = rig.dims.mount.bodyWidth / 2, by = 1.24;
+  const sk = skeletal;
+  const col = sk ? 0xeee6c6 : coat;
+  const bk = (g, o) => kit.add(sk ? 'bone' : 'fur', g, { color: col, ...o });
+  const headP = P('head'), neckP = P('neck');
+  if (!sk) {
+    const rxC = curve([[0, 0.22], [0.15, 0.31], [0.5, 0.31], [0.8, 0.3], [1, 0.18]]), ryC = curve([[0, 0.3], [0.15, 0.38], [0.5, 0.38], [0.8, 0.42], [1, 0.34]]), cyC = curve([[0, 0.1], [0.15, 0.02], [0.5, 0], [0.8, -0.02], [1, -0.04]]);
+    const body = zTube([[0, by, -0.92], [0, by, 1.0]], (t) => [rxC(t) * bw / 0.31, ryC(t), 0, cyC(t)], { radial: 28, step: 0.06, capRings: 6 });
+    sculpt(body, [
+      { c: [0.24, 1.2, -0.7], r: [0.2, 0.32, 0.3], k: 0.05, mirror: true }, { c: [0.25, 1.25, 0.7], r: [0.16, 0.3, 0.26], k: 0.035, mirror: true },
+      { c: [0, 1.62, 0.65], r: [0.12, 0.08, 0.2], k: 0.04 }, { c: [0, 1.6, -0.85], r: [0.18, 0.1, 0.2], k: 0.03 },
+    ]);
+    lumpy(body, { amp: 0.006, freq: 16, seed: 2 });
+    bk(body);
+    // neck
+    const nk = spline([[0, 1.45, 0.82], [0, 1.82, 1.1], [0, 2.18, 1.38]], 10);
+    bk(zTube(nk, (t) => [lerp(0.21, 0.1, t), lerp(0.27, 0.13, t), 0, 0], { radial: 20, step: 0.06, capRings: 4, fwd: [0, 0, 1] }), { bones: ['torso', 'neck', 'head'] });
+    // head
+    const hd = [[0, 2.27, 1.36], [0, 2.08, 1.58], [0, 1.9, 1.84]];
+    const hg = tube(spline(hd, 10), (t) => [curve([[0, 0.105], [0.3, 0.118], [0.7, 0.066], [1, 0.072]])(t), curve([[0, 0.15], [0.3, 0.115], [0.7, 0.072], [1, 0.08]])(t)], { radial: 18, step: 0.04, capRings: 4, ref: [1, 0, 0], fwd: [0, 0, 1] });
+    sculpt(hg, [{ c: [0.1, 2.12, 1.5], r: [0.07, 0.09, 0.1], k: 0.02, mirror: true }, { c: [0.0, 2.2, 1.45], r: [0.05, 0.06, 0.1], k: 0.015 }]);
+    bk(hg, { bones: ['head', 'neck'] });
+    const jw = tube(spline([[0, 2.08, 1.5], [0, 1.93, 1.72], [0, 1.86, 1.81]], 8), (t) => [0.055 * (1 - 0.15 * t) + 0.01, 0.052 * (1 - 0.1 * t) + 0.01], { radial: 12, step: 0.04, capRings: 3, ref: [1, 0, 0], fwd: [0, 0, 1] });
+    bk(jw, { bones: ['jaw'] });
     for (const sx of [1, -1]) {
-      G.put(b.body, G.box(0.05, 0.62, 1.35, 'c'), tm, sx * (bw * 1.1 + 0.02), -0.4, 0.5, [0, 0, sx * 0.06]);
-      G.put(b.body, G.box(0.06, 0.07, 1.38), M.gold, sx * (bw * 1.1 + 0.05), -0.7, 0.5, [0, 0, sx * 0.06]);
-      G.put(b.torso, G.box(0.05, 0.5, 0.5, 'c'), tm, sx * (bw * 1.1 + 0.02), -0.3, 0.0, [0, 0, sx * 0.06]);
+      bk(tube([[sx * 0.07, 2.29, 1.33], [sx * 0.09, 2.45, 1.3], [sx * 0.07, 2.52, 1.29]], (t) => [0.035 * (1 - 0.7 * t) + 0.005, 0.02], { radial: 8, step: 0.05, capRings: 3, ref: [1, 0, 0], fwd: [0, 0, 1] }), { bones: ['head'] });
+      kit.add('eyes', ellipsoid([sx * 0.108, 2.16, 1.5], [0.026, 0.03, 0.03], { w: 10, h: 8 }), { color: 0x1a0e08, bones: ['head'] });
+      kit.add('eyes', ellipsoid([sx * 0.112, 2.168, 1.512], [0.008, 0.008, 0.008], { w: 6, h: 4 }), { color: 0xffffff, bones: ['head'] });
+      kit.add('eyes', ellipsoid([sx * 0.035, 1.93, 1.9], [0.016, 0.022, 0.012], { w: 8, h: 6 }), { color: 0x2a1a18, bones: ['head'] });
     }
-    G.put(b.torso, G.box(0.5, 0.6, 0.08), tm, 0, -0.3, 0.52, [0.2, 0, 0]);               // chest cloth
-    G.put(b.torso, G.box(0.46, 0.18, 0.1), M.steel, 0, 0.15, 0.5);                         // peytral
-    G.put(b.body, G.box(0.56, 0.1, 0.8), td, 0, 0.3, 0.2);
+    // mane: tufts along the crest
+    const rr = rng(8), maneC = mane;
+    for (let i = 0; i < 12; i++) {
+      const t = i / 11, c = nk[Math.min(nk.length - 1, Math.round(t * (nk.length - 1)))];
+      const base = [0, c[1] + 0.12 * (1 - 0.4 * t), c[2] - 0.09 * (1 - 0.4 * t)], sd = 0.08 + rr() * 0.04;
+      kit.add('fur', tube([base, [sd * 0.5, base[1] + 0.02, base[2] - 0.05], [sd, base[1] - 0.15, base[2] - 0.08], [sd * 1.1, base[1] - 0.27 - rr() * 0.05, base[2] - 0.07]], (u) => 0.038 * (1 - 0.7 * u) + 0.006, { radial: 6, step: 0.06, capRings: 2 }), { color: maneC, bones: ['neck', 'head', 'torso'] });
+    }
+    for (let i = 0; i < 3; i++) kit.add('fur', ellipsoid([0, 2.3 + i * 0.01, 1.43 + i * 0.01], [0.06, 0.04, 0.1], { w: 8, h: 6 }), { color: maneC, bones: ['head'] }); // forelock
+    legs(kit, { up: 0.115, mid: 0.058, can: 0.036, hind: 0.08, lift: 0.18, color: coat });
+    tail(kit, mane, { root: V(0, 1.6, -0.82), len: 0.8, spread: 0.06, thick: 0.034 });
+  } else {
+    // skeletal horse: spine, ribs, pelvis, skull, leg bones, glowing mane + tail
+    const sp = []; for (let i = 0; i < 17; i++) { const z = -0.8 + i * 0.1; sp.push([0, 1.58 + 0.02 * Math.sin(i * 0.4), z]); bk(ellipsoid(sp[i], [0.038, 0.034, 0.05], { w: 8, h: 5 }), { bones: ['body', 'torso'] }); }
+    bk(tube(sp, 0.022, { radial: 6, step: 0.08, capRings: 2 }), { bones: ['body', 'torso'] });
+    for (let i = 0; i < 11; i++) {
+      const z = -0.3 + i * 0.12, rx = 0.3 * (0.8 + 0.2 * Math.sin(i / 10 * 3)) * bw / 0.31, ry = 0.38 + (i > 6 ? 0.03 : 0);
+      for (const sx of [1, -1]) {
+        const pts = []; for (let j = 0; j <= 8; j++) { const ph = j / 8 * 2.7; pts.push([sx * (0.03 + (rx - 0.03) * Math.sin(ph)), by + 0.3 + (ry - 0.02) * (Math.cos(ph) - 1) * 0.95 + 0.04, z]); }
+        bk(tube(pts, (t) => 0.014 * (1 - 0.3 * t), { radial: 5, step: 0.06, capRings: 1 }), { bones: i < 5 ? ['body', 'torso'] : ['torso', 'body'] });
+      }
+    }
+    bk(tube([[0, 1.1, 0.58], [0, 1.1, 0.14]], 0.02, { radial: 5, step: 0.1, capRings: 1 }), { bones: ['torso', 'body'] });
+    for (const sx of [1, -1]) { bk(ellipsoid([sx * 0.2, 1.48, -0.78], [0.1, 0.16, 0.06], { w: 10, h: 6 }), { bones: ['body'] }); bk(ellipsoid([sx * 0.22, 1.5, 0.62], [0.06, 0.2, 0.1], { w: 8, h: 6 }), { bones: ['torso'] }); }
+    bk(ellipsoid([0, 1.5, -0.84], [0.13, 0.1, 0.12], { w: 10, h: 6 }), { bones: ['body'] });
+    const nk = spline([[0, 1.55, 0.8], [0, 1.85, 1.08], [0, 2.15, 1.35]], 9);
+    for (let i = 0; i < nk.length; i += 1) bk(ellipsoid(nk[i], [0.04, 0.04, 0.04], { w: 8, h: 5 }), { bones: ['neck', 'torso', 'head'] });
+    bk(tube(nk, 0.024, { radial: 6, step: 0.07, capRings: 2 }), { bones: ['neck', 'torso', 'head'] });
+    // skull
+    const sk0 = tube(spline([[0, 2.25, 1.36], [0, 2.06, 1.58], [0, 1.9, 1.84]], 10), (t) => [curve([[0, 0.085], [0.3, 0.09], [0.7, 0.045], [1, 0.05]])(t), curve([[0, 0.13], [0.3, 0.1], [0.7, 0.05], [1, 0.055]])(t)], { radial: 12, step: 0.05, capRings: 3, ref: [1, 0, 0], fwd: [0, 0, 1] });
+    bk(sk0, { bones: ['head', 'neck'] });
+    bk(tube(spline([[0, 2.08, 1.5], [0, 1.93, 1.72], [0, 1.87, 1.8]], 8), 0.035, { radial: 8, step: 0.05, capRings: 2 }), { bones: ['jaw'] });
+    for (const sx of [1, -1]) {
+      kit.add('bone', ellipsoid([sx * 0.085, 2.16, 1.48], [0.045, 0.05, 0.05], { w: 10, h: 8 }), { color: 0x1a1224, bones: ['head'] });
+      kit.add(glowBucket(glow), ellipsoid([sx * 0.088, 2.16, 1.51], [0.022, 0.022, 0.02], { w: 8, h: 6 }), { color: glow, bones: ['head'] });
+      bk(tube([[sx * 0.06, 2.27, 1.33], [sx * 0.08, 2.43, 1.29]], (t) => [0.03 * (1 - 0.7 * t) + 0.004, 0.012], { radial: 6, step: 0.06, capRings: 2, ref: [1, 0, 0], fwd: [0, 0, 1] }), { bones: ['head'] });
+    }
+    for (let i = 0; i < 7; i++) { const u = i / 6; kit.add('bone', ellipsoid([0.0, 1.915 - 0.0 * u, 1.84 - u * 0.02 + 0.0], [0.004, 0.004, 0.004], { w: 4, h: 3 }), { color: 0xffffff, bones: ['head'] }); }
+    legs(kit, { can: 0.03, hind: 0.08, lift: 0.1, color: 0xeee6c6, skeletal: true, hoofColor: 0x3a3048 });
+    // ghostly mane + tail
+    const gb = glowBucket(glow), rr = rng(5);
+    for (let i = 0; i < 9; i++) { const c = nk[Math.round(i / 8 * (nk.length - 1))]; const sd = 0.06 + rr() * 0.04;
+      kit.add(gb, tube([[0, c[1] + 0.06, c[2] - 0.05], [sd, c[1] - 0.05, c[2] - 0.1], [sd * 1.2, c[1] - 0.22 - rr() * 0.1, c[2] - 0.1]], (u) => 0.022 * (1 - 0.8 * u) + 0.003, { radial: 5, step: 0.07, capRings: 1 }), { color: glow, bones: ['neck', 'torso', 'head'] }); }
+    tail(kit, glow, { root: V(0, 1.58, -0.84), len: 0.9, spread: 0.07, bucket: gb, thick: 0.02, n: 6 });
   }
+  // saddle (+ caparison)
+  const saddleY = 1.64;
+  kit.add('leather', bbox([0, saddleY, 0.05], [0.4, 0.06, 0.5], 0.025), { color: 0x4a2e1c, bones: ['saddle', 'body', 'torso'] });
+  kit.add('leather', bbox([0, saddleY + 0.06, -0.24], [0.36, 0.12, 0.08], 0.03), { color: 0x5a3a24, bones: ['saddle', 'body'] });
+  kit.add('leather', bbox([0, saddleY + 0.07, 0.3], [0.1, 0.1, 0.06], 0.025), { color: 0x5a3a24, bones: ['saddle', 'torso'] });
+  kit.add('leather', tube([[0.3, 1.55, 0.12], [0.3, 0.98, 0.14]], 0.02, { radial: 6, step: 0.1, capRings: 1 }), { color: 0x4a2e1c, bones: ['torso', 'body'] });
+  kit.add('leather', tube([[-0.3, 1.55, 0.12], [-0.3, 0.98, 0.14]], 0.02, { radial: 6, step: 0.1, capRings: 1 }), { color: 0x4a2e1c, bones: ['torso', 'body'] });
+  if (caparison || sk) {
+    const rx = (z) => 0.31 + 0.0 * z;
+    for (const sx of [1, -1]) {
+      const g = grid(10, 6, (u, v) => { const z = -0.62 + u * 1.5, y = 1.7 - v * (sk ? 0.3 : 0.82) - (sk ? v * v * 0.08 : 0); return [sx * (rx(z) * (1 + 0.5 * Math.sin(Math.min(1, v * 1.2) * 1.4)) + 0.06 + v * 0.03), y + (sk ? Math.sin(u * 11) * 0.03 * v : 0), z]; }, { uvRep: [1.5, 1] });
+      kit.add('team', g, { bones: ['body', 'torso', 'saddle'], lateral: 1.5, topology: 0 });
+    }
+    if (caparison) kit.add('team', grid(8, 5, (u, v) => [(u - 0.5) * 0.56, 1.55 - v * 0.62, 0.98 + v * 0.1 + Math.sin(u * 5) * 0.01], { uvRep: [1, 1] }), { bones: ['torso', 'neck'], lateral: 1.5, topology: 0 });
+    if (caparison) {
+      kit.add('metal', ellipsoid([0, 2.12, 1.58], [0.125, 0.2, 0.3], { w: 14, h: 8, theta: [0, 1.5] }).rotateX(0.0), { color: 0xd0d8ea, bones: ['head'] });
+      kit.add('metal', ellipsoid([0, 1.38, 0.95], [0.27, 0.3, 0.12], { w: 14, h: 10 }), { color: 0xd0d8ea, bones: ['torso'] });
+      kit.add('metal', tube([[-0.2, 1.52, 0.9], [0.2, 1.52, 0.9]], 0.02, { radial: 6, step: 0.08, capRings: 1 }), { color: 0xffc83a, bones: ['torso'] });
+    }
+  }
+  finishKit(kit, teamColor, makeMaterial, vcMaterial, THREE.DoubleSide);
   return {};
 }
 
-export function buildWolf(rig, { teamColor, coat = 0x8a7a6a, belly = 0xd2c4aa, harness = true }) {
-  const b = rig.bones;
-  const cm = getMat(coat), bm = getMat(belly), dark = getMat(0x3a2a48);
-  const hv = new THREE.Vector3().copy(b.head.position);
-  const bw = rig.dims.mount.bodyWidth / 2;
-  ell(b.body, cm, 0, -0.04, 0.0, bw * 1.15, 0.34, 0.62);
-  ell(b.body, cm, 0, -0.05, 0.6, bw * 1.15, 0.34, 0.55);
-  ell(b.body, bm, 0, -0.17, 0.4, bw * 0.95, 0.24, 0.8);
-  ell(b.torso, cm, 0, 0.0, 0.05, bw * 1.25, 0.4, 0.45);                       // heavy shoulders
-  G.put(b.torso, G.cone(0.14, 0.3, 4, 'b'), getMat(shade(coat, 0.75)), 0, 0.22, -0.05, [-0.5, 0, 0]); // hackles
-  G.put(b.body, G.cone(0.11, 0.3, 4, 'b'), getMat(shade(coat, 0.75)), 0, 0.2, 0.2, [-0.5, 0, 0]);
-  segment(b.neck, [0, -0.05, -0.2], [0, hv.y, hv.z * 0.8], 0.2, 0.15, cm, 6);
-  const hg = new THREE.Group(); hg.rotation.x = 0.1; b.head.add(hg);
-  G.put(hg, G.box(0.3, 0.26, 0.3), cm, 0, 0.02, 0.05);
-  G.put(hg, G.box(0.17, 0.15, 0.34), bm, 0, -0.03, 0.34);
-  G.put(hg, G.box(0.09, 0.07, 0.07), M.black, 0, 0.03, 0.52);
-  G.put(b.jaw, G.box(0.14, 0.06, 0.3), bm, 0, -0.03, 0.14);
+export function buildWolf(rig, { teamColor, coat = 0xb09c88, belly = 0xe6dcc4 } = {}) {
+  const kit = newKit(rig, teamColor, 'wolf');
+  const P = (n) => kit.pos(n);
+  const by = 0.98, bw = rig.dims.mount.bodyWidth / 2;
+  const rxC = curve([[0, 0.19], [0.2, 0.25], [0.5, 0.24], [0.78, 0.28], [1, 0.18]]), ryC = curve([[0, 0.24], [0.2, 0.29], [0.5, 0.27], [0.78, 0.34], [1, 0.27]]), cyC = curve([[0, 0.08], [0.2, 0.04], [0.5, 0.02], [0.8, -0.0], [1, -0.03]]);
+  const body = zTube([[0, by, -0.78], [0, by, 0.9]], (t) => [rxC(t), ryC(t), 0, cyC(t)], { radial: 24, step: 0.06, capRings: 6 });
+  sculpt(body, [{ c: [0.2, 1.0, 0.65], r: [0.15, 0.25, 0.25], k: 0.04, mirror: true }, { c: [0.19, 0.95, -0.55], r: [0.15, 0.22, 0.25], k: 0.04, mirror: true }, { c: [0, 1.2, 0.55], r: [0.14, 0.1, 0.2], k: 0.05 }]);
+  lumpy(body, { amp: 0.012, freq: 14, seed: 4 });
+  const fur = (g, o = {}) => kit.add('fur', g, { color: coat, ...o });
+  fur(body);
+  // pale belly + chest patch
+  kit.add('fur', ellipsoid([0, 0.78, 0.25], [0.15, 0.1, 0.6], { w: 14, h: 8 }), { color: belly });
+  // neck + ruff
+  const nk = spline([[0, 1.08, 0.7], [0, 1.2, 0.98], [0, 1.28, 1.14]], 8);
+  fur(zTube(nk, (t) => [lerp(0.19, 0.12, t), lerp(0.22, 0.14, t), 0, 0], { radial: 18, step: 0.06, capRings: 4, fwd: [0, 0, 1] }), { bones: ['torso', 'neck', 'head'] });
+  const rr = rng(3);
+  for (let i = 0; i < 26; i++) { // ruff + hackles
+    const a = rr() * Math.PI * 2, t = rr(), c = nk[Math.round(t * (nk.length - 1))];
+    const o = [Math.cos(a) * 0.15, Math.sin(a) * 0.17, 0];
+    fur(tube([[c[0] + o[0] * 0.7, c[1] + o[1] * 0.7, c[2]], [c[0] + o[0] * 1.1, c[1] + o[1] * 1.15 - 0.02, c[2] + 0.05]], (u) => 0.035 * (1 - 0.9 * u) + 0.004, { radial: 5, step: 0.05, capRings: 2 }), { color: i % 3 ? coat : belly, bones: ['neck', 'torso', 'head'] });
+  }
+  for (let i = 0; i < 9; i++) { const z = 0.75 - i * 0.2; fur(tube([[0, by + 0.22 + (z > 0.3 ? 0.03 : 0), z], [0, by + 0.32, z - 0.1]], (u) => 0.03 * (1 - 0.9 * u) + 0.004, { radial: 5, step: 0.05, capRings: 2 }), { color: shadeHex(coat, 0.7), bones: ['body', 'torso'] }); }
+  // head: skull, long snout, ears
+  const hp = P('head');
+  const hg = tube(spline([[0, 1.3, 1.12], [0, 1.26, 1.3], [0, 1.2, 1.5]], 8), (t) => [curve([[0, 0.12], [0.35, 0.125], [0.65, 0.07], [1, 0.05]])(t), curve([[0, 0.13], [0.35, 0.12], [0.65, 0.07], [1, 0.055]])(t)], { radial: 16, step: 0.04, capRings: 4, ref: [1, 0, 0], fwd: [0, 1, 0] });
+  sculpt(hg, [{ c: [0.1, 1.27, 1.25], r: [0.06, 0.07, 0.1], k: 0.02, mirror: true }]);
+  fur(hg, { bones: ['head', 'neck'] });
+  kit.add('fur', tube(spline([[0, 1.18, 1.24], [0, 1.12, 1.4], [0, 1.1, 1.5]], 6), (t) => [0.062 - 0.015 * t, 0.034], { radial: 12, step: 0.05, capRings: 3, ref: [1, 0, 0], fwd: [0, 0, 1] }), { color: belly, bones: ['jaw'] });
+  kit.add('eyes', ellipsoid([0, 1.17, 1.55], [0.028, 0.02, 0.03], { w: 8, h: 6 }), { color: 0x0e0a0a, bones: ['head'] });
+  const tk = [];
   for (const sx of [1, -1]) {
-    G.put(hg, G.cone(0.07, 0.2, 4, 'b'), cm, sx * 0.11, 0.13, -0.05, [-0.2, 0, sx * 0.1]);
-    G.put(hg, G.box(0.06, 0.04, 0.05), glowMat(0xffa020, 1.6), sx * 0.12, 0.08, 0.18);
-    G.put(hg, G.cone(0.015, 0.07, 4, 'b'), M.white, sx * 0.05, -0.1, 0.45, [Math.PI, 0, 0]);
-    G.put(b.jaw, G.cone(0.012, 0.06, 4, 'b'), M.white, sx * 0.04, 0.0, 0.26);
+    fur(tube([[sx * 0.075, 1.4, 1.1], [sx * 0.09, 1.52, 1.08], [sx * 0.075, 1.62, 1.06]], (t) => [0.045 * (1 - 0.85 * t) + 0.004, 0.018], { radial: 8, step: 0.05, capRings: 3, ref: [1, 0, 0], fwd: [0, 0, 1] }), { bones: ['head'] });
+    kit.add('eyes', ellipsoid([sx * 0.085, 1.34, 1.34], [0.018, 0.012, 0.025], { w: 8, h: 5 }), { color: 0xffb020, bones: ['head'] });
+    kit.add(glowBucket(0xffa020), ellipsoid([sx * 0.088, 1.34, 1.355], [0.011, 0.008, 0.014], { w: 6, h: 4 }), { color: 0xffa020, bones: ['head'] });
+    kit.add('bone', tube([[sx * 0.03, 1.115, 1.37], [sx * 0.03, 1.08, 1.4]], (t) => 0.009 * (1 - 0.8 * t) + 0.001, { radial: 5, step: 0.05, capRings: 1 }), { color: 0xf0ead8, bones: ['head'] });
+    kit.add('bone', tube([[sx * 0.028, 1.1, 1.36], [sx * 0.028, 1.135, 1.39]], (t) => 0.008 * (1 - 0.8 * t) + 0.001, { radial: 5, step: 0.05, capRings: 1 }), { color: 0xf0ead8, bones: ['jaw'] });
   }
-  G.put(b.tail, G.cone(0.12, 0.7, 5, 'b'), cm, 0, 0.0, -0.12, [Math.PI * 0.62, 0, 0], [1, 1, 1.3]);
-  legs(rig, { coat: cm, hoof: dark, upperR: 0.09, lowerR: 0.05, skeletal: false, hind: 1.15 });
-  // paws with claws
-  for (const f of ['frontFoot', 'backFoot']) for (const s of ['L', 'R']) {
-    for (const cx of [-0.025, 0.025]) G.put(b[`${f}_${s}`], G.cone(0.012, 0.07, 3, 'b'), M.bone, cx, -0.05, 0.1, [Math.PI / 2 + 0.2, 0, 0]);
-  }
+  kit.add('eyes', ellipsoid([0, 1.215, 1.52], [0.028, 0.02, 0.022], { w: 8, h: 6 }), { color: 0x1a1010, bones: ['head'] });
+  legs(kit, { up: 0.085, mid: 0.048, can: 0.032, hind: 0.1, lift: 0.14, color: coat, paw: true, pawColor: shadeHex(coat, 0.85) });
+  // bushy tail
+  const tl = tube(spline([[0, 1.0, -0.76], [0, 0.96, -0.98], [0, 0.78, -1.14], [0, 0.6, -1.2]], 8), (t) => [0.05 + 0.04 * Math.sin(t * 3) , 0.05 + 0.04 * Math.sin(t * 3)], { radial: 12, step: 0.06, capRings: 4 });
+  lumpy(tl, { amp: 0.02, freq: 12, seed: 6 });
+  fur(tl, { bones: ['tail', 'body'] });
+  kit.add('fur', ellipsoid([0, 0.6, -1.2], [0.04, 0.06, 0.05], { w: 8, h: 6 }), { color: 0x3a3030, bones: ['tail'] });
   // saddle blanket in team colour + harness
-  const tm = teamMat(teamColor);
-  G.put(b.saddle, G.box(0.8, 0.09, 1.05), tm, 0, -0.12, 0);
-  G.put(b.saddle, G.box(0.5, 0.06, 0.4), M.leatherD, 0, -0.05, 0);
-  for (const sx of [1, -1]) { G.put(b.saddle, G.box(0.06, 0.55, 1.05, 'c'), tm, sx * 0.4, -0.3, 0, [0, 0, sx * 0.1]);
-    G.put(b.saddle, G.box(0.07, 0.07, 1.08), M.gold, sx * 0.43, -0.58, 0, [0, 0, sx * 0.1]); }
-  if (harness) {
-    G.put(b.torso, G.box(0.64, 0.07, 0.07), M.leatherD, 0, 0.05, 0.3);
-    for (const sx of [1, -1]) G.put(b.torso, G.cone(0.04, 0.2, 4, 'b'), M.bone, sx * 0.3, 0.12, 0.3, [0, 0, -sx * 0.5]);
-  }
+  const tmat = 'team';
+  for (const sx of [1, -1]) kit.add(tmat, grid(10, 5, (u, v) => [sx * (0.25 + v * 0.04 + 0.02 * Math.sin(u * 3)), 1.2 - v * 0.2, -0.3 + u * 0.7], { uvRep: [1.5, 1] }), { bones: ['body', 'torso', 'saddle'], lateral: 1.5, topology: 0 });
+  kit.add(tmat, grid(8, 3, (u, v) => [(u - 0.5) * 0.46, 1.215 + 0.0 + Math.sin(u * 3.14) * 0.05, -0.4 + v * 0.8], { uvRep: [1, 1] }), { bones: ['body', 'torso', 'saddle'], lateral: 1.5, topology: 0 });
+  kit.add('leather', bbox([0, 1.25, 0.05], [0.3, 0.05, 0.4], 0.02), { color: 0x3a2414, bones: ['saddle', 'body', 'torso'] });
+  kit.add('leather', tube([[-0.22, 1.05, 0.62], [0, 1.0, 0.7], [0.22, 1.05, 0.62]], 0.022, { radial: 6, step: 0.06, capRings: 1 }), { color: 0x3a2414, bones: ['torso'] });
+  for (const sx of [1, -1]) kit.add('bone', tube([[sx * 0.24, 1.1, 0.7], [sx * 0.3, 1.2, 0.74]], (t) => 0.03 * (1 - 0.9 * t) + 0.003, { radial: 6, step: 0.05, capRings: 2 }), { color: 0xf0ead8, bones: ['torso'] });
+  finishKit(kit, teamColor, makeMaterial, vcMaterial, THREE.DoubleSide);
   return {};
 }
