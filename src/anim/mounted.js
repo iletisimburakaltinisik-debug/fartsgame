@@ -1,7 +1,7 @@
 // Mounted clips: mount idle / gallop / attack / die with a rider seated on the saddle.
 import * as THREE from 'three';
 import { sampleKeys, sin, cos, pos as pz, buildClip, solveBlades, poseRig, worldPos, quatToEulerDeg } from './keys.js';
-import { pose, attackSpecs, stance, LEG_KEYS, HOLD, WEAPON_TILT } from './humanoid.js';
+import { pose, attackSpecs, stance, LEG_KEYS, HOLD, WEAPON_TILT, jawFn, lagFor } from './humanoid.js';
 
 const FEET = ['frontFoot_L', 'frontFoot_R', 'backFoot_L', 'backFoot_R'];
 const bump = (t, c, w) => Math.exp(-(((t - c) / w) ** 2));
@@ -32,6 +32,24 @@ const CFG = {
   horse: { Af: 34, Kf: 85, Ab: 30, Kb: 75 },
   wolf:  { Af: 38, Kf: 80, Ab: 34, Kb: 80 },
 };
+const CFG_WALK = {
+  horse: { Af: 26, Kf: 52, Ab: 22, Kb: 44 },
+  wolf:  { Af: 30, Kf: 56, Ab: 26, Kb: 50 },
+};
+const MOUNT_LAG = { neck: [0.07, 0.5], head: [0.06, 0.45], tail: [0.09, 0.35], jaw: [0.04, 0.5] };
+const mountLag = (kind, rb) => ({ ...MOUNT_LAG, ...lagFor(kind, rb, 'rider_') });
+// 4-beat walk: hind R, fore R, hind L, fore L
+function walkMountPose(ph, cfg, kind) {
+  const p = {};
+  legsPose(p, cfg, ph, { bR: 0.0, fR: 0.25, bL: 0.5, fL: 0.75 });
+  p.body = [1.2 * sin(ph * 2 + 0.3), 1.5 * sin(ph), 0];
+  p.torso = [-1.2 * sin(ph * 2 + 0.6), -1.5 * sin(ph), 0];
+  p.neck = [(kind === 'wolf' ? 12 : 4) + 5 * sin(ph * 2 - 0.4), 5 * sin(ph), 0];
+  p.head = [(kind === 'wolf' ? 6 : 2) - 4 * sin(ph * 2 - 0.7), -6 * sin(ph), 0];
+  p.jaw = [kind === 'wolf' ? 6 + 3 * cos(ph * 2) : 2, 0, 0];
+  p.tail = [16 + 5 * sin(ph * 2 - 0.5), 0, 14 * sin(ph)];
+  return p;
+}
 
 function galloPose(ph, cfg) {
   const p = {};
@@ -143,6 +161,7 @@ export function buildMountedClips(rig, rest, style, ctx) {
   const riderBase = (extra = {}) => pose({ ...SEAT, sp: [5, 0, 0], ch: [3, 0, 0], ...extra }, rb, 'rider_');
 
   // ---- idle (2.4 s) ----
+  const jawR = (kind, hit) => ({ bone: 'rider_jaw', fn: jawFn(kind, rb, hit) });
   const idleKeys = sampleKeys(8, (ph) => {
     const p = idleMountPose(ph, cfg, mount);
     const r = riderBase({ uL: [hold.uL[0] - 6, 0, 4], lL: -58, uR: hold.uR, lR: hold.lR,
@@ -150,28 +169,46 @@ export function buildMountedClips(rig, rest, style, ctx) {
     return { p: merge(p, r), pos: {}, bl: carry.idle };
   });
   const preC = (ks) => solveBlades(rig, rest, ks, WEAPON_TILT[style] || 0, 'rider_');
-  clips.idle = buildClip(rig, rest, 'idle', 2.4, idleKeys, { loop: true, ground, pre: WEAPON_TILT[style] ? preC : null });
-  clips.work = buildClip(rig, rest, 'work', 2.4, idleKeys, { loop: true, ground, pre: WEAPON_TILT[style] ? preC : null });
+  const tension = rb === 'thin' ? 0.8 : 1;
+  clips.idle = buildClip(rig, rest, 'idle', 2.4, idleKeys, { loop: true, ground, pre: WEAPON_TILT[style] ? preC : null, tension, lag: mountLag('idle', rb), jaw: jawR('idle') });
+  clips.work = buildClip(rig, rest, 'work', 2.4, idleKeys, { loop: true, ground, pre: WEAPON_TILT[style] ? preC : null, tension, lag: mountLag('idle', rb), jaw: jawR('idle') });
   clips.work.name = 'work';
 
-  // ---- gallop = walk (0.6 s) ----
-  const gal = sampleKeys(12, (ph) => {
+  const strideOf = (clip, dur, duty) => {
+    let zmin = Infinity, zmax = -Infinity;
+    for (const k of clip.userData.keys) {
+      poseRig(rig, rest, k.p, k.pos);
+      const z = worldPos(rig, 'frontFoot_L').z - worldPos(rig, 'torso').z;
+      zmin = Math.min(zmin, z); zmax = Math.max(zmax, z);
+    }
+    return (zmax - zmin) / (duty * dur);
+  };
+
+  // ---- walk: 4-beat walk (1.0 s), rider swaying gently ----
+  const wcfg = CFG_WALK[mount];
+  const wdur = mount === 'wolf' ? 0.8 : 1.0;
+  const wk = sampleKeys(16, (ph) => {
+    const p = walkMountPose(ph, wcfg, mount);
+    const r = riderBase({ uL: [hold.uL[0] - 8, 0, 4], lL: -58, uR: hold.uR, lR: hold.lR,
+      sp: [6 - 1.5 * sin(ph * 2 + 0.2), 3 * sin(ph), 0], ch: [3 + 1.2 * sin(ph * 2 + 0.2), -5 * sin(ph), 0], hd: [-3, 4 * sin(ph - 0.2), 0] });
+    return { p: merge(p, r), pos: { body: [0.012 * sin(ph), 0, 0] }, bl: carry.idle };
+  });
+  const walk = buildClip(rig, rest, 'walk', wdur, wk, { loop: true, ground, pre: WEAPON_TILT[style] ? preC : null, tension, lag: mountLag('walk', rb), jaw: jawR('walk') });
+  walk.userData.strideSpeed = strideOf(walk, wdur, 0.68);
+  clips.walk = walk;
+
+  // ---- run = gallop (0.6 s) ----
+  const rdur = mount === 'wolf' ? 0.52 : 0.6;
+  const gal = sampleKeys(24, (ph) => {
     const p = galloPose(ph, cfg);
     const bobR = sin(ph + 0.1);
     const r = riderBase({ uL: [-38, 0, 4], lL: -58, uR: [hold.uR[0] - 10, 0, hold.uR[2]], lR: hold.lR,
       sp: [14 + 2 * bobR, 0, 0], ch: [8 - 3 * bobR, 0, 0], nk: [-4, 0, 0], hd: [-8, 0, 0] });
     return { p: merge(p, r), pos: { body: [0, 0.03 * pz(sin(ph + 0.2)), 0] }, bl: carry.gallop };
   });
-  const walk = buildClip(rig, rest, 'walk', 0.6, gal, { loop: true, ground, densify: 2, pre: WEAPON_TILT[style] ? preC : null });
-  // stride: front foot travel relative to body over the cycle
-  let zmin = Infinity, zmax = -Infinity;
-  for (const k of walk.userData.keys) {
-    poseRig(rig, rest, k.p, k.pos);
-    const z = worldPos(rig, 'frontFoot_L').z - worldPos(rig, 'torso').z;
-    zmin = Math.min(zmin, z); zmax = Math.max(zmax, z);
-  }
-  walk.userData.strideSpeed = (zmax - zmin) / (0.6 * 0.42);
-  clips.walk = walk;
+  const run = buildClip(rig, rest, 'run', rdur, gal, { loop: true, ground, pre: WEAPON_TILT[style] ? preC : null, tension, lag: mountLag('run', rb), jaw: jawR('run') });
+  run.userData.strideSpeed = strideOf(run, rdur, 0.42);
+  clips.run = run;
 
   // ---- attack (rider layer + mount lunge) ----
   const a = attackSpecs(style);
@@ -186,7 +223,7 @@ export function buildMountedClips(rig, rest, style, ctx) {
     const m = attackMountPose(s.t, a.hit, mount);
     return { t: s.t, p: merge(m, r), pos: {}, bl: s.bl };
   });
-  clips.attack = buildClip(rig, rest, 'attack', dur, atkKeys, { ground, densify: 4, pre: (ks) => solveBlades(rig, rest, ks, WEAPON_TILT[style] || 0, 'rider_') });
+  clips.attack = buildClip(rig, rest, 'attack', dur, atkKeys, { ground, pre: (ks) => solveBlades(rig, rest, ks, WEAPON_TILT[style] || 0, 'rider_'), tension, lag: mountLag('attack', rb), jaw: jawR('attack', a.hit) });
   clips.attack.userData.hitTime = a.hit;
 
   // ---- levelup (1.4 s): mount rears, rider throws both arms (and weapon) up ----
@@ -201,7 +238,7 @@ export function buildMountedClips(rig, rest, style, ctx) {
       const rp = pose({ ...SEAT, ...r, sp: addV(r.sp, [5, 0, 0]), ch: addV(r.ch, [3, 0, 0]) }, rb, 'rider_');
       return { t: r.t, p: merge(m, rp), pos: {}, bl: r.t > 0 ? [0, 1, 0.05] : carry.idle };
     });
-    clips.levelup = buildClip(rig, rest, 'levelup', 1.4, lk, { ground, densify: 4, pre: (ks) => solveBlades(rig, rest, ks, WEAPON_TILT[style] || 0, 'rider_') });
+    clips.levelup = buildClip(rig, rest, 'levelup', 1.4, lk, { ground, pre: (ks) => solveBlades(rig, rest, ks, WEAPON_TILT[style] || 0, 'rider_'), tension, lag: mountLag('levelup', rb), jaw: jawR('levelup') });
   }
 
   // ---- die (1.5 s): mount rolls onto its side, rider is thrown and lies beside it ----
@@ -230,7 +267,7 @@ export function buildMountedClips(rig, rest, style, ctx) {
   const targets = keysD.filter((k) => k.rider && k.rider.P).map((k) => ({ t: k.t, P: k.rider.P, E: k.rider.E }));
   const dk = keysD.map((k) => ({ t: k.t, p: k.p, pos: k.pos }));
   const dieClip = buildClip(rig, rest, 'die', 1.5, dk, {
-    ground: { ...ground, liftOnly: true }, densify: 4,
+    ground: { ...ground, liftOnly: true }, lag: { neck: [0.06, 0.4], tail: [0.08, 0.35] }, jaw: jawR('die'),
     post: riderPost(targets, 0.3, WEAPON_TILT[style] ? WEAPON_TILT[style] : null),
   });
   clips.die = dieClip;

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>anim preview</title>
+<style>html,body{margin:0;overflow:hidden;background:#9cc8ff}</style></head>
+<body><script type="module">
+// Animator preview (animator-owned). ?unit=human_hero&speed=4&turn=3&sim=1.4&slope=25&cam=side&zoom=1
+import * as THREE from 'three';
+import { buildUnitModel } from '../models/index.js';
+import { createAnimator } from './index.js';
+import { setupScene } from '../art/index.js';
+const q = new URLSearchParams(location.search), P = (k, d) => (q.has(k) ? q.get(k) : d);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); setupScene(scene, renderer, { quality: 'low' });
+const slope = parseFloat(P('slope', 0)) * Math.PI / 180;       // ground rises toward +x
+const groundAt = (x, z) => Math.tan(slope) * x;
+const plane = new THREE.Mesh(new THREE.PlaneGeometry(60, 60, 1, 1), new THREE.MeshStandardMaterial({ color: 0x5aa83a }));
+plane.rotation.set(-Math.PI / 2, 0, 0); plane.rotation.order = 'ZXY'; plane.rotation.z = 0;
+plane.geometry.rotateX(-Math.PI / 2); plane.geometry.rotateZ(slope); plane.rotation.set(0, 0, 0);
+plane.receiveShadow = true; scene.add(plane);
+const m = buildUnitModel(P('unit', 'human_hero'), 0x2a6fdb); scene.add(m.root);
+const a = createAnimator(m);
+const speed = parseFloat(P('speed', 0)), turn = parseFloat(P('turn', 0)), sim = parseFloat(P('sim', 1.5)), turnAt = parseFloat(P('turnat', 1));
+const ik = P('ik', '1') === '1';
+const pos = new THREE.Vector3(0, 0, 0); let yaw = Math.PI / 2;   // facing +x (uphill) by default
+if (P('face')) yaw = parseFloat(P('face')) * Math.PI / 180;
+a.setMoveSpeed(speed);
+const vel = new THREE.Vector3();
+for (let t = 0; t < sim; t += 1 / 60) {
+  const tr = t >= turnAt ? turn : 0;
+  yaw += tr / 60;
+  vel.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(speed);
+  pos.addScaledVector(vel, 1 / 60);
+  if (P('stay')) pos.set(0, 0, 0);
+  m.root.position.set(pos.x, groundAt(pos.x, pos.z), pos.z); m.root.rotation.y = yaw;
+  m.root.updateMatrixWorld(true);
+  if (P('hit') && Math.abs(t - parseFloat(P('hit'))) < 1 / 120) a.hit(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 1);
+  a.update(1 / 60, { groundAt: ik ? groundAt : undefined, velocity: vel, turnRate: tr });
+}
+if (P('anim')) a.play(P('anim'), { fade: 0 }), a.update(parseFloat(P('t', 0.3)), { groundAt: ik ? groundAt : undefined });
+m.root.updateMatrixWorld(true);
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 500);
+const c = P('cam', 'side'), z = 4.5 / parseFloat(P('zoom', 1));
+const tgt = new THREE.Vector3(pos.x, m.root.position.y + m.height * 0.45, pos.z);
+const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), l = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+const off = c === 'side' ? l.clone().multiplyScalar(-z) : c === 'front' ? f.clone().multiplyScalar(z) : f.clone().multiplyScalar(-z);
+if (c === 'back') off.y = 0.5; cam.position.copy(tgt).add(off); cam.lookAt(tgt);
+renderer.render(scene, cam); window.__viewerReady = true;
+</script></body></html>

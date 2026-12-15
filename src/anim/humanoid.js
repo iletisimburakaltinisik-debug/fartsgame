@@ -6,6 +6,9 @@
 //   h  hips position offset [dx,dy,dz] (metres)
 import { sampleKeys, sin, cos, pos as pz, buildClip } from './keys.js';
 
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const smooth = (a, b, t) => { const x = clamp01((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+
 export const LEG_KEYS = ['ulL', 'ulR', 'llL', 'llR', 'fL', 'fR', 'fzL', 'fzR', 'h', 'hp'];
 
 const arr = (v) => (v == null ? null : Array.isArray(v) ? v.slice() : [v, 0, 0]);
@@ -116,6 +119,102 @@ export function walkSpecs(style, build) {
   });
 }
 
+
+// ---------------------------------------------------------------------------
+// run  (loop, same phase convention as walk so walk <-> run blends stay in step:
+//        sL = sin(ph) = forward swing of the left leg; contact of the left foot at ph ~ 0.25)
+// ---------------------------------------------------------------------------
+export const RUN_DUR = { normal: 0.66, thin: 0.72, bulky: 0.6 };
+export function runSpecs(style, build) {
+  const hd = holdOf(style);
+  const thin = build === 'thin', bulky = build === 'bulky';
+  const A = bulky ? 36 : thin ? 34 : 42;       // leg reach (deg)
+  const B = bulky ? 62 : thin ? 40 : 58;       // arm swing
+  const lean = bulky ? 12 : thin ? 8 : 9;
+  const holdL = style === 'bow' || style === 'axe2h' || style === 'lance' || style === 'sword' ? 0.3 : 0.8;
+  const holdR = style === 'axe2h' || style === 'lance' || style === 'cast' ? 0.3 : 0.8;
+  return sampleKeys(24, (ph) => {
+    const sL = sin(ph), sR = -sL, cL = cos(ph), cR = -cL;
+    const hip = (s) => -(s > 0 ? A * shape(s) : A * 0.72 * shape(s));
+    const knee = (s, c) => 12 + (c > 0 ? 84 * Math.pow(c, 1.5) : 26 * c * c) + 26 * Math.pow(pz(-s), 3);
+    const toe = (s) => 28 * pz(-s) * pz(-s);
+    const roll = bulky ? -9 * cL : 0;
+    const zL = bulky ? 8 + 3 * pz(cL) : 0, zR = bulky ? -(8 + 3 * pz(cR)) : 0;
+    const flex = (s, h) => hd.lL * h + (-78 - 26 * pz(-s)) * (1 - h);
+    const out = {
+      uL: [hd.uL[0] * holdL + B * sL * (1 - holdL * 0.8), 0, hd.uL[2] + 3 + (bulky ? 5 * pz(-sL) : 0)],
+      lL: flex(sL, holdL),
+      uR: [hd.uR[0] * holdR + B * sR * (1 - holdR * 0.8), 0, hd.uR[2] - 3 - (bulky ? 5 * pz(-sR) : 0)],
+      lR: flex(sR, holdR),
+      hp: [3, -9 * sL, roll],
+      sp: [lean * 0.5, 4 * sL, -0.7 * roll], ch: [lean * 0.7 + 1.5 * cos(ph * 2), 11 * sL, -0.7 * roll],
+      nk: [-lean * 0.35, 0, 0], hd: [-lean * 0.7 + (bulky ? 3 * cos(ph * 2 + 0.2) : 0), -8 * sL, 0.4 * roll],
+      ulL: [hip(sL), bulky ? 5 : 0, zL], ulR: [hip(sR), bulky ? -5 : 0, zR],
+      llL: knee(sL, cL), llR: knee(sR, cR),
+      fL: toe(sL), fR: toe(sR),
+      h: [bulky ? -0.05 * cL : 0.012 * cL, 0, 0],
+    };
+    if (bulky) { out.fzL = -(roll + zL); out.fzR = -(roll + zR); }
+    return out;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Jaw (open angle in degrees about X; positive = chin down). Orcs roar on attack / levelup,
+// undead clack, humans only shout a little. Subtle in idle.
+// ---------------------------------------------------------------------------
+const bumpT = (t, c, w) => Math.exp(-(((t - c) / w) ** 2));
+export function jawFn(kind, build, hit = 0.5) {
+  const orc = build === 'bulky', und = build === 'thin';
+  const TAU = Math.PI * 2;
+  if (orc) {
+    switch (kind) {
+      case 'attack': return (t) => 34 * (smooth(0.03, hit - 0.05, t) - smooth(hit + 0.08, hit + 0.34, t)) * (1 + 0.08 * Math.sin(t * 90)) + 3;
+      case 'levelup': return (t) => 38 * (smooth(0.2, 0.4, t) - smooth(0.85, 1.0, t) * 0.4) * (1 + 0.07 * Math.sin(t * 80)) + 3;
+      case 'die': return (t) => 4 + 36 * smooth(0.05, 0.3, t);
+      case 'run': return (t) => 11 + 7 * Math.cos(t * TAU * 2);
+      case 'walk': return (t) => 4 + 3 * Math.cos(t * TAU * 2);
+      default: return (t) => 3 + 2.5 * Math.sin(t * TAU * 2) + 9 * bumpT(t, 0.9, 0.025);
+    }
+  }
+  if (und) {
+    const clack = (t, c, a) => a * bumpT(t, c, 0.022);
+    switch (kind) {
+      case 'attack': return (t) => clack(t, hit - 0.32, 18) + clack(t, hit - 0.21, 22) + clack(t, hit - 0.1, 26) + 34 * bumpT(t, hit + 0.02, 0.07);
+      case 'levelup': return (t) => [0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76].reduce((a, c) => a + clack(t, c, 22), 0);
+      case 'die': return (t) => 38 * smooth(0.05, 0.4, t) + clack(t, 0.62, 10);
+      case 'run': return (t) => 4 + 12 * pz(Math.sin(t * TAU * 4));
+      case 'walk': return (t) => 2 + 8 * bumpT(t, 0.25, 0.04) + 8 * bumpT(t, 0.75, 0.04);
+      default: return (t) => clack(t, 0.31, 14) + clack(t, 0.355, 12) + clack(t, 0.81, 10) + clack(t, 0.85, 14) + 1.5;
+    }
+  }
+  switch (kind) {
+    case 'attack': return (t) => 14 * bumpT(t, hit - 0.04, 0.12);
+    case 'levelup': return (t) => 22 * smooth(0.25, 0.45, t) * (1 - 0.5 * smooth(0.85, 1, t));
+    case 'die': return (t) => 30 * smooth(0.05, 0.4, t);
+    case 'run': return (t) => 4 + 3 * Math.cos(t * TAU * 2);
+    default: return () => 0;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Follow-through filters ({ bone: [delay s, damping ratio] }): the distal bones trail the proximal ones.
+// ---------------------------------------------------------------------------
+export function lagFor(kind, build, pre = '') {
+  const f = build === 'bulky' ? 1.5 : build === 'thin' ? 0.6 : 1;
+  const z = build === 'thin' ? 0.9 : build === 'bulky' ? 0.45 : 0.55;
+  const L = (d, zz = z) => [d * f, zz];
+  const base = { head: L(0.06), neck: L(0.04), chest: L(0.025), hand_L: L(0.045, 0.45) };
+  let o;
+  if (kind === 'attack') o = { head: L(0.05), neck: L(0.035), chest: L(0.02), hand_L: L(0.035, 0.45) };
+  else if (kind === 'die') o = { head: L(0.07, 0.4), neck: L(0.05, 0.4), hand_L: L(0.05, 0.4), hand_R: L(0.05, 0.4), lowerArm_L: L(0.04, 0.4), lowerArm_R: L(0.04, 0.4) };
+  else if (kind === 'idle') o = { ...base, hand_R: L(0.05, 0.5), lowerArm_L: L(0.04), lowerArm_R: L(0.04) };
+  else if (kind === 'work') o = { ...base, lowerArm_L: L(0.03) };
+  else o = { ...base, lowerArm_L: L(0.035), lowerArm_R: L(0.035) };   // walk, run, levelup
+  const r = {};
+  for (const [b, v] of Object.entries(o)) r[pre + b] = v;
+  return r;
+}
 
 // ---------------------------------------------------------------------------
 // ORC (bulky) personality: comic waddle walk, breathing idle, heavy attacks, levelup.
