@@ -152,16 +152,16 @@ export function applyUITheme(root) {   // browser only
 const KINDS = {
   matte:   { roughness: 0.85, metalness: 0.0,  map: 'noise',   bump: 0.35 },
   metal:   { roughness: 0.34, metalness: 0.85, map: 'metal',   bump: 0.5, physical: { clearcoat: 0.35, clearcoatRoughness: 0.28 } },
-  cloth:   { roughness: 0.95, metalness: 0.0,  map: 'fabric',  bump: 0.8, sheen: 0.4 },
+  cloth:   { roughness: 0.95, metalness: 0.0,  map: 'fabric',  bump: 0.55, sheen: 0.4 },
   leather: { roughness: 0.62, metalness: 0.0,  map: 'leather', bump: 0.9 },
   skin:    { roughness: 0.62, metalness: 0.0,  map: 'skin',    bump: 0.5, sheen: 0.25 },
   glow:    { roughness: 0.4,  metalness: 0.0,  map: null,      emissive: 2.2 },   // >1 so bloom (threshold ~1.35) catches it
   bone:    { roughness: 0.6,  metalness: 0.0,  map: 'bone',    bump: 0.7, emissive: 0.1 },
   stone:   { roughness: 0.92, metalness: 0.0,  map: 'stone',   bump: 1.0 },
   wood:    { roughness: 0.82, metalness: 0.0,  map: 'wood',    bump: 0.8 },
-  fur:     { roughness: 0.92, metalness: 0.0,  map: 'fur',     bump: 0.8 },
+  fur:     { roughness: 0.92, metalness: 0.0,  map: 'fur',     bump: 0.5 },
   bark:    { roughness: 0.95, metalness: 0.0,  map: 'bark',    bump: 1.1 },
-  grass:   { roughness: 0.9,  metalness: 0.0,  map: 'grass',   bump: 0.6 },
+  grass:   { roughness: 0.9,  metalness: 0.0,  map: 'grass',   bump: 0.4 },
   dirt:    { roughness: 0.96, metalness: 0.0,  map: 'dirt',    bump: 0.8 },
   rock:    { roughness: 0.9,  metalness: 0.0,  map: 'rock',    bump: 1.2 },
   gem:     { roughness: 0.12, metalness: 0.0,  map: null,      emissive: 0.6, physical: { clearcoat: 1.0, clearcoatRoughness: 0.05 } },
@@ -200,7 +200,12 @@ export function makeMaterial(color, kind = 'matte', opts = {}) {
     m.normalScale = new THREE.Vector2(1, 1).multiplyScalar(opts.normalScale ?? k.bump ?? 0.6);
     m.roughnessMap = getTexture(k.map + '_rough', t);
   }
-  const em = opts.emissive ?? k.emissive;
+  let em = opts.emissive ?? k.emissive;
+  if (em && kind === 'glow' && opts.emissive === undefined) {
+    // Pale glow colours blow out to white spikes under bloom: cap intensity by lightness so the hue survives.
+    const hsl = {}; new THREE.Color(color).getHSL(hsl);
+    em = k.emissive * (hsl.l > 0.7 ? 0.55 : hsl.l > 0.55 ? 0.8 : 1);
+  }
   if (em) {
     const ec = typeof em === 'object' ? em.color : color;
     m.emissive = new THREE.Color(ec);
@@ -254,13 +259,14 @@ function makeSky(radius) {
 export function setupScene(scene, renderer, opts = {}) {
   const quality = opts.quality || 'high';
   const high = quality === 'high';
+  const shadows = opts.shadows !== false;   // Review 4: every quality level keeps shadows (low = smaller, harder map)
   if (renderer) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = LIGHTING.exposure;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     if (renderer.shadowMap) {
-      renderer.shadowMap.enabled = high;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.enabled = shadows;
+      renderer.shadowMap.type = high ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     }
   }
   const L = LIGHTING;
@@ -275,9 +281,9 @@ export function setupScene(scene, renderer, opts = {}) {
   sun.name = 'sun';
   const dir = new THREE.Vector3(...L.sun.dir).normalize();
   const dist = 90;
-  const range = opts.shadowRange ?? 48;
-  sun.castShadow = high;
-  const size = opts.shadowSize ?? (high ? 2048 : 1024);
+  const range = opts.shadowRange ?? (high ? 48 : 36);
+  sun.castShadow = shadows;
+  const size = opts.shadowSize ?? (high ? 2048 : quality === 'medium' ? 1536 : 1024);
   sun.shadow.mapSize.set(size, size);
   const sc = sun.shadow.camera;
   sc.left = -range; sc.right = range; sc.top = range; sc.bottom = -range; sc.near = 1; sc.far = dist * 2.6;

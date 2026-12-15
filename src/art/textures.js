@@ -146,11 +146,12 @@ const GEN = {
     return [h, 0.95, 0.78 + h * 0.3, 0.76 + h * 0.28, 0.74 + h * 0.26];
   },
   grass(u, v) {
-    const blades = fbm(u, v, 110, 40, 2, 27, 0.6);
-    const tufts = fbm(u, v, 10, 10, 4, 28);
-    const h = blades * 0.5 + tufts * 0.5;
+    // Review 4: calmer meadow. Blades are a faint fine grain (not fur streaks); the colour comes from soft tuft/patch variation.
+    const blades = fbm(u, v, 64, 64, 2, 27, 0.6);
+    const tufts = fbm(u, v, 9, 9, 4, 28);
+    const h = blades * 0.25 + tufts * 0.75;
     const pat = fbm(u, v, 3, 3, 3, 29);
-    return [h, 0.88, 0.8 + h * 0.3 + (pat - 0.5) * 0.1, 0.84 + h * 0.3, 0.7 + h * 0.22];
+    return [h, 0.88, 0.88 + h * 0.14 + (pat - 0.5) * 0.12, 0.9 + h * 0.14, 0.82 + h * 0.1];
   },
   dirt(u, v) {
     const [f1] = worley(u, v, 26, 30);
@@ -170,7 +171,7 @@ const GEN = {
 };
 
 // Strength of the normal map per kind (height scale in texel units)
-const BUMP = { noise: 2, fabric: 3.2, leather: 3.5, metal: 1.4, stone: 5, wood: 2.4, skin: 1.2, bone: 2.2, fur: 2.8, bark: 5, grass: 2.5, dirt: 3, rock: 5.5 };
+const BUMP = { noise: 2, fabric: 1.8, leather: 3.5, metal: 1.4, stone: 5, wood: 2.4, skin: 1.2, bone: 2.2, fur: 1.6, bark: 5, grass: 1.2, dirt: 3, rock: 5.5 };
 
 const cache = new Map();
 const fields = new Map();   // kind -> { size, h, rough, col }
