@@ -44,10 +44,30 @@ export function generateMap(seed = 1) {
   for (const c of clusters) { all.push(c); all.push([W - c[0], H - c[1], c[2]]); }
 
   const terrain = generateTerrain(W, H);
+  // neutral creep camps (point-symmetric): guard the contested mines, the NW/SE corners and the north/south middle
+  const camps = [];
+  const campDefs = [
+    { x: 36.5, z: 53.5, units: ['neutral_golem', 'neutral_bandit', 'neutral_bandit'], name: 'Mine camp' },
+    { x: 14.5, z: 17.5, units: ['neutral_ogre', 'neutral_golem', 'neutral_bandit'], name: 'Corner camp' },
+    { x: 56.5, z: 93.5, units: ['neutral_ogre', 'neutral_bandit', 'neutral_bandit'], name: 'Roadside camp' },
+  ];
+  for (const c of campDefs) {
+    for (const [x, z] of [[c.x, c.z], [W - c.x, H - c.z]]) {
+      // snap to the nearest flat cell
+      let best = [x, z], bd = Infinity;
+      for (let j = Math.floor(z) - 6; j <= Math.floor(z) + 6; j++) for (let i = Math.floor(x) - 6; i <= Math.floor(x) + 6; i++) {
+        if (i < 4 || j < 4 || i >= W - 4 || j >= H - 4) continue;
+        let ok = true;
+        for (let dj = -2; dj <= 2 && ok; dj++) for (let di = -2; di <= 2; di++) if (!terrain.flat[(j + dj) * W + i + di]) { ok = false; break; }
+        if (ok) { const d = Math.hypot(i + 0.5 - x, j + 0.5 - z); if (d < bd) { bd = d; best = [i + 0.5, j + 0.5]; } }
+      }
+      camps.push({ id: camps.length, x: best[0], z: best[1], units: c.units.slice(), name: c.name });
+    }
+  }
   const clearZones = [];
   for (const b of bases) clearZones.push({ x: b.hall.gx + 2.5, z: b.hall.gz + 2.5, r: 10 });
   const nearMine = (i, j) => mines.some((m) => i >= m.gx - 2 && i < m.gx + 5 && j >= m.gz - 2 && j < m.gz + 5);
-  const inClear = (i, j) => clearZones.some((c) => Math.hypot(i + 0.5 - c.x, j + 0.5 - c.z) < c.r);
+  const inClear = (i, j) => clearZones.some((c) => Math.hypot(i + 0.5 - c.x, j + 0.5 - c.z) < c.r) || camps.some((c) => Math.hypot(i + 0.5 - c.x, j + 0.5 - c.z) < 5.5);
 
   const taken = new Uint8Array(W * H);
   const trees = [], rocks = [];
@@ -88,8 +108,9 @@ export function generateMap(seed = 1) {
     let dd = 0;
     for (const z of clearZones) dd = Math.max(dd, 1 - Math.max(0, Math.hypot(i - z.x, j - z.z) - 5) / 6);
     for (const m of mines) dd = Math.max(dd, 0.9 - Math.max(0, Math.hypot(i - m.gx - 1.5, j - m.gz - 1.5) - 2.5) / 3);
+    for (const c of camps) dd = Math.max(dd, 0.8 - Math.max(0, Math.hypot(i - c.x, j - c.z) - 2) / 3);
     dirtAmt[k] = Math.max(0, Math.min(1, dd)) * 0.85;
     treeDark[k] = Math.min(1, treeDark[k]) * 0.7;
   }
-  return { seed, W, H, bases, mines, trees, rocks, terrain, nA, nB, dirtAmt, treeDark, colors: null, cellColor: new Uint8Array(W * H * 3) };
+  return { seed, W, H, bases, mines, camps, trees, rocks, terrain, nA, nB, dirtAmt, treeDark, colors: null, cellColor: new Uint8Array(W * H * 3) };
 }

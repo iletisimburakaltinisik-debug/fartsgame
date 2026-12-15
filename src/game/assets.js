@@ -1,7 +1,7 @@
 // Adapter between the game and the asset team's modules. Falls back to simple
 // placeholder shapes when a module is missing or throws, so the game always runs.
 import * as THREE from 'three';
-import { UNIT_VISUALS, BUILDING_VISUALS, PROP_VISUALS, CELL_SIZE } from '../contracts.js';
+import { UNIT_VISUALS, BUILDING_VISUALS, PROP_VISUALS, ITEM_VISUALS, FACTIONS, CELL_SIZE } from '../contracts.js';
 
 let Models = null, Anim = null;
 export const assetStatus = { models: 'placeholder', anim: 'none', errors: [] };
@@ -26,12 +26,15 @@ function placeholderUnit(id, teamColor) {
   const v = UNIT_VISUALS[id];
   const mounted = v.rig === 'mounted';
   const g = new THREE.Group();
-  const h = mounted ? 2.4 : 1.8;
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(mounted ? 0.5 : 0.35, h - 0.8, 3, 8), mat(teamColor));
+  const h = (mounted ? 2.4 : 1.8) * (v.heightScale || 1);
+  const wide = v.build === 'bulky' ? 1.25 : 1;
+  teamColor = teamColor ?? FACTIONS.neutral.palette.primary;
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry((mounted ? 0.5 : 0.35) * wide * Math.sqrt(v.heightScale || 1), h - 0.8, 3, 8), mat(teamColor));
   body.position.y = h / 2; body.castShadow = true; g.add(body);
   const nose = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.4), mat(0x222222));
   nose.position.set(0, h * 0.75, 0.4); g.add(nose);
-  return { root: g, rig: null, unitTypeId: id, attackStyle: v.attackStyle, height: h, radius: mounted ? 0.9 : 0.45, strideSpeed: 1.4, projectileBone: null };
+  if (v.hero) { const crown = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 6, 12), mat(0xffd040)); crown.rotation.x = Math.PI / 2; crown.position.y = h + 0.05; g.add(crown); }
+  return { root: g, rig: null, unitTypeId: id, attackStyle: v.attackStyle, height: h, radius: (mounted ? 0.9 : 0.45) * wide, strideSpeed: 1.4, projectileBone: null };
 }
 
 export function makeUnitVisual(id, teamColor) {
@@ -93,6 +96,21 @@ export function makeProjectileVisual(kind) {
   }
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.8), mat(kind === 'bolt' ? 0x66ff99 : 0xdddddd));
   return m;
+}
+
+// Ground pickup for an item: the modeler's model, else a glowing gem in the item colour.
+export function makeItemVisual(itemId) {
+  if (Models?.buildItemModel) {
+    try { return Models.buildItemModel(itemId); }
+    catch (e) { console.warn('[assets] buildItemModel failed', itemId, e); }
+  }
+  const c = ITEM_VISUALS[itemId]?.color ?? 0xffffff;
+  const g = new THREE.Group();
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.26), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.9, flatShading: true, roughness: 0.3 }));
+  gem.position.y = 0.3; gem.scale.y = 1.4; gem.castShadow = true; g.add(gem);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.6, depthWrite: false }));
+  ring.position.y = 0.04; g.add(ring);
+  return g;
 }
 
 export function disposeVisual(obj) {

@@ -18,6 +18,8 @@ const ROLE = {
   ranged:  { hp: 260, armor: 0, damage: 15, range: 7.5, cooldown: 1.6, speed: 3.1, sight: 11, cost: { gold: 120, lumber: 40 }, supply: 2, time: 20 },
   caster:  { hp: 240, armor: 0, damage: 18, range: 8.5, cooldown: 1.8, speed: 3.0, sight: 11, cost: { gold: 150, lumber: 50 }, supply: 2, time: 24, mana: 200 },
   mounted: { hp: 700, armor: 3, damage: 24, range: 0.9, cooldown: 1.5, speed: 5.0, sight: 11, cost: { gold: 240, lumber: 60 }, supply: 4, time: 28 },
+  hero:    { hp: 600, armor: 3, damage: 26, range: 0.8, cooldown: 1.3, speed: 3.4, sight: 12, cost: { gold: 300, lumber: 100 }, supply: 4, time: 45, mana: 150, hero: true },
+  creep:   { hp: 400, armor: 1, damage: 14, range: 0.8, cooldown: 1.4, speed: 3.0, sight: 9, cost: { gold: 0, lumber: 0 }, supply: 0, time: 0, creep: true, xp: 25 },
 };
 
 const OVERRIDES = {
@@ -25,12 +27,20 @@ const OVERRIDES = {
   orc_worker: { hp: 250 }, orc_brute: { hp: 500, damage: 17, cooldown: 1.45, armor: 1 }, orc_thrower: { damage: 19, range: 6.5, hp: 300 }, orc_wolfrider: { speed: 5.6, hp: 640, damage: 22 },
   undead_worker: { cost: { gold: 60, lumber: 0 }, hp: 200 }, undead_skeleton: { hp: 340, cost: { gold: 105, lumber: 0 }, time: 15 }, undead_archer: { damage: 13, cooldown: 1.4 }, undead_rider: { hp: 680, damage: 26 },
   human_mage: { damage: 20 }, orc_shaman: { hp: 280, damage: 17 }, undead_necromancer: { hp: 230, damage: 19 },
+  human_hero: { hp: 640, armor: 4, damage: 26, mana: 160 },
+  orc_hero: { hp: 720, armor: 3, damage: 30, cooldown: 1.45, speed: 3.3, mana: 130 },
+  undead_hero: { hp: 560, armor: 2, damage: 25, mana: 200, speed: 3.5 },
+  neutral_bandit: { hp: 340, armor: 1, damage: 14, cooldown: 1.3, xp: 25 },
+  neutral_ogre: { hp: 820, armor: 2, damage: 26, cooldown: 1.9, speed: 2.8, xp: 60 },
+  neutral_golem: { hp: 1000, armor: 4, damage: 22, cooldown: 2.0, speed: 2.6, xp: 80 },
 };
 
 const ROLE_OF = {
   human_worker: 'worker', human_swordsman: 'melee', human_archer: 'ranged', human_knight: 'mounted', human_mage: 'caster', orc_shaman: 'caster', undead_necromancer: 'caster',
   orc_worker: 'worker', orc_brute: 'melee', orc_thrower: 'ranged', orc_wolfrider: 'mounted',
   undead_worker: 'worker', undead_skeleton: 'melee', undead_archer: 'ranged', undead_rider: 'mounted',
+  human_hero: 'hero', orc_hero: 'hero', undead_hero: 'hero',
+  neutral_bandit: 'creep', neutral_ogre: 'creep', neutral_golem: 'creep',
 };
 
 export const UNITS = {};
@@ -56,18 +66,22 @@ for (const [id, vis] of Object.entries(BUILDING_VISUALS)) {
   BUILDINGS[id] = b;
 }
 
+// heroes are trained at the hall (one per faction, unique)
+for (const f of ['human', 'orc', 'undead']) BUILDINGS[`${f}_hall`].trains.push(`${f}_hero`);
+
 export const FACTION_TECH = {};
 for (const f of ['human', 'orc', 'undead']) {
   FACTION_TECH[f] = {
     hall: `${f}_hall`, barracks: `${f}_barracks`, farm: `${f}_farm`, tower: `${f}_tower`,
     worker: `${f}_worker`,
     units: Object.keys(UNITS).filter((u) => UNITS[u].faction === f),
+    hero: `${f}_hero`,
     magic: { human: 'human_sanctum', orc: 'orc_spiritlodge', undead: 'undead_altar' }[f],
     buildable: ['barracks', 'farm', 'magic', 'tower', 'hall'].map((r) => (r === 'magic' ? { human: 'human_sanctum', orc: 'orc_spiritlodge', undead: 'undead_altar' }[f] : `${f}_${r}`)),
   };
 }
 
-export const HOTKEYS = { hall: 'H', barracks: 'B', farm: 'F', magic: 'C', tower: 'T', worker: 'W', melee: 'Q', ranged: 'R', mounted: 'E', caster: 'C' };
+export const HOTKEYS = { hall: 'H', barracks: 'B', farm: 'F', magic: 'C', tower: 'T', worker: 'W', melee: 'Q', ranged: 'R', mounted: 'E', caster: 'C', hero: 'G' };
 
 export const SPELLS = {
   flame_burst: { id: 'flame_burst', name: 'Flame Burst', caster: 'human_mage', hotkey: 'F', cost: 75, range: 10, radius: 3.5, damage: 70, cooldown: 8, target: 'point', desc: 'Calls a burst of fire on the target area, scorching all enemies there.' },
@@ -76,3 +90,41 @@ export const SPELLS = {
 };
 export const SPELL_OF = { human_mage: 'flame_burst', orc_shaman: 'chain_spark', undead_necromancer: 'raise_bones' };
 export const MANA_REGEN = 1;
+
+// ---------------------------------------------------------------- heroes
+export const HERO_LEVELS = [0, 80, 220, 420, 700];   // xp needed to reach level 1..5
+export const HERO_GAIN = { hp: 90, damage: 5, mana: 40 };   // per level above 1 (+1 armor at levels 3 and 5)
+export const HERO_XP_RANGE = 12;
+export const ABILITY_SCALE = [1, 1, 1.35, 1.35, 1.75];       // by hero level (lv3 / lv5 stronger)
+export const AURA_RADIUS = 8;
+export const AURAS = {
+  human_hero: { name: 'Aura of Resolve', armor: 2, desc: 'Allies within 8 m gain +2 armor.' },
+  orc_hero: { name: 'Warcry', attackSpeed: 0.2, desc: 'Allies within 8 m attack 20% faster.' },
+  undead_hero: { name: 'Grave Vigor', regen: 2.5, desc: 'Allies within 8 m regenerate 2.5 HP per second.' },
+};
+export const reviveCost = (level) => ({ gold: 150 + 100 * level, lumber: 50 + 10 * level });
+export const reviveTime = (level) => 20 + 6 * level;
+
+SPELLS.rallying_strike = { id: 'rallying_strike', name: 'Rallying Strike', caster: 'human_hero', hotkey: 'F', cost: 60, range: 1, radius: 4.5, damage: 55, stun: 1.8, cooldown: 12, target: 'self', desc: 'Slams the ground, damaging and stunning every enemy around the hero. Stronger at levels 3 and 5.' };
+SPELLS.earthshaker_slam = { id: 'earthshaker_slam', name: 'Earthshaker Slam', caster: 'orc_hero', hotkey: 'F', cost: 70, range: 1, radius: 5, damage: 60, knock: 4, stun: 0.6, cooldown: 14, target: 'self', desc: 'A shattering blow that damages enemies around the hero and hurls them back. Stronger at levels 3 and 5.' };
+SPELLS.soul_drain = { id: 'soul_drain', name: 'Soul Drain', caster: 'undead_hero', hotkey: 'F', cost: 75, range: 8, damage: 110, cooldown: 12, target: 'unit', desc: 'Rips life from an enemy unit and gives it to the hero. Stronger at levels 3 and 5.' };
+SPELL_OF.human_hero = 'rallying_strike'; SPELL_OF.orc_hero = 'earthshaker_slam'; SPELL_OF.undead_hero = 'soul_drain';
+
+// ---------------------------------------------------------------- items
+// Names, glyphs and colours live in ITEM_VISUALS (contracts); these are the effects.
+export const ITEMS = {
+  potion_heal:   { use: 'heal', amount: 300, desc: 'Restores 300 health. Consumed on use.' },
+  potion_mana:   { use: 'mana', amount: 150, desc: 'Restores 150 mana. Consumed on use.' },
+  ring_might:    { damage: 6, desc: 'Passive: +6 damage.' },
+  boots_haste:   { speed: 0.15, desc: 'Passive: +15% movement speed.' },
+  amulet_ward:   { armor: 3, desc: 'Passive: +3 armor.' },
+  tome_wisdom:   { use: 'xp', desc: 'Grants one level worth of experience. Consumed on use.' },
+  blade_ember:   { damage: 10, burn: true, desc: 'Passive: +10 damage, attacks set enemies ablaze.' },
+  scroll_return: { use: 'return', desc: 'Teleports the hero back to the hall. Consumed on use.' },
+};
+export const DROP_WEIGHTS = { potion_heal: 5, potion_mana: 3, ring_might: 2, boots_haste: 2, amulet_ward: 2, tome_wisdom: 2, blade_ember: 1, scroll_return: 2 };
+export const INV_SLOTS = 6;
+
+// ---------------------------------------------------------------- neutral camps
+export const CREEP_AGGRO = 7;
+export const CREEP_LEASH = 14;
