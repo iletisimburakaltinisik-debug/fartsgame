@@ -1,6 +1,6 @@
 // Mounted clips: mount idle / gallop / attack / die with a rider seated on the saddle.
 import * as THREE from 'three';
-import { sampleKeys, sin, cos, pos as pz, buildClip, solveBlades, poseRig, worldPos, quatToEulerDeg, eulerToQuat } from './keys.js';
+import { sampleKeys, sin, cos, pos as pz, buildClip, solveBlades, poseRig, worldPos, quatToEulerDeg } from './keys.js';
 import { pose, attackSpecs, stance, LEG_KEYS, HOLD, WEAPON_TILT } from './humanoid.js';
 
 const FEET = ['frontFoot_L', 'frontFoot_R', 'backFoot_L', 'backFoot_R'];
@@ -29,8 +29,8 @@ function legsPose(p, cfg, ph, offs) {
 }
 
 const CFG = {
-  horse: { Af: 44, Kf: 85, Ab: 38, Kb: 75 },
-  wolf:  { Af: 50, Kf: 80, Ab: 44, Kb: 80 },
+  horse: { Af: 34, Kf: 85, Ab: 30, Kb: 75 },
+  wolf:  { Af: 38, Kf: 80, Ab: 34, Kb: 80 },
 };
 
 function galloPose(ph, cfg) {
@@ -160,7 +160,7 @@ export function buildMountedClips(rig, rest, style, ctx) {
     const bobR = sin(ph + 0.1);
     const r = riderBase({ uL: [-38, 0, 4], lL: -58, uR: [hold.uR[0] - 10, 0, hold.uR[2]], lR: hold.lR,
       sp: [14 + 2 * bobR, 0, 0], ch: [8 - 3 * bobR, 0, 0], nk: [-4, 0, 0], hd: [-8, 0, 0] });
-    return { p: merge(p, r), pos: { body: [0, 0.07 * pz(sin(ph + 0.2)), 0] }, bl: carry.gallop };
+    return { p: merge(p, r), pos: { body: [0, 0.03 * pz(sin(ph + 0.2)), 0] }, bl: carry.gallop };
   });
   const walk = buildClip(rig, rest, 'walk', 0.6, gal, { loop: true, ground, densify: 2, pre: WEAPON_TILT[style] ? preC : null });
   // stride: front foot travel relative to body over the cycle
@@ -223,4 +223,3 @@ export function buildMountedClips(rig, rest, style, ctx) {
 }
 
 const addV = (a, b) => { const o = (a || [0, 0, 0]).slice(); o[0] += b[0]; o[1] += b[1]; o[2] += b[2]; return o; };
-export { eulerToQuat };

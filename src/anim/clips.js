@@ -5,18 +5,21 @@ import { buildMountedClips } from './mounted.js';
 
 const cache = new Map();
 
-function humanoidClips(rig, style) {
+function humanoidClips(rig, style, rest) {
   const build = rig.options.build || 'normal';
-  const rest = restState(rig);
   const feet = ['foot_L', 'foot_R'];
   poseRig(rig, rest, {}, {});
   const restMin = Math.min(...feet.map((f) => worldPos(rig, f).y));
   const ground = { bones: feet, posBone: 'hips', restMin };
   const clips = {};
 
-  clips.idle = buildClip(rig, rest, 'idle', build === 'thin' ? 2.2 : 2.6, keysFrom(idleSpecs(style, build), build), { loop: true, ground, densify: 4 });
+  // casters carry the staff upright while idling / walking (wrist solved per key)
+  const staff = style === 'cast';
+  const upright = (specs) => (staff ? specs.map((s) => ({ ...s, bl: [0, 1, 0.12] })) : specs);
+  const preStaff = staff ? (ks) => solveBlades(rig, rest, ks, WEAPON_TILT.cast) : null;
+  clips.idle = buildClip(rig, rest, 'idle', build === 'thin' ? 2.2 : 2.6, keysFrom(upright(idleSpecs(style, build)), build), { loop: true, ground, densify: 4, pre: preStaff });
 
-  const walk = buildClip(rig, rest, 'walk', 1.0, keysFrom(walkSpecs(style, build), build), { loop: true, ground, densify: 4 });
+  const walk = buildClip(rig, rest, 'walk', 1.0, keysFrom(upright(walkSpecs(style, build)), build), { loop: true, ground, densify: 4, pre: preStaff });
   // stride: foot travel (relative to hips) over a stance phase (half a cycle)
   let zmin = Infinity, zmax = -Infinity;
   for (const k of walk.userData.keys) {
@@ -35,7 +38,6 @@ function humanoidClips(rig, style) {
 
   const hipLie = Math.max(0.1, rig.dims.torsoDepth * 0.5 + 0.03) - rig.dims.hipHeight;
   clips.die = buildClip(rig, rest, 'die', 1.2, keysFrom(dieSpecs(build, hipLie), build), { ground: { ...ground, liftOnly: true }, densify: 4, pre: WEAPON_TILT[style] ? (ks) => solveBlades(rig, rest, ks, WEAPON_TILT[style]) : null });
-  poseRig(rig, rest, {}, {});
   return clips;
 }
 
@@ -44,11 +46,9 @@ export function getClips(rig, attackStyle = 'sword') {
   const key = [rig.type, o.build, o.mount, o.riderBuild, o.height, o.riderHeight, attackStyle].join('|');
   let c = cache.get(key);
   if (!c) {
-    c = rig.type === 'mounted'
-      ? buildMountedClips(rig, restState(rig), attackStyle)
-      : humanoidClips(rig, attackStyle);
-    // leave the rig in its rest pose
-    poseRig(rig, restState(rig), {}, {});
+    const rest = restState(rig);   // captured before any posing
+    c = rig.type === 'mounted' ? buildMountedClips(rig, rest, attackStyle) : humanoidClips(rig, attackStyle, rest);
+    poseRig(rig, rest, {}, {});    // leave the rig in its rest pose
     cache.set(key, c);
   }
   return c;
