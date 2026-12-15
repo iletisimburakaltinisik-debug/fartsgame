@@ -36,7 +36,7 @@ function strideFor(rig, v) {
   return v.rig === 'mounted' ? FALLBACK_STRIDE[`mounted:${v.mount}`] : FALLBACK_STRIDE[`humanoid:${v.build}`];
 }
 
-const LOD_IDS = new Set([...Object.keys(HUMAN_UNITS), ...Object.keys(ORC_UNITS)]);
+const LOD_IDS = new Set([...Object.keys(HUMAN_UNITS), ...Object.keys(ORC_UNITS), ...Object.keys(UNDEAD_UNITS), ...Object.keys(NEUTRAL_UNITS)]);
 
 function buildTemplate(unitTypeId, teamColor) {
   const v = UNIT_VISUALS[unitTypeId];
