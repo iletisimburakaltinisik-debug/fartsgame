@@ -114,3 +114,15 @@ export function group(parent, x = 0, y = 0, z = 0, ry = 0) {
   if (parent) parent.add(g);
   return g;
 }
+
+/** Upper hemisphere (open at the bottom), base at y=0. */
+export function dome(r, ws = 8, hs = 4) {
+  return cached(`dome${n(r)},${ws},${hs}`, () => new THREE.SphereGeometry(r, ws, hs, 0, Math.PI * 2, 0, Math.PI / 2));
+}
+
+/** Like put() but Euler order YXZ: yaw first, then tilt about the yawed local X (for leaning slats). */
+export function putY(parent, geo, mat, x, y, z, ry = 0, rx = 0, scale = null, shadow = true) {
+  const m = put(parent, geo, mat, x, y, z, null, scale, shadow);
+  m.rotation.order = 'YXZ'; m.rotation.set(rx, ry, 0);
+  return m;
+}
