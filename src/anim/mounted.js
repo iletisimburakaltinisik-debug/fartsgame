@@ -7,7 +7,9 @@ const FEET = ['frontFoot_L', 'frontFoot_R', 'backFoot_L', 'backFoot_R'];
 const bump = (t, c, w) => Math.exp(-(((t - c) / w) ** 2));
 
 // Rider seat (legs only, in shorthand)
-export const SEAT = { ulL: [-80, 0, 14], ulR: [-80, 0, -14], llL: 70, llR: 70 };
+// ABD = upper-leg abduction (deg, outward). Rider feet must clear the barrel (see the numeric check in the scratchpad).
+export const ABD = 34;
+export const SEAT = { ulL: [-80, 0, ABD], ulR: [-80, 0, -ABD], llL: 70, llR: 70 };
 
 const merge = (...ps) => { const o = {}; for (const p of ps) for (const [k, v] of Object.entries(p)) o[k] = v.slice(); return o; };
 const addP = (p, bone, x = 0, y = 0, z = 0) => { const c = p[bone] || (p[bone] = [0, 0, 0]); c[0] += x; c[1] += y; c[2] += z; return p; };
@@ -22,15 +24,15 @@ function legsPose(p, cfg, ph, offs) {
     p[`${pre}LegLower_${sd}`] = [l, 0, 0];
     p[`${pre}Foot_${sd}`] = [-(u + l) * 0.8, 0, 0];
   };
-  side('front', 'L', offs.fL, cfg.Af, cfg.Kf);
-  side('front', 'R', offs.fR, cfg.Af, cfg.Kf);
+  side('front', 'L', offs.fL, cfg.fAf ?? cfg.Af, cfg.fKf ?? cfg.Kf);
+  side('front', 'R', offs.fR, cfg.fAf ?? cfg.Af, cfg.fKf ?? cfg.Kf);
   side('back', 'L', offs.bL, cfg.Ab, cfg.Kb);
   side('back', 'R', offs.bR, cfg.Ab, cfg.Kb);
 }
 
 const CFG = {
-  horse: { Af: 34, Kf: 85, Ab: 30, Kb: 75 },
-  wolf:  { Af: 38, Kf: 80, Ab: 34, Kb: 80 },
+  horse: { Af: 34, Kf: 85, Ab: 30, Kb: 75, fAf: 22, fKf: 50 },
+  wolf:  { Af: 38, Kf: 80, Ab: 34, Kb: 80, fAf: 24, fKf: 48 },
 };
 const CFG_WALK = {
   horse: { Af: 26, Kf: 52, Ab: 22, Kb: 44 },
@@ -206,7 +208,9 @@ export function buildMountedClips(rig, rest, style, ctx) {
       sp: [14 + 2 * bobR, 0, 0], ch: [8 - 3 * bobR, 0, 0], nk: [-4, 0, 0], hd: [-8, 0, 0] });
     return { p: merge(p, r), pos: { body: [0, 0.03 * pz(sin(ph + 0.2)), 0] }, bl: carry.gallop };
   });
-  const run = buildClip(rig, rest, 'run', rdur, gal, { loop: true, ground, pre: WEAPON_TILT[style] ? preC : null, tension, lag: mountLag('run', rb), jaw: jawR('run') });
+  // wolf: paws touch down on the ground plane, so the whole body is raised 0.04 m in the run (review #10)
+  const runLift = mount === 'wolf' ? (k) => { k.pos.body[1] += 0.04; } : null;
+  const run = buildClip(rig, rest, 'run', rdur, gal, { loop: true, ground, pre: WEAPON_TILT[style] ? preC : null, tension, lag: mountLag('run', rb), jaw: jawR('run'), post: runLift });
   run.userData.strideSpeed = strideOf(run, rdur, 0.42);
   clips.run = run;
 
