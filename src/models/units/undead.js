@@ -145,7 +145,7 @@ function hero(rig, tc) {
     G.put(h, G.cone(hs * 0.1, hs * 0.55, 4, 'b'), glowMat(GLOW, 1.8, { opacity: 0.85 }), sx * hs * 0.2, hs * 0.66, hs * 0.44, [-0.5, 0, sx * 0.12], null, false);
     G.put(h, G.cone(hs * 0.05, hs * 0.3, 4, 'b'), glowMat(0xffffff, 2.2, { opacity: 0.9 }), sx * hs * 0.2, hs * 0.66, hs * 0.45, [-0.5, 0, sx * 0.12], null, false);
   }
-  P.hold(rig.bones.hand_R, P.runeSword(1.4, GLOW), 1.0, s * 1.3);
+  P.hold(rig.bones.hand_R, P.runeSword(1.15, GLOW), 1.0, s * 1.25);
   return { height: d.height * 1.1, aura: { color: GLOW, radius: 1.1 } };
 }
 

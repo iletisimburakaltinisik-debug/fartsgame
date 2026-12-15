@@ -22,7 +22,6 @@ function ring(g, col) {
   G.put(g, t, gold, 0, 0.2, 0, [0.15, 0, 0]);
   G.put(g, G.ico(0.07, 0), glowMat(0xff2a3a, 1.8), 0, 0.38, 0.0, [0.4, 0.4, 0]);
   G.put(g, G.box(0.1, 0.05, 0.1), gold, 0, 0.34, 0, [0, 0.8, 0]);
-  G.put(g, G.cyl(0.18, 0.2, 0.06, 8, 'b'), getMat(0x7a2a1a), 0, 0, 0);          // little cushion
 }
 
 function boot(g, x, ang, col) {

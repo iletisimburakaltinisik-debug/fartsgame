@@ -122,8 +122,8 @@ export function buildWolf(rig, { teamColor, coat = 0x8a7a6a, belly = 0xd2c4aa, h
   const tm = teamMat(teamColor);
   G.put(b.saddle, G.box(0.8, 0.09, 1.05), tm, 0, -0.12, 0);
   G.put(b.saddle, G.box(0.5, 0.06, 0.4), M.leatherD, 0, -0.05, 0);
-  for (const sx of [1, -1]) G.put(b.saddle, G.box(0.06, 0.55, 1.05, 'c'), tm, sx * 0.4, -0.3, 0, [0, 0, sx * 0.1]);
-    G.put(b.saddle, G.box(0.07, 0.07, 1.08), M.gold, sx * 0.43, -0.58, 0, [0, 0, sx * 0.1]);
+  for (const sx of [1, -1]) { G.put(b.saddle, G.box(0.06, 0.55, 1.05, 'c'), tm, sx * 0.4, -0.3, 0, [0, 0, sx * 0.1]);
+    G.put(b.saddle, G.box(0.07, 0.07, 1.08), M.gold, sx * 0.43, -0.58, 0, [0, 0, sx * 0.1]); }
   if (harness) {
     G.put(b.torso, G.box(0.64, 0.07, 0.07), M.leatherD, 0, 0.05, 0.3);
     for (const sx of [1, -1]) G.put(b.torso, G.cone(0.04, 0.2, 4, 'b'), M.bone, sx * 0.3, 0.12, 0.3, [0, 0, -sx * 0.5]);

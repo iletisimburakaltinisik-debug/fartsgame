@@ -14,6 +14,9 @@ export function buildBuilding(id, tc, visual) {
   const [fw, fd] = visual.footprint;
   body.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = info.height > 3; } });
 
+  // dirt foot ring so the building never blends into the grass (kept inside the footprint)
+  G.put(root, G.box(fw - 0.06, 0.05, fd - 0.06, 'b'), getMat(0xb07838), 0, 0, 0, null, null, false).receiveShadow = true;
+
   // construction site: ground patch + corner poles, shown while t < 1
   const site = new THREE.Group(); site.name = 'site'; root.add(site);
   const ww = fw - 0.3, dd = fd - 0.3;

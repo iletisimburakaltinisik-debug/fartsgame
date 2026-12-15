@@ -25,11 +25,12 @@ function hall(tc, g) {
   for (const sx of [-1, 1]) G.put(g, G.box(0.1, 0.8, 0.4, 'b'), C.dark, sx * 1.26, 3.9, 0.0);
   // team banners over the gate and on the keep
   const fl = (x, y, z, ry) => {
-    G.put(g, G.box(0.9, 1.5, 0.05, 't'), T, x, y, z, [0, ry, 0]);
-    G.put(g, G.box(0.9, 0.08, 0.07), C.gold, x, y, z, [0, ry, 0]);
+    G.put(g, G.box(1.1, 2.0, 0.05, 't'), T, x, y, z, [0, ry, 0]);
+    G.put(g, G.box(1.1, 0.1, 0.08), C.gold, x, y, z, [0, ry, 0]);
   };
   fl(-1.35, 2.9, 2.05, 0); fl(1.35, 2.9, 2.05, 0);
-  banner(g, tc, 0, 6.9, 0, 1.0, 0.8, 0);
+  banner(g, tc, 0, 6.9, 0, 1.3, 1.0, 0);
+  for (const [x, z] of [[1.7, 1.7], [-1.7, 1.7], [1.7, -1.7], [-1.7, -1.7]]) G.put(g, G.box(0.5, 0.9, 0.04, 't'), T, x, 4.0, z + (z > 0 ? 0.62 : -0.62));
   return { height: 8.0 };
 }
 
@@ -58,7 +59,8 @@ function barracks(tc, g) {
     G.put(g, G.cyl(0.015, 0.015, 1.3, 4, 'b'), C.wood, -0.5 + i * 0.25, 0.1, 1.55, [0.2, 0, 0]);
     G.put(g, G.pyramid(0.07, 0.15, 0.03), C.iron, -0.5 + i * 0.25, 1.38, 1.62);
   }
-  G.put(g, G.box(0.9, 0.8, 0.06, 'b'), T, -1.2, 0.4, 1.17);
+  G.put(g, G.box(1.1, 1.0, 0.06, 'b'), T, -1.2, 0.4, 1.17);
+  G.put(g, G.box(3.4, 0.5, 0.05, 'b'), T, 0, 2.55, 1.16);
   banner(g, tc, 1.5, 3.8, 0.9, 1.1, 0.6, 0);
   return { height: 4.6 };
 }
@@ -68,7 +70,7 @@ function farm(tc, g) {
   // fenced field (left/front) with crop rows
   G.put(g, G.box(2.7, 0.08, 1.2, 'b'), C.dirt, 0, 0, 0.85);
   for (let i = 0; i < 6; i++) {
-    G.put(g, G.box(2.4, 0.18 + (i % 2) * 0.05, 0.14, 'b'), getMat(i % 2 ? 0xd8b838 : 0x9ac040), 0, 0.06, 0.4 + i * 0.19);
+    G.put(g, G.box(2.4, 0.18 + (i % 2) * 0.05, 0.14, 'b'), getMat(i % 2 ? 0xf0c030 : 0x7ad030), 0, 0.06, 0.4 + i * 0.19);
   }
   for (let i = 0; i < 8; i++) { const x = -1.4 + i * 0.4; G.put(g, G.box(0.07, 0.5, 0.07, 'b'), C.woodD, x, 0, 1.45); }
   G.put(g, G.box(2.9, 0.06, 0.05), C.wood, 0, 0.35, 1.45); G.put(g, G.box(2.9, 0.06, 0.05), C.wood, 0, 0.2, 1.45);
@@ -91,7 +93,7 @@ function farm(tc, g) {
 }
 
 function sanctum(tc, g) {
-  const T = teamMat(tc), W = getMat(0xf0eee8), WD = getMat(0xd0ccc4);
+  const T = teamMat(tc), W = C.white, WD = C.stoneL;
   G.put(g, G.cyl(1.85, 1.95, 0.35, 8, 'b'), C.stoneD, 0, 0);
   G.put(g, G.cyl(1.55, 1.7, 3.2, 8, 'b'), W, 0, 0.3);
   for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * Math.PI * 2; G.put(g, G.box(0.18, 3.3, 0.18, 'b'), WD, Math.sin(a) * 1.62, 0.3, Math.cos(a) * 1.62, [0, a, 0]); }
@@ -130,8 +132,8 @@ function tower(tc, g) {
   G.put(g, G.box(0.5, 0.9, 0.1, 'b'), C.door, 0, 0.4, 0.84);
   G.put(g, G.cyl(0.83, 0.83, 0.1, 8, 'b'), C.gold, 0, 1.9);
   // team banner hanging below the parapet + flag on top
-  G.put(g, G.box(0.5, 1.0, 0.05, 't'), teamMat(tc), 0, 4.2, 0.92);
-  banner(g, tc, 0, 4.9, 0, 1.0, 0.6, 0);
+  G.put(g, G.box(0.8, 1.7, 0.05, 't'), teamMat(tc), 0, 4.3, 0.92);
+  banner(g, tc, 0, 4.9, 0, 1.3, 0.8, 0);
   return { height: 6.4 };
 }
 

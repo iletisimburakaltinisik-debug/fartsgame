@@ -381,9 +381,9 @@ export function warhammer(headMat = M.steel) {
   const g = new THREE.Group();
   G.put(g, G.cyl(0.04, 0.045, 1.3, 6), M.woodD, 0, 0.3, 0);
   G.put(g, G.sphere(0.07, 5, 4), M.gold, 0, -0.38, 0);
-  G.put(g, G.box(0.3, 0.3, 0.6), headMat, 0, 0.98, 0);
-  G.put(g, G.box(0.33, 0.07, 0.64), M.gold, 0, 1.15, 0);
-  G.put(g, G.box(0.33, 0.07, 0.64), M.gold, 0, 0.81, 0);
+  G.put(g, G.box(0.24, 0.24, 0.42), headMat, 0, 0.98, 0);
+  G.put(g, G.box(0.27, 0.06, 0.45), M.gold, 0, 1.12, 0);
+  G.put(g, G.box(0.27, 0.06, 0.45), M.gold, 0, 0.84, 0);
   G.put(g, G.cone(0.08, 0.28, 5, 'b'), M.gold, 0, 1.12, 0);
   return g;
 }

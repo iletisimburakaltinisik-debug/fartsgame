@@ -23,6 +23,9 @@ const FALLBACK_STRIDE = {
   'mounted:horse': 5.9, 'mounted:wolf': 4.25,
 };
 
+// Art bible heights for non-hero orcs (the stocky bulky rig defaults to 1.8 m).
+const ORC_HEIGHT = { orc_worker: 1.7, orc_thrower: 1.85, orc_brute: 2.0, orc_shaman: 2.0 };
+
 function strideFor(rig, v) {
   try {
     const s = animStrideSpeed(rig, v.attackStyle);
@@ -36,6 +39,7 @@ export function buildUnitModel(unitTypeId, teamColor = 0x2a6fdb) {
   const fn = UNIT_BUILDERS[unitTypeId];
   if (!v || !fn) throw new Error(`buildUnitModel: unknown unit "${unitTypeId}"`);
   const opts = { build: v.build };
+  if (ORC_HEIGHT[unitTypeId]) opts.height = ORC_HEIGHT[unitTypeId];
   if (v.heightScale) {
     const base = typeof RIG.baseHeight === 'function' ? RIG.baseHeight(v.build) : 1.8;
     opts.height = base * v.heightScale;

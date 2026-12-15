@@ -1,24 +1,29 @@
 import * as THREE from 'three';
-import { getMat, glowMat, teamMat, teamDarkMat } from '../materials.js';
+import { getMat, glowMat, teamMat, teamDarkMat, PALETTES, makeMaterial } from '../materials.js';
 import * as G from '../geo.js';
 
+const PH = PALETTES.human, PO = PALETTES.orc, PU = PALETTES.undead;
 export const C = {
-  stone: getMat(0xb4b0a8), stoneD: getMat(0x8c8a88), stoneL: getMat(0xcfcbc2),
-  white: getMat(0xe8e6e0), plaster: getMat(0xdccfae), beam: getMat(0x5a3d22), wood: getMat(0x8a6238), woodD: getMat(0x5a3d22),
-  roofBlue: getMat(0x3a62b0), slate: getMat(0x6a4a42), thatch: getMat(0xcaa84e), thatchD: getMat(0xa88a38),
-  gold: getMat(0xe8c040, { metalness: 0.6, roughness: 0.35, emissive: 0x6a4a00, emissiveIntensity: 0.25 }),
-  door: getMat(0x2a1a10), dark: getMat(0x14121a), iron: getMat(0x5a5e68, { metalness: 0.4 }),
-  hide: getMat(0xa88a60), hideD: getMat(0x7a5e3c), hideR: getMat(0x8a4a30), bone: getMat(0xe6e2cc), boneD: getMat(0xb0aa90),
-  obs: getMat(0x2e2a3a), obsD: getMat(0x1e1a28), obsL: getMat(0x453e58), purple: getMat(0x3e2f52),
-  dirt: getMat(0x6a5238), grass: getMat(0x5a8a3a),
+  // human
+  stone: makeMaterial(PH.stone, 'stone'), stoneD: makeMaterial(0xb4aea0, 'stone'), stoneL: makeMaterial(0xf0ece0, 'stone'),
+  white: makeMaterial(PH.primary, 'stone'), plaster: makeMaterial(0xf0e2bc, 'matte'), beam: makeMaterial(0x7a4a26, 'wood'), wood: makeMaterial(PH.wood, 'wood'), woodD: makeMaterial(0x6a4426, 'wood'),
+  roofBlue: makeMaterial(PH.roof, 'matte'), slate: makeMaterial(PH.roof, 'matte'), thatch: makeMaterial(0xf0c850, 'matte'), thatchD: makeMaterial(0xd0a030, 'matte'),
+  gold: getMat(PH.accent, { metalness: 0.6, roughness: 0.3, emissive: 0x8a5a00, emissiveIntensity: 0.3 }),
+  door: makeMaterial(0x3a2418, 'wood'), dark: makeMaterial(0x201830, 'matte'), iron: makeMaterial(PO.metal, 'metal'),
+  // orc
+  hide: makeMaterial(0xd8b070, 'cloth'), hideD: makeMaterial(0xa87a46, 'cloth'), hideR: makeMaterial(PO.primary, 'cloth'), bone: makeMaterial(PO.tusk, 'bone'), boneD: makeMaterial(PU.boneDark, 'bone'),
+  boneY: makeMaterial(PO.accent, 'bone'), orcRoof: makeMaterial(PO.roof, 'cloth'),
+  // undead
+  obs: makeMaterial(PU.stone, 'stone'), obsD: makeMaterial(0x30284a, 'stone'), obsL: makeMaterial(0x6a6490, 'stone'), purple: makeMaterial(PU.cloth, 'cloth'), purpleRoof: makeMaterial(PU.primary, 'matte'), purpleD: makeMaterial(PU.roof, 'matte'), ivory: makeMaterial(PU.skin, 'bone'),
+  dirt: makeMaterial(0xb07838, 'matte'), grass: makeMaterial(0x4fc23a, 'matte'),
 };
 
 export function banner(parent, tc, x, y, z, h = 1.6, w = 0.7, ry = 0) {
   const g = G.group(parent, x, y, z, ry);
-  G.put(g, G.box(0.07, h + 0.2, 0.07, 'b'), C.woodD, 0, 0, 0);
+  G.put(g, G.box(0.08, h + 0.2, 0.08, 'b'), C.woodD, 0, 0, 0);
   G.put(g, G.box(w + 0.1, 0.07, 0.07), C.gold, 0, h, 0);
   const T = teamMat(tc);
-  G.put(g, G.box(w, h * 0.7, 0.04, 't'), T, 0, h - 0.04, 0.05);
+  G.put(g, G.box(w * 1.15, h * 0.8, 0.04, 't'), T, 0, h - 0.04, 0.05);
   G.put(g, G.box(w * 0.7, w * 0.7, 0.04), T, 0, h - 0.04 - h * 0.7, 0.05, [0, 0, Math.PI / 4]);
   return g;
 }
