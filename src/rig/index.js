@@ -15,8 +15,11 @@ export const RIG_PROPORTIONS = {
   humanoid: {
     normal: { height: 1.8,  ankle: 0.08, upperLeg: 0.230, lowerLeg: 0.210, spineOff: 0.030, spineLength: 0.120, chestLength: 0.150, neckLength: 0.040, headSize: 0.140,
               upperArm: 0.170, lowerArm: 0.150, hand: 0.100, foot: 0.140, shoulderWidth: 0.240, hipWidth: 0.110, torsoWidth: 0.190, torsoDepth: 0.110 },
-    bulky:  { height: 2.0,  ankle: 0.08, upperLeg: 0.205, lowerLeg: 0.190, spineOff: 0.030, spineLength: 0.120, chestLength: 0.170, neckLength: 0.030, headSize: 0.135,
-              upperArm: 0.190, lowerArm: 0.170, hand: 0.110, foot: 0.150, shoulderWidth: 0.310, hipWidth: 0.130, torsoWidth: 0.250, torsoDepth: 0.150 },
+    // STOCKY ORC (~1.8 m): short thick legs (upper+lower = 0.75x normal), wide hip
+    // stance, very wide shoulders and barrel chest, short neck, long heavy arms
+    // (hands reach about knee height at rest). Vertical fractions sum to 1.0.
+    bulky:  { height: 1.8,  ankle: 0.08, upperLeg: 0.172, lowerLeg: 0.158, spineOff: 0.030, spineLength: 0.165, chestLength: 0.245, neckLength: 0.020, headSize: 0.130,
+              upperArm: 0.255, lowerArm: 0.233, hand: 0.100, foot: 0.150, shoulderWidth: 0.360, hipWidth: 0.160, torsoWidth: 0.280, torsoDepth: 0.170 },
     thin:   { height: 1.75, ankle: 0.08, upperLeg: 0.250, lowerLeg: 0.240, spineOff: 0.025, spineLength: 0.110, chestLength: 0.130, neckLength: 0.050, headSize: 0.130,
               upperArm: 0.180, lowerArm: 0.170, hand: 0.100, foot: 0.135, shoulderWidth: 0.205, hipWidth: 0.090, torsoWidth: 0.135, torsoDepth: 0.085 },
   },
@@ -29,13 +32,38 @@ export const RIG_PROPORTIONS = {
   },
 };
 
-const HUMANOID_DEFAULT_HEIGHT = { normal: 1.8, bulky: 2.0, thin: 1.75 };
+// Base (unscaled) standing height of a humanoid build in metres. The modeler uses
+// createRig('humanoid', { build, height: baseHeight(build) * heightScale }).
+export function baseHeight(build = HUMANOID_BUILDS.NORMAL) {
+  const p = RIG_PROPORTIONS.humanoid[build];
+  if (!p) throw new Error(`Unknown humanoid build "${build}". Valid: ${Object.keys(RIG_PROPORTIONS.humanoid).join(', ')}`);
+  return p.height;
+}
+
+// Validates an optional height override (metres). undefined/null means "use the build default".
+function checkHeight(h, what = 'height') {
+  if (h === undefined || h === null) return undefined;
+  if (typeof h !== 'number' || !Number.isFinite(h) || h <= 0) {
+    throw new Error(`createRig: ${what} must be a positive number of metres, got ${h}`);
+  }
+  return h;
+}
+
+// Multiplies every number in a dims object (recursively) by f.
+function scaleDims(d, f) {
+  const o = {};
+  for (const [k, v] of Object.entries(d)) {
+    o[k] = v && typeof v === 'object' ? scaleDims(v, f) : typeof v === 'number' ? v * f : v;
+  }
+  return o;
+}
 
 // Compute humanoid local offsets + dims for a build. Pure maths (no THREE objects).
+// Every length (bones, widths, dims) is a fraction of H, so `height` scales all of them.
 function humanoidSpec(build = 'normal', height) {
   const p = RIG_PROPORTIONS.humanoid[build];
   if (!p) throw new Error(`Unknown humanoid build "${build}". Valid: ${Object.keys(RIG_PROPORTIONS.humanoid).join(', ')}`);
-  const H = height ?? p.height;
+  const H = checkHeight(height) ?? p.height;
   const raw = p.ankle + p.upperLeg + p.lowerLeg + p.spineOff + p.spineLength + p.chestLength + p.neckLength + p.headSize;
   const s = H / raw;
   const d = {};
@@ -142,13 +170,21 @@ export function createRig(type, options = {}) {
     }
     // rider pelvis sits on the saddle: hips offset from saddle is just a small lift
     offsets[RIDER_PREFIX + 'hips'] = [0, q.p.riderLift, 0];
-    const { bones, ordered } = makeBones(list, offsets);
-    const dims = {
+    let dims = {
       ...r.dims,
       height: Math.max(q.dims.headTop, q.dims.saddleHeight + q.p.riderLift + r.dims.height - r.dims.hipHeight),
       mount: q.dims,
       rider: { ...r.dims, height: r.dims.height },
     };
+    // options.height (optional) scales the WHOLE mounted rig uniformly: mount, rider and every dim.
+    const H = checkHeight(options.height);
+    if (H !== undefined) {
+      const f = H / dims.height;
+      for (const k of Object.keys(offsets)) offsets[k] = offsets[k].map((v) => v * f);
+      dims = scaleDims(dims, f);
+      dims.height = H;
+    }
+    const { bones, ordered } = makeBones(list, offsets);
     return finish('mounted', options, bones, ordered, dims);
   }
   throw new Error(`Unknown rig type "${type}". Valid: humanoid, mounted`);
