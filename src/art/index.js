@@ -1,6 +1,8 @@
 // Art direction module (owner: art director). See docs/ART_BIBLE.md.
 // Node-safe: no DOM access at import time or inside setupScene.
 import * as THREE from 'three';
+import { getTexture } from './textures.js';
+export { getTexture, TEXTURE_KINDS } from './textures.js';
 
 // ---------------------------------------------------------------------------
 // Palettes (vivid). All colours are 0xRRGGBB numbers.
@@ -143,32 +145,74 @@ export function applyUITheme(root) {   // browser only
 }
 
 // ---------------------------------------------------------------------------
-// Materials
+// Materials (Phase 6: smooth, textured)
 // ---------------------------------------------------------------------------
+// map: texture kind used for colour/normal/roughness (null = untextured).
+// physical: MeshPhysicalMaterial with clearcoat (metal, gems, polished armour).
 const KINDS = {
-  matte: { roughness: 0.85, metalness: 0.0 },
-  metal: { roughness: 0.32, metalness: 0.75 },
-  cloth: { roughness: 0.95, metalness: 0.0 },
-  skin:  { roughness: 0.7,  metalness: 0.0 },
-  glow:  { roughness: 0.4,  metalness: 0.0, emissive: 1.0 },
-  bone:  { roughness: 0.6,  metalness: 0.0, emissive: 0.12 },
-  stone: { roughness: 0.95, metalness: 0.0 },
-  wood:  { roughness: 0.9,  metalness: 0.0 },
+  matte:   { roughness: 0.85, metalness: 0.0,  map: 'noise',   bump: 0.35 },
+  metal:   { roughness: 0.34, metalness: 0.85, map: 'metal',   bump: 0.5, physical: { clearcoat: 0.35, clearcoatRoughness: 0.28 } },
+  cloth:   { roughness: 0.95, metalness: 0.0,  map: 'fabric',  bump: 0.8, sheen: 0.4 },
+  leather: { roughness: 0.62, metalness: 0.0,  map: 'leather', bump: 0.9 },
+  skin:    { roughness: 0.62, metalness: 0.0,  map: 'skin',    bump: 0.5, sheen: 0.25 },
+  glow:    { roughness: 0.4,  metalness: 0.0,  map: null,      emissive: 2.2 },   // >1 so bloom (threshold ~1.35) catches it
+  bone:    { roughness: 0.6,  metalness: 0.0,  map: 'bone',    bump: 0.7, emissive: 0.1 },
+  stone:   { roughness: 0.92, metalness: 0.0,  map: 'stone',   bump: 1.0 },
+  wood:    { roughness: 0.82, metalness: 0.0,  map: 'wood',    bump: 0.8 },
+  fur:     { roughness: 0.92, metalness: 0.0,  map: 'fur',     bump: 0.8 },
+  bark:    { roughness: 0.95, metalness: 0.0,  map: 'bark',    bump: 1.1 },
+  grass:   { roughness: 0.9,  metalness: 0.0,  map: 'grass',   bump: 0.6 },
+  dirt:    { roughness: 0.96, metalness: 0.0,  map: 'dirt',    bump: 0.8 },
+  rock:    { roughness: 0.9,  metalness: 0.0,  map: 'rock',    bump: 1.2 },
+  gem:     { roughness: 0.12, metalness: 0.0,  map: null,      emissive: 0.6, physical: { clearcoat: 1.0, clearcoatRoughness: 0.05 } },
 };
 const matCache = new Map();
 
-export function makeMaterial(color, kind = 'matte') {
-  const key = `${color}|${kind}`;
+/**
+ * makeMaterial(color, kind = 'matte', opts?) -> cached smooth material.
+ * opts: { repeat: n | [u, v] (texture tiling; world-scale detail), emissive: intensity (colour = base colour)
+ *         or { color, intensity }, roughness, metalness, normalScale, textured: false, side, transparent, opacity }
+ * Models without UVs still work (the maps are near-neutral multipliers).
+ */
+export function makeMaterial(color, kind = 'matte', opts = {}) {
+  const key = `${color}|${kind}|${Object.keys(opts).length ? JSON.stringify(opts) : ''}`;
   let m = matCache.get(key);
   if (m) return m;
   const k = KINDS[kind] || KINDS.matte;
-  m = new THREE.MeshStandardMaterial({ color, roughness: k.roughness, metalness: k.metalness, flatShading: true });
-  if (k.emissive) { m.emissive = new THREE.Color(color); m.emissiveIntensity = k.emissive; }
+  const params = {
+    color,
+    roughness: opts.roughness ?? k.roughness,
+    metalness: opts.metalness ?? k.metalness,
+    flatShading: false,
+  };
+  if (opts.side !== undefined) params.side = opts.side;
+  if (opts.transparent) { params.transparent = true; params.opacity = opts.opacity ?? 1; }
+  const physical = !!k.physical;
+  if (physical) Object.assign(params, k.physical);
+  if (k.sheen && !physical) { /* sheen only exists on Physical: use it for cloth/skin */ }
+  const usePhysical = physical || !!k.sheen;
+  m = usePhysical ? new THREE.MeshPhysicalMaterial(params) : new THREE.MeshStandardMaterial(params);
+  if (k.sheen) { m.sheen = k.sheen; m.sheenRoughness = 0.7; m.sheenColor = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.5); }
+  if (k.map && opts.textured !== false) {
+    const t = { repeat: opts.repeat };
+    m.map = getTexture(k.map, t);
+    m.normalMap = getTexture(k.map + '_normal', t);
+    m.normalScale = new THREE.Vector2(1, 1).multiplyScalar(opts.normalScale ?? k.bump ?? 0.6);
+    m.roughnessMap = getTexture(k.map + '_rough', t);
+  }
+  const em = opts.emissive ?? k.emissive;
+  if (em) {
+    const ec = typeof em === 'object' ? em.color : color;
+    m.emissive = new THREE.Color(ec);
+    m.emissiveIntensity = typeof em === 'object' ? (em.intensity ?? 1) : em;
+  }
   m.userData.shared = true;
   m.userData.kind = kind;
   matCache.set(key, m);
   return m;
 }
+
+export const MATERIAL_KINDS = Object.keys(KINDS);
 
 // ---------------------------------------------------------------------------
 // Lighting values (also documented in ART_BIBLE.md)

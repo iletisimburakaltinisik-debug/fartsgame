@@ -1,6 +1,46 @@
-# Bannerfall Art Bible (art director)
+# Bannerfall Art Bible v2 (art director)
+
+> v2 (Phase 6) replaces the low-poly rules: see section 0. Sections 1-8 (palettes, proportions, animation, terrain, lighting, UI) remain valid except where section 0 overrides them (flat shading, no textures, polygon budgets).
 
 Code lives in `src/art/index.js` (PALETTES, TEAM_COLORS_VIVID, TERRAIN, UI_THEME, LIGHTING, setupScene, makeMaterial, applyUITheme). Hex values below match the code; import them, do not retype.
+
+## 0. Phase 6 style: detailed, smooth, stylised high fantasy
+No polygon men. Hand-painted-feeling, rounded, richly layered characters lit with soft AO. Palettes stay vivid; the surface gets detail.
+
+**Geometry**
+* No visible facets: `flatShading: false`, smooth normals everywhere, hard edges only via bevels (armour plates, blades, crenellations).
+* Segment counts: limb/torso lathe or capsule 16-24 radial x 8-12 rings per bone span; head sphere 32x24; hands 12x8 per finger-block (mitten + thumb); weapon shafts 10-12 radial; blades have a 0.01 m bevel; round shields 32 radial; buildings: towers 24 radial, arches 16 segments, roof tiles as displaced strips, not boxes.
+* Budgets: unit 6-12k tris (hero 14k, mount 10k), <= 6 draw calls (merge per material); building 15-30k tris, <= 12 draw calls; prop (tree/rock) <= 1.5k tris, one mesh per part (instanced by the game). Ground-level LODs are the engineer's call.
+* Silhouette first: proportions of sections 3 stay (orc x1.55 torso etc.), but add secondary forms: brow ridge, cheek, jaw, shoulder pads, belt, bracers, boots with cuffs, cloth folds as sculpted bumps (displace 0.01-0.03 m).
+
+**Faces** (every humanoid, readable at close zoom): eyes = white sclera sphere r 0.018 + coloured iris + black pupil + tiny specular (glow kind for undead/casters); brows = 2 bevelled capsules angled by mood (orc 25 deg angry, human 8 deg, undead none/sunken sockets); nose wedge or snout; mouth line with lip ridge; orc lower tusks 0.10 m + teeth row; undead skull with jaw (`jaw` bone), exposed teeth, empty sockets with ghost-green glow r 0.02. Eye distance = 0.38 x head width. Ears: human round, orc long pointed 0.12 m.
+
+**Layering** (inner to outer, each its own thin shell 0.01-0.03 m off the one below, skinned): skin -> undercloth (tunic/loincloth) -> armour/leather -> belt, straps, pouches -> tabard/cape/robe (team colour, uses cape_/tabard_ bones) -> trim and gold accents -> worn props. Team colour only on the outermost cloth layer (>= 20% of visible surface).
+
+**Material kinds and maps** (`makeMaterial(color, kind, opts)`, textures from `getTexture(kind)`; every map is a procedural 256-512 px tileable DataTexture, with `_normal` and `_rough`):
+| kind | maps | roughness / metalness | use |
+|---|---|---|---|
+| matte | noise | 0.85 / 0 | generic painted surfaces |
+| cloth | fabric (28 threads per tile) + sheen | 0.95 / 0 | tabards, robes, capes, banners |
+| leather | leather grain | 0.62 / 0 | belts, boots, straps, jerkins |
+| metal | brushed + scratches, clearcoat 0.35 | 0.34 / 0.85 | armour, blades (physical) |
+| skin | pores + blotches, sheen | 0.62 / 0 | faces, hands, orc/neutral skin |
+| bone | cracked ivory, emissive 0.1 | 0.6 / 0 | skeletons, tusks, skulls |
+| fur | strands | 0.92 / 0 | wolves, pelts, beards |
+| stone | staggered blocks | 0.92 / 0 | walls, towers |
+| wood | planks with rings | 0.82 / 0 | beams, shields, staffs, crates |
+| bark | ridged furrows | 0.95 / 0 | tree trunks |
+| grass / dirt / rock | blades / pebbles / strata + cracks | 0.9-0.96 / 0 | terrain, cliffs, rock props |
+| glow | none, emissive 2.2 (above bloom threshold) | 0.4 / 0 | eyes, crystals, runes, orbs |
+| gem | clearcoat 1.0, emissive 0.6 | 0.12 / 0 | jewels, potions (physical) |
+`opts.repeat` sets tiling: 1-2 on units (UV 0..1 over a limb), 3-6 on buildings, 8+ on terrain. Colour maps are near-neutral luminance multipliers, so the palette colour stays true; never tint colours to fake detail. Keep UVs on custom geometry (cylindrical/box mapped); parts without UVs just look slightly flatter.
+
+**Wear and storytelling**: metal gets darker vertex-colour edges (-15% in crevices) and rust/orange on orc and undead metal; cloth fades toward the hem (-12%) and gets dirt on the lower 20%; leather darkens at straps; stone gets moss (62b83a) on the lowest and top faces of neutral/orc buildings; wood is weathered at the ends. Faction wear: human clean and polished, orc battered and patched, undead corroded and torn. Every unit has >= 3 distinct materials.
+
+**Lighting and post** (src/art/postfx.js): sun + hemi + fill as section 6, then ambient occlusion (GTAO, radius 1.3 m) grounds feet, armour layers and wall bases; bloom (threshold 1.35, strength 0.7) only fires on emissive `glow` and gems, so keep ordinary surfaces below 1.2 linear and give magic >= 2.0 emissive; colour grade: saturation x1.12, contrast x1.06, cool shadows / warm highlights, 28% vignette; SMAA. Quality: high = AO 16 samples + bloom + SMAA; medium = AO 8 samples + bloom + SMAA; low = none of them, 4x MSAA only.
+
+**Do / Don't (v2)**: Do round every silhouette, add a face, layer cloth over armour over skin, use roughness variation, keep AO-friendly gaps (arms 0.02 m off the torso). Don't: use flat shading, leave a unit single-material, put emissive >1 on anything that is not magic (it will bloom), use thin 1-pixel details that shimmer at RTS zoom (min feature 0.02 m), or exceed the budgets.
+
 
 ## 1. Identity
 Cheerful, saturated, hand-painted-feeling high fantasy. Chunky exaggerated shapes, flat-shaded low poly, warm gold sun + cool sky fill, tinted (violet-blue) shadows, never black or grey mud. Readable at RTS zoom: silhouette first, then team colour, then detail.
