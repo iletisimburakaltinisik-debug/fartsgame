@@ -98,3 +98,31 @@ src/models/buildings/*.js   src/models/props.js   src/models/projectiles.js
   bandit, ogre, golem using the NEUTRAL palette.
 * **Items**: `buildItemModel(itemId)` for every `ITEM_VISUALS` entry — small
   (~0.4–0.6 m) readable pickup on y = 0 with emissive glint in the item colour.
+
+## Phase 6 — detailed, smooth, skinned characters (REPLACES low-poly style)
+
+The user does NOT want blocky "polygon men". Rebuild every unit:
+
+* **Smooth**: `flatShading: false` everywhere, round silhouettes (≥ 16 radial
+  segments on limbs/torso, ≥ 24 on heads), no visible facets.
+* **Organic body**: build ONE continuous body per character in rest pose
+  (torso, limbs, neck, head merged; use capsules/lathes + sculpting helpers
+  that push/pull vertices: bulge muscles, taper wrists/ankles, pecs, belly,
+  shoulder caps, knuckles), then `skinGeometry(rig, geo)` → SkinnedMesh.
+* **Face**: brow ridge, eye sockets with eyes (whites + iris, or glowing for
+  undead), nose, mouth line / jaw on the `jaw` bone, ears; orcs: underbite
+  with tusks, heavy brows; humans: beards/hair volumes; undead: skull detail.
+* **Clothing & armour layers**: tabards, robes, capes skinned to the cloth
+  chains (`opts.cloth`), belts with buckles, bevelled armour plates (rigid on
+  bones), rivets, trims, straps, pouches. Hands as mitts with a thumb (fists).
+* **Materials**: `makeMaterial(color, kind)` from src/art now carries
+  procedural detail/normal maps — use the right kind (skin, leather, metal,
+  fabric, fur, bone, wood, stone).
+* **Budget**: ~6–12k tris per infantry unit (heroes up to 18k, mounts +8k),
+  ≤ 6 draw calls per unit (merge geometry per material before skinning).
+  Optional LOD: `model.lod = { far: Object3D }` for distant rendering.
+* **Buildings & props**: same smooth, detailed language — bevelled stone
+  blocks, shingles/thatch volumes, timber beams with end-grain, carved
+  details, stairs, doors with hinges; trees with layered foliage clusters;
+  use textures from src/art.
+* `npm run check` WARN lines for SkinnedMesh / flatShading must disappear.

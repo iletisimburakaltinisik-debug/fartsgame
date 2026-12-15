@@ -90,3 +90,21 @@ Follow `docs/ART_BIBLE.md` animation notes and fix every `[animator]` item in
   engineer plays it on level-up). Optional `cast` for heroes reuses the style.
 * The terrain now has slopes: walk clips stay the same (the game tilts nothing),
   but avoid feet going below y = 0 in rest-space.
+
+## Phase 6 — smooth, alive animation
+
+* Smoothness: more keys with eased timing (anticipation, follow-through,
+  overlapping action), `InterpolateSmooth` on quaternion-friendly sampling
+  (bake smooth curves into dense keys if needed), crossfades 0.2–0.3 s,
+  no pops when an attack is interrupted.
+* New clip `run` (loop) for every rig; `setMoveSpeed(v)` blends idle → walk →
+  run weights continuously (synchronised phase).
+* Procedural layers inside the Animator (applied after the mixer each
+  frame): breathing on spine/chest, spring-damper secondary motion on
+  `cape_*`, `tabard_*` (and mount `tail`), reacting to velocity and turns;
+  lean into turns (`ctx.turnRate`); head look-at towards the current target;
+  additive `hit(direction)` flinch that decays; foot IK on slopes using
+  `ctx.groundAt` + the rig's `solveTwoBoneIK` (plant feet, lower hips to the
+  lower foot).
+* Jaw: orcs roar on attack/levelup, undead clack; keep it subtle in idle.
+* Everything must stay cheap: procedural layers ≤ 0.05 ms per unit.

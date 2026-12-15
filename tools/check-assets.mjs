@@ -4,11 +4,13 @@
 import * as THREE from 'three';
 import * as C from '../src/contracts.js';
 
-let pass = 0, fail = 0, skip = 0;
+let pass = 0, fail = 0, skip = 0, warnN = 0;
 const out = (tag, msg) => console.log(`${tag.padEnd(4)} ${msg}`);
 const ok = (m) => { pass++; out('PASS', m); };
 const bad = (m) => { fail++; out('FAIL', m); };
 const skp = (m) => { skip++; out('SKIP', m); };
+const warn = (m) => { warnN++; out('WARN', m); };
+const SOFT_ANIMS = ['run']; // phase 6 targets: WARN until built
 
 async function load(path) {
   try { return await import(path); }
@@ -81,6 +83,7 @@ else if (rigMod) {
 // ---------------- anim ----------------
 console.log('\n== anim (src/anim/index.js) ==');
 const animMod = await load('../src/anim/index.js');
+const softMissing = new Set();
 if (animMod === null) skp('src/anim/index.js not written yet');
 else if (animMod) {
   for (const f of ['createAnimator', 'getClips'])
@@ -96,7 +99,7 @@ else if (animMod) {
         const problems = [];
         for (const name of Object.values(C.ANIMS)) {
           const clip = clips[name];
-          if (!(clip instanceof THREE.AnimationClip)) { problems.push(`no ${name}`); continue; }
+          if (!(clip instanceof THREE.AnimationClip)) { if (SOFT_ANIMS.includes(name)) softMissing.add(name); else problems.push(`no ${name}`); continue; }
           if (!(clip.duration > 0)) problems.push(`${name} duration ${clip.duration}`);
           for (const tr of clip.tracks) {
             const [node, prop] = tr.name.split('.');
@@ -112,9 +115,12 @@ else if (animMod) {
   }
 }
 
+if (softMissing.size) warn(`anim clips not built yet (phase 6): ${[...softMissing].join(', ')}`);
+
 // ---------------- models ----------------
 console.log('\n== models (src/models/index.js) ==');
 const modMod = await load('../src/models/index.js');
+const skinnedMissing = [], flatUnits = [];
 if (modMod === null) skp('src/models/index.js not written yet');
 else if (modMod) {
   for (const f of ['buildUnitModel', 'buildBuildingModel', 'buildPropModel', 'buildProjectileModel', 'disposeModel'])
@@ -134,6 +140,11 @@ else if (modMod) {
     const [meshes, tris] = m.root ? countTris(m.root) : [0, 0];
     if (meshes === 0) errs.push('no meshes');
     errs.length ? bad(`unit ${id}: bad ${errs.join(', ')}`) : ok(`unit ${id} (${meshes} meshes, ${tris} tris)`);
+    if (m.root) {
+      let skinned = 0, flat = 0; m.root.traverse((c) => { if (c.isSkinnedMesh) skinned++; const mats = c.material ? [].concat(c.material) : []; if (mats.some((x) => x.flatShading)) flat++; });
+      if (!skinned) skinnedMissing.push(id);
+      if (flat) flatUnits.push(id);
+    }
     if (animMod?.createAnimator && m.root) {
       const a = tryRun(`createAnimator ${id}`, () => animMod.createAnimator(m));
       if (a) {
@@ -145,6 +156,8 @@ else if (modMod) {
       }
     }
   }
+  if (skinnedMissing.length) warn(`phase 6: units without SkinnedMesh: ${skinnedMissing.length}/${Object.keys(C.UNIT_VISUALS).length}`);
+  if (flatUnits.length) warn(`phase 6: units still using flatShading materials: ${flatUnits.length}`);
   for (const [id, v] of Object.entries(C.BUILDING_VISUALS)) {
     const b = tryRun(`buildBuildingModel ${id}`, () => modMod.buildBuildingModel(id, C.TEAM_COLORS[1]));
     if (!b) continue;
@@ -200,5 +213,35 @@ else if (artMod) {
   }
 }
 
-console.log(`\n${pass} pass, ${fail} fail, ${skip} skip`);
+// ---------------- phase 6: rig/art/vfx additions ----------------
+console.log('\n== phase 6 additions ==');
+if (rigMod) for (const f of ['skinGeometry', 'solveTwoBoneIK', 'getRagdollSpec'])
+  typeof rigMod[f] === 'function' ? ok(`rig exports ${f}`) : warn(`rig ${f} not written yet`);
+if (artMod) {
+  if (typeof artMod.getTexture !== 'function') warn('art getTexture not written yet');
+  else for (const k of ['noise', 'fabric', 'metal', 'stone', 'skin', 'stone_normal']) {
+    const t = tryRun(`getTexture ${k}`, () => artMod.getTexture(k));
+    if (t) t.isDataTexture && t === artMod.getTexture(k) ? ok(`texture ${k} (cached DataTexture)`) : bad(`getTexture ${k} must return a cached DataTexture`);
+  }
+}
+const vfxMod = await load('../src/vfx/index.js');
+if (vfxMod === null) warn('src/vfx/index.js not written yet');
+else if (vfxMod) {
+  if (typeof vfxMod.createVFX !== 'function') bad('vfx missing createVFX');
+  else {
+    const scene = new THREE.Scene();
+    const vfx = tryRun('createVFX in Node', () => vfxMod.createVFX(scene, { quality: 'low' }));
+    if (vfx) {
+      const missing = [];
+      for (const id of C.VFX_EFFECTS) {
+        const r = tryRun(`vfx.spawn ${id}`, () => { vfx.spawn(id, { position: new THREE.Vector3(1, 0, 1), target: new THREE.Vector3(4, 0, 4) }); return true; });
+        if (!r) missing.push(id);
+      }
+      tryRun('vfx.update', () => { for (let i = 0; i < 30; i++) vfx.update(1 / 30); return true; }) && ok('vfx update 1 s');
+      missing.length ? bad(`vfx effects failing: ${missing.join(', ')}`) : ok(`vfx spawns all ${C.VFX_EFFECTS.length} effects`);
+    }
+  }
+}
+
+console.log(`\n${pass} pass, ${fail} fail, ${skip} skip, ${warnN} warn`);
 process.exit(fail ? 1 : 0);

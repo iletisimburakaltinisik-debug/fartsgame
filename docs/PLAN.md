@@ -47,6 +47,7 @@ game spawns unit -> models.buildUnitModel(typeId, teamColor)
 |------|-------|------|-------|
 | Lead / manager | main session (plans, reviews, commits — writes no game code) | `src/contracts.js`, `tools/`, `docs/`, `.claude/` | — |
 | Game-core engineer | `rts-engineer` (sonnet) | `src/game/`, `src/main.js`, `index.html` | `rts-game-core` |
+| VFX artist | `rts-vfx-artist` (sonnet) | `src/vfx/`, `vfx.html` | `rts-vfx` |
 | Art director | `rts-art-director` (sonnet) | `src/art/`, `docs/ART_BIBLE.md`, `docs/ART_REVIEW.md` | `rts-art-direction` |
 | Rigger (skeleton) | `rts-rigger` (haiku) | `src/rig/`, `src/viewer/`, `viewer.html` | `rts-rigging` |
 | Modeler | `rts-modeler` (sonnet) | `src/models/` | `rts-modeling` |
@@ -65,7 +66,33 @@ Everyone also loads `rts-team-workflow` (file ownership, contract, testing).
      construction, training, combat, projectiles, AI, HUD, minimap.
 3. **Integration** ✅ (engineer) — swap placeholder capsules for real models, sync attack hits with `hitTime`.
 4. **Polish** — balance, effects, sounds (WebAudio, procedural), performance.
-5. **Art & depth pass** (current) — see "Phase 5" below.
+5. **Art & depth pass** ✅
+6. **Detail & technology** (current) — see "Phase 6" below.
+
+## Phase 6 — detailed smooth characters, VFX, AO, physics, fog of war
+
+The user does not want low-poly "polygon men": every unit becomes a smooth,
+detailed, skinned character with faces, layered clothing and procedural
+textures; animation becomes smooth with procedural secondary motion and foot
+IK; a new **VFX artist** builds a real particle/trail/decal system; the game
+gets ambient occlusion + bloom post-processing, a Rapier physics engine
+(ragdolls, debris, falling trees) and fog of war. No audio yet.
+
+| Wave | Who (model) | Task |
+|------|-------------|------|
+| A | art director (sonnet) | ART_BIBLE v2, procedural DataTextures, smooth materials, postfx.js (AO, bloom, AA) |
+| A | rigger (sonnet) | jaw/cape/tabard bones, skinGeometry auto-weights, two-bone IK, ragdoll spec |
+| A | VFX artist (sonnet) | src/vfx: all VFX_EFFECTS, demo page |
+| A | engineer (sonnet) | recipe 22 fog of war, 23 physics (Rapier) |
+| B | modeler ×2 (sonnet) | detailed skinned units: (1) human + orc, (2) undead + neutral + mounts |
+| B | modeler (sonnet) | buildings, props, items in the detailed style |
+| B | animator (sonnet) | smooth clips, run, procedural layers, foot IK, hit flinch |
+| B | engineer (sonnet) | recipes 24–26: post-FX, VFX hookup, smooth movement |
+| C | art director + fixers (haiku/sonnet by size) | review and fix-ups |
+
+At most 4 agents run at once (usage limits).
+
+Previous: 5. **Art & depth pass** — see "Phase 5" below.
 
 ## Phase 5 — art director, elevation, heroes, inventory
 

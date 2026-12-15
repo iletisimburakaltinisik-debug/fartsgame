@@ -23,6 +23,7 @@ code. Read these first, every time:
 | Folder | Owner |
 |--------|-------|
 | `src/art/`, `docs/ART_BIBLE.md`, `docs/ART_REVIEW.md` | art director |
+| `src/vfx/`, `vfx.html` | VFX artist |
 | `src/rig/`, `src/viewer/`, `viewer.html` | rigger |
 | `src/models/` | modeler |
 | `src/anim/` | animator |
@@ -41,7 +42,8 @@ short entry in `docs/TEAM_NOTES.md` (append only, prefix with your role).
   functions that the viewer/game call in the browser.
 * Each folder exposes its public API from `index.js` exactly as the contract
   says. Extra helpers are fine.
-* Procedural only: no textures/assets from the internet, no canvas textures.
+* Procedural only: no textures/assets from the internet, no canvas textures
+  (procedural `THREE.DataTexture`s are fine — they are Node-safe).
   Builders (`createRig`, `buildUnitModel`, `getClips`…) are called in Node by
   the check, so they must never touch `document`/`window`. Use vertex colours,
   materials and geometry for detail.
@@ -54,7 +56,7 @@ short entry in `docs/TEAM_NOTES.md` (append only, prefix with your role).
   reported as SKIP, not failures. Fix every FAIL in your area.
 * Visual check: `viewer.html` (built by the rigger). Each member has its own
   dev-server port so servers do not clash: lead 5199, rigger 5201, modeler
-  5202, animator 5203, engineer 5204, art director 5205. Start `npx vite --port <yours> --strictPort &` once, then screenshot with Playwright (Chromium is
+  5202, animator 5203, engineer 5204, art director 5205, VFX artist 5206. Start `npx vite --port <yours> --strictPort &` once, then screenshot with Playwright (Chromium is
   pre-installed; `require('playwright')` works, never run `playwright install`):
 
   ```js

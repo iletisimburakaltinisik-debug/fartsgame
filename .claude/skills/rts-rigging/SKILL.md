@@ -85,3 +85,31 @@ frame is rendered set `window.__viewerReady = true` (screenshot tool waits for i
 * Screenshot `viewer.html?gallery=rigs&skeleton=1&cam=front` and
   `viewer.html?rig=mounted&mount=horse&cam=side&skeleton=1`; verify the
   proportions look like a person / a horse with rider, feet on the ground.
+
+## Phase 6 — skinning, IK, ragdoll, secondary bones
+
+* New bones in the contract: `jaw`, `cape_0..2` (down the back from the
+  chest), `tabard_0..1` (front, from the hips). Place them sensibly per build
+  (cape starts between the shoulder blades, each link ~0.25 × height/1.8 m;
+  tabard starts at the belt front). Mounted rigs get `rider_` versions.
+* `skinGeometry(rig, geometry, opts)` — the key tool for the modeler. Input is
+  a BufferGeometry in rest pose (rig-root space). Compute weights from the
+  distance of each vertex to bone SEGMENTS (bone origin → child origin), keep
+  the 4 strongest, smooth blend over a falloff zone around each joint
+  (default ~0.08 m × build scale) so elbows/knees/shoulders/hips bend without
+  tearing or candy-wrapping; vertices behind the back below the shoulders go
+  to cape_ when `opts.cloth === 'cape'`, front skirt to tabard_ when
+  `opts.cloth === 'tabard'`; `opts.bones` restricts candidate bones (e.g. a
+  helmet-hair piece only to head). Return a `THREE.SkinnedMesh` bound with
+  `bind(rig.skeleton, identity)`, castShadow on, frustumCulled off (skinned
+  bounds), normalised weights.
+* `solveTwoBoneIK(...)` — analytic two-bone IK with pole vector, respecting
+  the rest bend direction (knees forward, elbows back), blends with a weight.
+* `getRagdollSpec(rig)` — capsules for hips, spine, chest, head, upper/lower
+  arms and legs (and mount body/legs for mounted), joint limits in radians.
+* Viewer: `skin=1` param shows weight colours for a unit's skinned meshes
+  (debug), `ik=1` demo plants feet on a tilted plane.
+* Test: bend each joint 90° in a Node script and check no vertex moves more
+  than its bone chain allows (no stretching to the origin), and screenshot
+  `viewer.html?unit=human_swordsman&anim=walk&t=0.3&cam=side` once the modeler
+  uses skinning.

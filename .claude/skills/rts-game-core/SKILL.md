@@ -131,3 +131,36 @@ Genre-like only: all names/designs are original (see `src/contracts.js`).
 21. **AI with heroes**: AI trains its hero first after the barracks, uses its
     ability, picks up items, drinks potions under 35% HP, clears a creep camp
     with its army before the first attack wave.
+
+## Phase 6 recipes (fog of war, physics, post-FX, VFX, smooth movement)
+
+22. **Fog of war**: per-player visibility grid (cell = 1 m) updated ~5×/s
+    from unit/building sight (high-ground bonus already exists); states
+    unexplored (black), explored (dim, desaturated), visible. Render with a
+    DataTexture sampled in the terrain shader (`onBeforeCompile`) with soft
+    edges (blurred texture), hide enemy units/creeps/items/projectiles
+    outside vision, show enemy buildings as last seen ("ghosts"); minimap
+    fog; the AI should not cheat more than it does now (keep it simple).
+    `?fog=0` debug param disables it.
+23. **Physics** (`src/game/physics.js`, `npm install @dimforge/rapier3d-compat`
+    — you may add this one dependency to package.json): async init, terrain
+    heightfield collider; ragdolls on death using `getRagdollSpec(rig)` (bodies
+    from bone world transforms, joints with limits, drive the bones from
+    the bodies; settle then freeze/sink after ~4 s; cap 24 active ragdolls,
+    oldest freeze first); building collapse debris (chunks from the
+    building's meshes or boxes, 3–6 s); chopped trees fall; dropped items
+    bounce; arrows stick. Purely cosmetic — gameplay must stay deterministic
+    with `?physics=0`. Fixed 60 Hz step, interpolate.
+24. **Post-FX & art**: use `createPostFX` from src/art/postfx.js (dynamic
+    import, fallback to plain render), a Graphics option in the pause menu
+    (High/Medium/Low), terrain material with the art module's textures,
+    smooth shading everywhere.
+25. **VFX**: replace the old effects with `createVFX(scene)` from src/vfx
+    (dynamic import + fallback), call `spawn` for every gameplay event in
+    `VFX_EFFECTS` (hits by faction/type, trails on projectiles, spells,
+    level-up, auras, building fire under 50 % HP, collapse, tree fall, death
+    soul, footstep dust for heavy units, miss text).
+26. **Smooth movement**: steering with acceleration/deceleration, turning
+    with angular velocity (no snapping), pass `ctx` to `animator.update(dt,
+    { groundAt, velocity, turnRate })`, call `animator.setMoveSpeed(speed)`
+    and `animator.hit(dir)` when damaged.

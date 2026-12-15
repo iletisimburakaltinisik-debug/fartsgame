@@ -64,6 +64,10 @@ export const HUMANOID_BONES = [
   ['shoulder_R', 'chest'], ['upperArm_R', 'shoulder_R'], ['lowerArm_R', 'upperArm_R'], ['hand_R', 'lowerArm_R'],
   ['upperLeg_L', 'hips'], ['lowerLeg_L', 'upperLeg_L'], ['foot_L', 'lowerLeg_L'],
   ['upperLeg_R', 'hips'], ['lowerLeg_R', 'upperLeg_R'], ['foot_R', 'lowerLeg_R'],
+  // Phase 6: secondary-motion and face bones (rest identity like all others)
+  ['jaw', 'head'],                                   // mouth open / roar
+  ['cape_0', 'chest'], ['cape_1', 'cape_0'], ['cape_2', 'cape_1'],   // cape/cloak/tabard-back chain, hangs down the back
+  ['tabard_0', 'hips'], ['tabard_1', 'tabard_0'],    // front cloth/loincloth/robe-front chain
 ];
 
 // Quadruped (mount) bone hierarchy. Rest: standing, legs straight down.
@@ -123,6 +127,7 @@ export const ANIMS = {
   ATTACK: 'attack', // one-shot; variant chosen by the unit's attackStyle
   WORK: 'work',     // loop; worker chopping / mining / building (hammer-like swing)
   DIE: 'die',       // one-shot, clamps on the last frame (lying on the ground)
+  RUN: 'run',       // Phase 6: loop, fast movement (mounted gallop / sprint)
   LEVELUP: 'levelup', // one-shot, hero level-up celebration (every rig); play idle afterwards
 };
 
@@ -174,8 +179,16 @@ export const ATTACK_STYLES = {
 //   buildProjectileModel(kind) -> THREE.Object3D          // points along +Z
 //   disposeModel(object3D)                                // only frees non-shared resources
 //
-// Style: stylised low-poly, flat shading (MeshStandardMaterial flatShading:true
-// or MeshLambertMaterial), simple primitives and custom BufferGeometry.
+// Style (Phase 6 — REPLACES the old low-poly rule): detailed, smooth,
+// stylised high-fantasy. NO visible polygon facets: smooth shading
+// (flatShading: false), enough segments for round silhouettes, organic shapes
+// (lathe/capsule/sculpted deformed spheres, bevelled armour plates), faces with
+// eyes/brows/nose/mouth/teeth, layered clothing and armour. Characters are
+// SKINNED: body + clothing are SkinnedMesh bound to the rig with smooth
+// weights across joints (via the rig's skinGeometry); only hard props
+// (weapons, shields, helmets, staffs) are rigid on bones. Detail comes from the
+// art module's procedural DataTextures (colour/normal/roughness) + geometry.
+// Budget per unit ~6–12k triangles, ≤ 6 draw calls (merge per material).
 // No external textures or downloaded assets. Cache geometries/materials per
 // type and share them between instances; team-coloured parts use one cached
 // material per (teamColor). Cast shadows on meshes (castShadow = true).
@@ -287,3 +300,65 @@ export const PROP_VISUALS = {
 // need flat ground under their whole footprint. Cliffs block movement; ramps
 // do not. High-ground rule: attacks from lower ground on a higher target have
 // a 25% miss chance; units on higher ground get +2 sight.
+
+// ===========================================================================
+// PHASE 6 — detail & technology (smooth skinned characters, AO, VFX, physics,
+// fog of war, smooth animation)
+// ===========================================================================
+
+// Rig API additions (RIGGER, src/rig/index.js)
+//   skinGeometry(rig, geometry, opts?) -> THREE.SkinnedMesh
+//       geometry is authored in REST pose in rig-root space; computes
+//       skinIndex/skinWeight automatically (up to 4 influences, smooth falloff
+//       across joints, cloth vertices follow cape_/tabard_ chains), binds to
+//       rig.skeleton. opts: { material, bones?: [names] to restrict, falloff }.
+//   solveTwoBoneIK(rig, upperName, lowerName, endName, targetWorld, poleWorld?)
+//       rotates the two bones so the end bone reaches the target (foot on
+//       terrain, hand on weapon). Works after the mixer has posed the rig.
+//   getRagdollSpec(rig) -> [{ bone, parent, radius, length, limits: { swing, twist } }]
+//       capsule per main bone + joint limits, used by the physics engine.
+// Mounted rigs also get rider_jaw, rider_cape_*, rider_tabard_*.
+
+// Art API additions (ART DIRECTOR, src/art/)
+//   getTexture(kind, opts?) -> cached THREE.DataTexture (Node-safe, no canvas)
+//       kinds: 'noise', 'fabric', 'leather', 'metal', 'stone', 'wood', 'skin',
+//       'bone', 'fur', 'bark', 'grass', 'dirt', 'rock', plus '<kind>_normal'.
+//   makeMaterial(color, kind, opts?) now returns SMOOTH materials with the
+//       matching detail/normal/roughness maps (flatShading false).
+//   src/art/postfx.js (browser only, NOT imported by index.js):
+//   createPostFX(renderer, scene, camera, { quality: 'high'|'medium'|'low' })
+//       -> { render(dt), setSize(w, h), setQuality(q), dispose() }
+//       ambient occlusion (GTAO/SAO), bloom for emissive glows, colour grade,
+//       anti-aliasing (SMAA/FXAA). 'low' = no AO.
+
+// VFX API (VFX ARTIST, src/vfx/index.js) — Node-safe to import & construct
+//   createVFX(scene, { quality }) -> VFX
+//   VFX.spawn(effectId, params) -> handle   params: { position, target?, color?, scale?, follow?: Object3D, duration? }
+//   VFX.update(dt, camera?)   VFX.stop(handle)   VFX.dispose()
+export const VFX_EFFECTS = [
+  'hit_spark', 'hit_blood', 'hit_bone', 'dust_puff', 'footstep_dust',
+  'arrow_trail', 'spear_trail', 'fireball_trail', 'fireball_explode',
+  'spirit_bolt', 'chain_spark_arc', 'shadow_bolt', 'shadow_burst',
+  'flame_burst', 'raise_bones', 'rallying_strike', 'earthshaker_slam', 'soul_drain',
+  'levelup', 'heal', 'mana', 'aura_pulse', 'item_glint', 'item_pickup',
+  'building_fire', 'building_collapse', 'construction_dust', 'tree_fall',
+  'death_soul', 'selection_pulse', 'rally_flag', 'miss_text',
+];
+
+// Animator API additions (ANIMATOR, src/anim/)
+//   animator.update(dt, ctx?)  ctx: { groundAt?(x, z) -> y, worldMatrix?, velocity?: Vector3, turnRate? }
+//       smooth crossfades, procedural layers: breathing, cloth spring chains
+//       (cape_/tabard_), head look, foot IK to terrain via the rig's IK,
+//       lean into turns, speed-blended walk/run.
+//   animator.hit(direction: Vector3, strength = 1)   // additive flinch
+//   animator.setMoveSpeed(metresPerSecond)           // blends idle/walk/run
+//   ANIMS gains 'run' (loop) for fast units.
+
+// Physics (ENGINEER, src/game/physics.js) — cosmetic only, never changes
+// gameplay results. Engine: @dimforge/rapier3d-compat (WASM inlined).
+//   ragdolls on death (from getRagdollSpec), building collapse debris,
+//   chopped trees falling, dropped items bouncing, projectiles sticking,
+//   corpses settling on slopes. Terrain = heightfield collider.
+// Fog of war (ENGINEER): per-player explored/visible grid from unit/building
+//   sight, terrain darkening shader, enemy units/buildings hidden outside
+//   vision (buildings remembered as last seen), minimap fog.

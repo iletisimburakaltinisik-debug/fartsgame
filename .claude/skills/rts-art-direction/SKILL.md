@@ -58,3 +58,25 @@ Everything original; never imitate a specific game's art.
 * `npm run check` — art section all PASS.
 * Your dev-server port is 5205. Screenshot before/after with
   `VITE_PORT=5205 node tools/shot.mjs ...` and read the PNGs.
+
+## Phase 6 — detailed smooth look, textures, ambient occlusion
+
+* Update `docs/ART_BIBLE.md` to v2: the user does not want low-poly
+  "polygon men" — the target is detailed, smooth, stylised high fantasy
+  (hand-painted feel, soft gradients, rich materials). Write the new rules
+  (segment counts, material kinds and maps, face detail, layering, wear).
+* `getTexture(kind)` — Node-safe procedural `DataTexture`s (256–512 px,
+  RepeatWrapping, mipmaps, sRGB for colour maps): fBm/value noise, fabric
+  weave, leather grain, brushed metal with scratches, stone blocks/cobbles,
+  wood grain, skin pores/variation, bone, fur strands, bark, grass, dirt,
+  rock; and `<kind>_normal` maps derived from the height fields. Cache them.
+* `makeMaterial(color, kind, opts)` → smooth `MeshStandardMaterial` (or
+  `MeshPhysicalMaterial` for metal/gems with clearcoat) using those maps,
+  sensible roughness/metalness, `opts.repeat`, `opts.emissive`.
+* `src/art/postfx.js` — `createPostFX(renderer, scene, camera, {quality})`
+  using `three/examples/jsm/postprocessing` (EffectComposer, RenderPass,
+  GTAOPass (or SAOPass), UnrealBloomPass tuned only for emissive, a colour
+  grade / vignette ShaderPass, SMAAPass or FXAA, OutputPass). Quality levels
+  high/medium/low (low = no AO, no bloom). Not imported by index.js.
+* Terrain: textured grass/dirt/rock blend (the engineer uses your
+  textures + `TERRAIN`), richer foliage colours.
