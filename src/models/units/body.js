@@ -32,7 +32,7 @@ export function restPos(rig, name) {
 // Kit: collects skinned geometry per surface bucket and builds the SkinnedMeshes
 // ---------------------------------------------------------------------------
 const DUMMY = new THREE.MeshBasicMaterial();
-const ALIAS = { eyes: 'skin', bone: 'skin', fur: 'leather', wood: 'leather' };   // merge rare kinds into the main ones: <= 6 draw calls
+const ALIAS = { eyes: 'skin', bone: 'skin', wood: 'leather' };   // merge rare kinds into the main ones: <= 6 draw calls
 const BUCKETS = {
   skin: () => vcMaterial('skin'),
   cloth: () => vcMaterial('cloth', { side: THREE.DoubleSide }),
@@ -300,6 +300,8 @@ export function createBody(kit, prof, cfg = {}) {
     // built for an ankle at y = ankleHeight; riders' ankle bone sits higher, so lift the boot onto the real bone
     const dy = A.y - ah;
     if (Math.abs(dy) > 1e-6) geo.translate(0, dy, 0);
+    // standing units: plant the lowest point of the foot on the ground (y = 0). Riders keep their authored height (stirrups).
+    if (!kit.prefix) { geo.computeBoundingBox(); geo.translate(0, -geo.boundingBox.min.y, 0); }
     if (o.add !== false) kit.add(o.bucket ?? 'skin', geo, { color: o.color ?? skin, bones: o.bones ?? ['lowerLeg_' + s, 'foot_' + s] });
     return geo;
   };
