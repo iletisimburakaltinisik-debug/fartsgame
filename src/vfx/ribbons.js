@@ -39,6 +39,9 @@ export class Ribbon {
     const uv = new Float32Array(MAXN * 4);
     for (let i = 0; i < MAXN; i++) { const u = i / (MAXN - 1); uv[i * 4] = u; uv[i * 4 + 1] = 0; uv[i * 4 + 2] = u; uv[i * 4 + 3] = 1; }
     g.setAttribute('position', this.pos); g.setAttribute('aColor', this.col); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    // GTAO re-renders every Mesh with MeshNormalMaterial; without a normal that is NaN -> black strips under post-FX.
+    const nrm = new Float32Array(MAXN * 6); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
     g.setIndex(indexAttr());
     g.setDrawRange(0, 0);
     this.geometry = g;

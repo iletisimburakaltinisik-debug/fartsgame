@@ -72,6 +72,7 @@ export class QuadLayer {
     g.index = base.index;
     g.setAttribute('position', base.getAttribute('position'));
     g.setAttribute('uv', base.getAttribute('uv'));
+    g.setAttribute('normal', base.getAttribute('normal')); // GTAO normal pass needs it (else NaN -> black under post-FX)
     this.iPos = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.iCol = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.iMisc = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
