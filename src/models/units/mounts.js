@@ -2,7 +2,7 @@
 // Same API as before: buildHorse(rig, opts) / buildWolf(rig, opts) add SkinnedMeshes under rig.root.
 import * as THREE from 'three';
 import { PALETTES, vcMaterial, makeMaterial } from '../materials.js';
-import { Kit, V, lerp, curve, rng, ellipsoid, grid, bbox, lathe, mergeGeos, prepare, sculpt, lumpy, smoothNormals, subsetTris } from './body.js';
+import { Kit, restPos, V, lerp, curve, rng, ellipsoid, grid, bbox, lathe, mergeGeos, prepare, sculpt, lumpy, smoothNormals, subsetTris } from './body.js';
 import { tube, spline, longBone, finishKit, glowBucket } from './undead_parts.js';
 
 const zTube = (pts, prof, o = {}) => tube(pts, prof, { ref: [1, 0, 0], fwd: [0, 1, 0], ...o });
@@ -48,6 +48,37 @@ function tail(kit, color, { n = 7, len = 0.7, root, spread = 0.05, glow = false,
   }
 }
 
+
+/** Stirrups tied to the rider's seated feet: leather from the saddle bar to an iron ring around where the foot sits. */
+function stirrups(kit, { barY, barZ, barX, iron = 0xd8b050, leather = 0x4a2e1c, out = 0.05 } = {}) {
+  const rig = kit.rig, rd = rig.dims.rider;
+  if (!rig.bones.rider_upperLeg_L || !rd) return;
+  for (const sx of [1, -1]) {
+    const S = sx > 0 ? 'L' : 'R';
+    const H = restPos(rig, 'rider_upperLeg_' + S), K = restPos(rig, 'rider_lowerLeg_' + S), A = restPos(rig, 'rider_foot_' + S);
+    const U = H.distanceTo(K), L = K.distanceTo(A);
+    // seated pose (animator SEAT): thigh 80 deg forward, shin 70 deg back => ankle position relative to the saddle
+    const fx = H.x + sx * 0.145 + sx * out, fy = H.y - 0.174 * U - 0.985 * L, fz = H.z + 0.985 * U + 0.174 * L;
+    const ah = rd.ankleHeight ?? 0.12, fl = rd.footLength ?? 0.25;
+    const cy = fy - ah * 0.8, cz = fz + fl * 0.3, ry = 0.075, rz = 0.065;
+    const pts = []; for (let i = 0; i <= 16; i++) { const a = i / 16 * Math.PI * 2; pts.push([fx, cy + Math.sin(a) * ry, cz + Math.cos(a) * rz]); }
+    kit.add('metal', tube(pts, 0.011, { radial: 8, step: 0.05, capRings: 1 }), { color: iron, bones: ['saddle', 'body', 'torso'] });
+    kit.add('metal', bbox([fx, cy - ry, cz], [0.1, 0.014, 0.12], 0.006, 1), { color: iron, bones: ['saddle', 'body', 'torso'] });
+    kit.add('leather', tube(spline([[sx * barX, barY, barZ], [fx - sx * 0.02, lerp(barY, cy + ry, 0.5), lerp(barZ, cz, 0.5)], [fx, cy + ry, cz]], 8), 0.014, { radial: 6, step: 0.06, capRings: 1 }), { color: leather, bones: ['saddle', 'body', 'torso'] });
+  }
+}
+
+/** finishKit, then calmer surface detail for the big mount surfaces (no pebble fur, no weave moire). */
+function mountFinish(kit, teamColor) {
+  const meshes = finishKit(kit, teamColor, makeMaterial, vcMaterial, THREE.DoubleSide);
+  for (const m of meshes) {
+    const b = m.userData.bucket;
+    if (b === 'fur' || b === 'skin') m.material = vcMaterial('fur', { textured: false, roughness: 0.9 });
+    else if (b === 'team') m.material = makeMaterial(teamColor ?? 0xd9822b, 'cloth', { side: THREE.DoubleSide, repeat: 0.6, normalScale: 0.06 });
+  }
+  return meshes;
+}
+
 // ---- horse helpers ------------------------------------------------------------------------------------------------
 const H_RX = curve([[0, 0.2], [0.15, 0.29], [0.5, 0.29], [0.8, 0.28], [1, 0.17]]);
 const H_RY = curve([[0, 0.3], [0.15, 0.36], [0.5, 0.36], [0.8, 0.39], [1, 0.3]]);
@@ -90,7 +121,7 @@ function drape(kit, { drop = 0.34, scallops = 7, z0 = -0.6, z1 = 0.9, off = 0.04
   }
 }
 
-export function buildHorse(rig, { teamColor, coat = 0xf0ece4, mane = 0x5a4030, caparison = false, skeletal = false, glow = 0x5fd3a0 } = {}) {
+export function buildHorse(rig, { teamColor, coat = 0xe2d2b6, mane = 0x5a4030, caparison = false, skeletal = false, glow = 0x5fd3a0 } = {}) {
   const kit = newKit(rig, teamColor, skeletal ? 'skhorse' : 'horse');
   const bw = rig.dims.mount.bodyWidth / 2, by = H_BY;
   const sk = skeletal;
@@ -108,6 +139,12 @@ export function buildHorse(rig, { teamColor, coat = 0xf0ece4, mane = 0x5a4030, c
     ]);
     lumpy(body, { amp: 0.005, freq: 16, seed: 2 });
     bk(body);
+    const dr = rng(31);   // grey dapples on the flanks (vertex colour patches, slightly proud of the skin)
+    for (let i = 0; i < 26; i++) {
+      const z = lerp(-0.7, 0.85, dr()), a = (dr() - 0.5) * 2.4, b = barrel(z), sx = dr() < 0.5 ? 1 : -1, r = 0.03 + dr() * 0.035;
+      const px = sx * b.rx * Math.cos(a) * 0.99, py = b.cy + b.ry * Math.sin(a) * 0.99 + 0.04;
+      kit.add('fur', ellipsoid([px, py, z], [0.014, r, r * 1.2], { w: 8, h: 6 }), { color: 0xa8a49c, bones: ['body', 'torso'] });
+    }
     bk(zTube(nk, (t) => [lerp(0.2, 0.1, Math.pow(t, 0.8)), lerp(0.3, 0.15, t), 0, 0], { radial: 20, step: 0.06, capRings: 4, fwd: [0, 0, 1] }), { bones: ['torso', 'neck', 'head'] });
     // head: skull taper, brow, cheeks, muzzle, nostrils
     const prW = curve([[0, 0.108], [0.22, 0.12], [0.5, 0.082], [0.78, 0.062], [1, 0.07]]), prD = curve([[0, 0.14], [0.25, 0.13], [0.5, 0.09], [0.8, 0.07], [1, 0.078]]);
@@ -181,7 +218,7 @@ export function buildHorse(rig, { teamColor, coat = 0xf0ece4, mane = 0x5a4030, c
   // saddle
   const saddleY = 1.64;
   kit.add('leather', mergeGeos([bbox([0, saddleY, 0.05], [0.4, 0.06, 0.5], 0.025, 1), bbox([0, saddleY + 0.06, -0.24], [0.36, 0.12, 0.08], 0.03, 1), bbox([0, saddleY + 0.07, 0.3], [0.1, 0.1, 0.06], 0.025, 1)].map((g) => prepare(g))), { color: 0x4a2e1c, bones: ['saddle', 'body', 'torso'] });
-  for (const sx of [1, -1]) kit.add('leather', tube([[sx * 0.3, 1.55, 0.12], [sx * 0.3, 0.98, 0.14]], 0.02, { radial: 6, step: 0.1, capRings: 1 }), { color: 0x4a2e1c, bones: ['torso', 'body'] });
+  stirrups(kit, { barX: 0.3, barY: saddleY - 0.02, barZ: 0.1, out: caparison ? 0.12 : 0.04 });
   if (caparison) {
     drape(kit, { drop: 0.36, scallops: 7, z0: -0.62, z1: 0.9 });
     // chest cloth with a scalloped hem + peytral plate + chamfron shell
@@ -191,8 +228,8 @@ export function buildHorse(rig, { teamColor, coat = 0xf0ece4, mane = 0x5a4030, c
     const shell = subsetTris(prepare(ch), (x, y, z) => ((y - 2.28) * 0.81 + (z - 1.35) * 0.58) > 0.03 && z > 1.42 && z < 1.88);
     kit.add('metal', shell, { color: 0xd0d8ea, bones: ['head'] });
     kit.add('metal', ellipsoid([0, 2.1, 1.66], [0.03, 0.08, 0.04], { w: 8, h: 6 }), { color: 0xffc83a, bones: ['head'] });
-  } else if (sk) drape(kit, { drop: 0.16, scallops: 5, z0: -0.35, z1: 0.6, tatter: 1, gold: false });
-  finishKit(kit, teamColor, makeMaterial, vcMaterial, THREE.DoubleSide);
+  } else if (sk) drape(kit, { drop: 0.3, scallops: 6, z0: -0.5, z1: 0.75, tatter: 0.4, gold: true });
+  mountFinish(kit, teamColor);
   return {};
 }
 
@@ -203,7 +240,7 @@ export function buildWolf(rig, { teamColor, coat = 0x9c9a94, belly = 0xe0dccf } 
   const rxC = curve([[0, 0.19], [0.2, 0.25], [0.5, 0.24], [0.78, 0.28], [1, 0.18]]), ryC = curve([[0, 0.24], [0.2, 0.29], [0.5, 0.27], [0.78, 0.34], [1, 0.27]]), cyC = curve([[0, 0.08], [0.2, 0.04], [0.5, 0.02], [0.8, -0.0], [1, -0.03]]);
   const body = zTube([[0, by, -0.78], [0, by, 0.9]], (t) => [rxC(t), ryC(t), 0, cyC(t)], { radial: 24, step: 0.06, capRings: 6 });
   sculpt(body, [{ c: [0.2, 1.0, 0.65], r: [0.15, 0.25, 0.25], k: 0.04, mirror: true }, { c: [0.19, 0.95, -0.55], r: [0.15, 0.22, 0.25], k: 0.04, mirror: true }, { c: [0, 1.2, 0.55], r: [0.14, 0.1, 0.2], k: 0.05 }]);
-  lumpy(body, { amp: 0.012, freq: 14, seed: 4 });
+  lumpy(body, { amp: 0.004, freq: 9, seed: 4 });
   const fur = (g, o = {}) => kit.add('fur', g, { color: coat, ...o });
   fur(body);
   // pale belly + chest patch
@@ -237,7 +274,7 @@ export function buildWolf(rig, { teamColor, coat = 0x9c9a94, belly = 0xe0dccf } 
   legs(kit, { up: 0.125, mid: 0.075, can: 0.05, hind: 0.1, lift: 0.14, color: coat, paw: true, pawColor: shadeHex(coat, 0.85) });
   // bushy tail
   const tl = tube(spline([[0, 1.0, -0.76], [0, 0.96, -0.98], [0, 0.78, -1.14], [0, 0.6, -1.2]], 8), (t) => [0.05 + 0.04 * Math.sin(t * 3) , 0.05 + 0.04 * Math.sin(t * 3)], { radial: 12, step: 0.06, capRings: 4 });
-  lumpy(tl, { amp: 0.02, freq: 12, seed: 6 });
+  lumpy(tl, { amp: 0.008, freq: 9, seed: 6 });
   fur(tl, { bones: ['tail', 'body'] });
   kit.add('fur', ellipsoid([0, 0.6, -1.2], [0.04, 0.06, 0.05], { w: 8, h: 6 }), { color: 0x3a3030, bones: ['tail'] });
   // saddle blanket in team colour + harness
@@ -245,8 +282,9 @@ export function buildWolf(rig, { teamColor, coat = 0x9c9a94, belly = 0xe0dccf } 
   for (const sx of [1, -1]) kit.add(tmat, grid(10, 5, (u, v) => [sx * (0.25 + v * 0.04 + 0.02 * Math.sin(u * 3)), 1.2 - v * 0.2, -0.3 + u * 0.7], { uvRep: [1.5, 1] }), { bones: ['body', 'torso', 'saddle'], lateral: 1.5, topology: 0 });
   kit.add(tmat, grid(8, 3, (u, v) => [(u - 0.5) * 0.46, 1.215 + 0.0 + Math.sin(u * 3.14) * 0.05, -0.4 + v * 0.8], { uvRep: [1, 1] }), { bones: ['body', 'torso', 'saddle'], lateral: 1.5, topology: 0 });
   kit.add('leather', bbox([0, 1.25, 0.05], [0.3, 0.05, 0.4], 0.02), { color: 0x3a2414, bones: ['saddle', 'body', 'torso'] });
+  stirrups(kit, { barX: 0.26, barY: 1.22, barZ: 0.1, out: 0.03, iron: 0xb8b0a0, leather: 0x3a2414 });
   kit.add('leather', tube([[-0.22, 1.05, 0.62], [0, 1.0, 0.7], [0.22, 1.05, 0.62]], 0.022, { radial: 6, step: 0.06, capRings: 1 }), { color: 0x3a2414, bones: ['torso'] });
   for (const sx of [1, -1]) kit.add('bone', tube([[sx * 0.24, 1.1, 0.7], [sx * 0.3, 1.2, 0.74]], (t) => 0.03 * (1 - 0.9 * t) + 0.003, { radial: 6, step: 0.05, capRings: 2 }), { color: 0xf0ead8, bones: ['torso'] });
-  finishKit(kit, teamColor, makeMaterial, vcMaterial, THREE.DoubleSide);
+  mountFinish(kit, teamColor);
   return {};
 }

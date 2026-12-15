@@ -186,24 +186,24 @@ function necromancer(rig, tc) {
 
 function rider(rig, tc) {
   const mount = buildHorse(rig, { teamColor: tc, skeletal: true, glow: GLOW });
-  const U = setup(rig, tc, 'ud_rider', { prefix: 'rider_', thick: 1.1, seed: 12, quality: 0.5, armoured: true });
+  const U = setup(rig, tc, 'ud_rider', { prefix: 'rider_', thick: 1.3, seed: 12, quality: 0.5, armoured: true, size: 1.3 });
   const { kit, B, d, s, sk } = U;
-  const ARM = 0x6a6a86, ARMD = 0x3e3a56;
+  const ARM = 0x9478e0, ARMD = 0x6a50b8;
   ironCap(U, ARM, { crest: 0x5a2fa0 });
   // cuirass over the ribcage, pauldrons, bracers
-  B.torso({ off: 0.03 * s, bucket: 'metal', color: ARM, y0: B.chestY - 0.02 * s, y1: B.chestY + d.chestLength * 0.92, bones: B.SK.torso, capA: 'rim', capB: 'rim' });
-  B.torso({ off: 0.03 * s, bucket: 'metal', color: ARMD, y0: B.hipsY, y1: B.chestY + 0.0, bones: B.SK.torso, capA: 'rim', capB: 'rim', noAbs: true });
+  B.torso({ off: 0.03 * s, bucket: 'leather', color: ARM, y0: B.chestY - 0.02 * s, y1: B.chestY + d.chestLength * 0.92, bones: B.SK.torso, capA: 'rim', capB: 'rim' });
+  B.torso({ off: 0.03 * s, bucket: 'leather', color: ARMD, y0: B.hipsY, y1: B.chestY + 0.0, bones: B.SK.torso, capA: 'rim', capB: 'rim', noAbs: true });
   for (const S of ['L', 'R']) {
     const J = kit.pos('upperArm_' + S), sx = S === 'L' ? 1 : -1;
-    kit.add('metal', ellipsoid([J.x + sx * 0.012 * s, J.y + 0.012 * s, J.z], [0.085 * s, 0.065 * s, 0.085 * s], { w: 22, h: 14, theta: [0, 1.75] }), { color: ARM, bones: ['shoulder_' + S, 'upperArm_' + S, 'chest'] });
-    kit.add('metal', ellipsoid([J.x + sx * 0.02 * s, J.y + 0.07 * s, J.z], [0.012 * s, 0.07 * s, 0.012 * s], { w: 8, h: 6 }), { color: 0xeee6c6, bones: ['shoulder_' + S, 'upperArm_' + S, 'chest'] });
+    kit.add('leather', ellipsoid([J.x + sx * 0.012 * s, J.y + 0.012 * s, J.z], [0.085 * s, 0.065 * s, 0.085 * s], { w: 22, h: 14, theta: [0, 1.75] }), { color: ARM, bones: ['shoulder_' + S, 'upperArm_' + S, 'chest'] });
+    kit.add('leather', ellipsoid([J.x + sx * 0.02 * s, J.y + 0.07 * s, J.z], [0.012 * s, 0.07 * s, 0.012 * s], { w: 8, h: 6 }), { color: 0xeee6c6, bones: ['shoulder_' + S, 'upperArm_' + S, 'chest'] });
     const E = kit.pos('lowerArm_' + S), W = kit.pos('hand_' + S);
-    kit.add('metal', tube([E.clone().lerp(W, 0.12), E.clone().lerp(W, 0.9)], (t) => 0.034 * s * (1 - 0.1 * t), { radial: 14, step: 0.03, capA: 'rim', capB: 'rim', thick: 0.012 }), { color: ARMD, bones: ['lowerArm_' + S, 'hand_' + S] });
+    kit.add('leather', tube([E.clone().lerp(W, 0.12), E.clone().lerp(W, 0.9)], (t) => 0.034 * s * (1 - 0.1 * t), { radial: 14, step: 0.03, capA: 'rim', capB: 'rim', thick: 0.012 }), { color: ARMD, bones: ['lowerArm_' + S, 'hand_' + S] });
   }
   bodyTabard(B, { bucket: 'team', len: 0.55, width: 0.6, flare: 0.3, y0: B.spineY + 0.04 * s });
   bodyCape(B, { bucket: 'team', len: 1.0, width: 1.0, flare: 0.9 });
-  rags(U, (i) => (i % 2 ? 0x3a2a5a : 0x2a1e44), { n: 7, y0: B.hipsY + 0.02 * s, len: 0.3, spread: 0.9, rx: 0.12, rz: 0.1, w: 0.07, angle0: -1.4, angle1: 1.4 });
-  bodyBelt(B, { color: 0x2a1a3a, buckle: 0xc8b8f0 });
+  rags(U, (i) => (i % 2 ? 0x5a42a0 : 0x3a2f66), { n: 7, y0: B.hipsY + 0.02 * s, len: 0.3, spread: 0.9, rx: 0.12, rz: 0.1, w: 0.07, angle0: -1.4, angle1: 1.4 });
+  bodyBelt(B, { color: 0x3a2a5a, buckle: 0xc8b8f0 });
   const ln = lanceParts(2.5);
   holdParts(kit, 'hand_R', ln, { tilt: 1.45, scale: s, pos: [0, -0.08 * s, 0], metalColor: 0x8a88a0, woodColor: 0x3a2a48 });
   finishKit(kit, tc, makeMaterial, vcMaterial, THREE.DoubleSide);
@@ -238,16 +238,17 @@ function hero(rig, tc) {
   const cy = hp.y + 0.84 * hs;
   const crownRing = Array.from({ length: 33 }, (_, i) => { const a = i / 32 * Math.PI * 2; return [C[0] + Math.cos(a) * R[0] * 1.03, cy, C[2] + Math.sin(a) * R[2] * 1.02]; });
   kit.add('metal', tube(crownRing, 0.055 * hs, { radial: 10, step: 0.02, capRings: 2 }), { color: GOLD, bones: ['head'] });
-  for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + 0.1, h = (i % 3 === 0 ? 0.8 : i % 3 === 1 ? 0.5 : 0.62) * hs;
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.1, h = (i % 3 === 0 ? 0.55 : i % 3 === 1 ? 0.4 : 0.48) * hs;
     kit.add('bone', tube([[C[0] + Math.cos(a) * R[0] * 1.02, cy, C[2] + Math.sin(a) * R[2] * 1.0], [C[0] + Math.cos(a) * R[0] * 0.97 + Math.sin(i) * 0.02 * hs, cy + h, C[2] + Math.sin(a) * R[2] * 0.95]], (t) => 0.07 * hs * (1 - 0.92 * t) + 0.005, { radial: 8, step: 0.02, capRings: 3, capA: 'flat' }), { color: 0xf0e9cc, bones: ['head'] }); }
   kit.add(glowBucket(GLOW), ellipsoid([C[0], cy, C[2] + R[2] * 1.05], [0.07 * hs, 0.08 * hs, 0.04 * hs], { w: 12, h: 8 }), { color: GLOW, bones: ['head'] });
-  for (const sx of [1, -1]) {   // ghost-green eye flames: three licking tongues per eye, white-hot core
-    for (let k = 0; k < 3; k++) {
-      const lean = (k - 1) * 0.12, hh = (0.8 + (k === 1 ? 0.3 : 0)) * hs;
-      const fp = [[sx * 0.18 * hs, 0.58 * hs, 0.36 * hs], [sx * (0.2 + lean) * hs, 0.58 * hs + hh * 0.45, 0.46 * hs], [sx * (0.17 + lean * 1.8) * hs, 0.58 * hs + hh, 0.3 * hs]].map((p) => [hp.x + p[0], hp.y + p[1], hp.z + p[2]]);
-      kit.add(glowBucket(GLOW), tube(spline(fp, 8), (t) => 0.075 * hs * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.1)) * (1 - 0.5 * t) + 0.004, { radial: 8, step: 0.03, capRings: 2, capA: 'sphere' }), { color: GLOW, bones: ['head'] });
+  for (const sx of [1, -1]) {   // ghost-green eye flames: two small teardrops per eye (max radius at t=0.3), pale-green core
+    for (let k = 0; k < 2; k++) {
+      const hh = (k === 0 ? 0.38 : 0.3) * hs, ox = (k === 0 ? -0.02 : 0.03) * hs, lean = 0.05 * hs * (k === 0 ? 1 : -1);
+      const fp = [[sx * (0.18 * hs + ox), 0.58 * hs, 0.38 * hs], [sx * (0.18 * hs + ox) + lean * 0.5 * sx, 0.58 * hs + hh * 0.5, 0.4 * hs], [sx * (0.18 * hs + ox) + lean * sx, 0.58 * hs + hh, 0.37 * hs]].map((p) => [hp.x + p[0], hp.y + p[1], hp.z + p[2]]);
+      const tear = (t) => 0.11 * hs * Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(t, 0.62))), 1) * (k ? 0.8 : 1) + 0.003;
+      kit.add(glowBucket(0x3aff8a), tube(spline(fp, 8), tear, { radial: 10, step: 0.025, capRings: 3, capA: 'sphere' }), { color: 0x3aff8a, bones: ['head'] });
     }
-    kit.add(glowBucket(0xe8fff0), ellipsoid([hp.x + sx * 0.18 * hs, hp.y + 0.58 * hs, hp.z + 0.4 * hs], [0.07 * hs, 0.09 * hs, 0.05 * hs], { w: 10, h: 8 }), { color: 0xe8fff0, bones: ['head'] });
+    kit.add(glowBucket(0x9affc0), ellipsoid([hp.x + sx * 0.18 * hs, hp.y + 0.6 * hs, hp.z + 0.4 * hs], [0.045 * hs, 0.07 * hs, 0.04 * hs], { w: 10, h: 8 }), { color: 0x9affc0, bones: ['head'] });
   }
   const sw = swordParts(1.2, { w: 0.065, rune: GLOW });
   holdParts(kit, 'hand_R', sw, { tilt: 1.0, scale: s * 1.15, pos: [0, -0.09 * s, 0], metalColor: 0x9a9ac0, woodColor: 0x2a1e30, glowColor: GLOW });
