@@ -146,15 +146,15 @@ function shaman(rig, tc) {
 
 function wolfrider(rig, tc) {
   const pre = 'rider_';
-  const { kit, B, sc, d } = start(rig, tc, 'orc_wolfrider', { prefix: pre, muscle: 1.0 });
+  const { kit, B, sc, d } = start(rig, tc, 'orc_wolfrider', { prefix: pre, muscle: 0.9, armK: 0.78 });
   if (!DET.far) buildWolf(rig, { teamColor: tc });
   bareOrc(B, { boots: 0x4e2e16 });
   bracers(B, LEATHER_L);
   loin(B);
   strap(B, 1, { color: 0xffffff, bucket: 'team', w: 0.05, off: 0.03 });
   bellyBelt(B);
-  spikedPads(B, { r: 0.1, spikes: 4 });
-  const head = B.head({ kind: 'orc' });
+  spikedPads(B, { r: 0.078, spikes: 3, layers: 1 });
+  const head = B.head({ kind: 'orc', tusk: 1.15 });
   ironCap(B, head);
   holdParts(kit, sword(0.95, { curved: 0.35, bladeCol: BLADE, guard: COL.bone }), 'hand_R', { tilt: 1.1, scale: sc * 1.25 });
   kit.finish();
