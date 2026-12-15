@@ -27,23 +27,34 @@ export class Game {
     this.scene = new THREE.Scene();
     const art = getArt();
     this.stage = null;
-    if (art?.setupScene) { try { this.stage = art.setupScene(this.scene, r, { quality: 'high' }); } catch (e) { console.warn('[art] setupScene failed', e); } }
+    if (art?.setupScene) { try { this.stage = art.setupScene(this.scene, r, { quality: opts.quality || 'high' }); } catch (e) { console.warn('[art] setupScene failed', e); } }
     if (this.stage) this.sun = this.stage.sun;
     else {
       this.scene.background = new THREE.Color(0x9ab6cc);
       this.scene.fog = new THREE.Fog(0x9ab6cc, 90, 170);
       this.sun = createLights(this.scene);
     }
+    this.quality = opts.quality || 'high';
     this.world = new World(this.scene, opts);
     this.fog = this.world.fog = new Fog(this.world, this.me, opts.fog !== false);
     this.world.fx.vis = this.fog.enabled ? (x, z) => this.fog.vis(x, z) : null;
     for (const m of this.world.mines) this.fog.patchObject(m.mesh);
-    createTerrain(this.scene, this.world.map, art?.TERRAIN, this.fog);
+    this.terrain = createTerrain(this.scene, this.world.map, art?.TERRAIN, this.fog, art);
     this.props = new StaticProps(this.scene, this.world);
     this.cam = new RTSCamera(innerWidth / innerHeight, this.world.W, this.world.H);
     this.cam.heightAt = (x, z) => this.world.heightAt(x, z);
     this.visuals = new Visuals(this);
     this.bars = document.getElementById('bars'); this.barsCtx = this.bars.getContext('2d');
+    // VFX module (dynamic import done in main.js; plain old effects when missing)
+    if (opts.mods?.vfx?.createVFX) {
+      try { this.vfx = opts.mods.vfx.createVFX(this.scene, { quality: this.quality, seed: opts.seed || 1 }); this.world.fx.setVFX(this.vfx, this.world); }
+      catch (e) { console.warn('[vfx] disabled', e); this.vfx = null; }
+    }
+    // Post-FX (AO + bloom + grade + AA); plain render when unavailable
+    if (opts.mods?.postfx?.createPostFX && opts.postfx !== false) {
+      try { this.postfx = opts.mods.postfx.createPostFX(r, this.scene, this.cam.cam, { quality: this.quality }); }
+      catch (e) { console.warn('[postfx] disabled', e); this.postfx = null; }
+    }
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this.input = new Input(this);
@@ -57,12 +68,13 @@ export class Game {
     if (opts.physics) { try { this.physics = this.world.physics = new Physics(this.world); } catch (e) { console.warn('[physics] disabled', e); this.physics = null; } }
     this.fog.settle();
     this.last = performance.now();
-    this.frames = 0; this.running = true;
+    this.frames = 0; this.running = true; this.frameMs = 0;
   }
 
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
+    this.postfx?.setSize(w, h);
     if (this.cam) { this.cam.cam.aspect = w / h; this.cam.cam.updateProjectionMatrix(); }
     this.bars.width = w; this.bars.height = h;
   }
@@ -86,7 +98,14 @@ export class Game {
     const b = this.world.buildings.find((b) => b.owner === this.me && !b.dead && b.def.dropoff) || this.world.buildings.find((b) => b.owner === this.me && !b.dead);
     if (b) this.cam.jump(b.x, b.z);
   }
-  togglePause() { this.paused = !this.paused; this.overlay.showPause(this.paused, () => this.togglePause()); }
+  togglePause() { this.paused = !this.paused; this.overlay.showPause(this.paused, () => this.togglePause(), this); }
+  setQuality(q) {
+    this.quality = q;
+    try { localStorage.setItem('bannerfall.gfx', q); } catch { /* ignore */ }
+    this.postfx?.setQuality(q);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'low' ? 1 : 1.5));
+    this.resize();
+  }
 
   // ----- selection -----
   setSel(list) {
@@ -136,11 +155,13 @@ export class Game {
     this.fog.update(this.paused ? 0 : dt);
     this.visuals.update(this.paused ? 0 : dt);
     this.physics?.update(this.paused ? 0 : dt * this.speed);
+    this.vfx?.update(this.paused ? 0 : dt * this.speed, this.cam.cam);
     if (this.input.ghost && !this.input.ghost.group.visible) this.input.ghost.group.visible = false;
-    this.renderer.render(this.scene, this.cam.cam);
+    if (this.postfx) this.postfx.render(dt); else this.renderer.render(this.scene, this.cam.cam);
     this.visuals.drawBars(this.barsCtx, this.bars.width, this.bars.height);
     this.hud.update(dt);
     this.minimap.update(dt);
+    this.frameMs += ((performance.now() - now) - this.frameMs) * 0.1;   // smoothed CPU+GL submit time of one frame
     if (++this.frames === 2) window.__gameReady = true;
     requestAnimationFrame(() => this.frame());
   }

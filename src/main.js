@@ -6,6 +6,13 @@ import { Game } from './game/game.js';
 import { loadPhysics } from './game/physics.js';
 
 const q = new URLSearchParams(location.search);
+// optional art / vfx modules (dynamic import; the game falls back to plain rendering when missing)
+const vfxGlob = import.meta.glob('./vfx/index.js'), fxGlob = import.meta.glob('./art/postfx.js');
+async function optional(glob, key, name) {
+  const f = glob[key]; if (!f) return null;
+  try { return await f(); } catch (e) { console.warn(`[${name}] unavailable`, e); return null; }
+}
+let savedQ = 'high'; try { savedQ = localStorage.getItem('bannerfall.gfx') || 'high'; } catch { /* ignore */ }
 const overlay = new Overlay();
 const loading = document.getElementById('loading');
 
@@ -13,12 +20,14 @@ async function begin(cfg) {
   loading.style.display = 'flex';
   await loadAssets();
   await loadArt();
+  const mods = q.get('vfx') === '0' ? {} : { vfx: await optional(vfxGlob, './vfx/index.js', 'vfx') };
+  if (q.get('postfx') !== '0') mods.postfx = await optional(fxGlob, './art/postfx.js', 'postfx');
   const physics = q.get('physics') !== '0' && (await loadPhysics());
   try { getArt()?.applyUITheme?.(document.documentElement); } catch { /* optional */ }
   await new Promise((r) => setTimeout(r, 30));
   const opts = {
     playerFaction: cfg.playerFaction, aiFaction: cfg.aiFaction,
-    seed: +(q.get('seed') || 1), aivsai: q.get('aivsai') === '1', speed: +(q.get('speed') || 1), fog: q.get('fog') !== '0', physics,
+    seed: +(q.get('seed') || 1), aivsai: q.get('aivsai') === '1', speed: +(q.get('speed') || 1), fog: q.get('fog') !== '0', physics, mods, quality: ['high', 'medium', 'low'].includes(q.get('quality')) ? q.get('quality') : savedQ,
     cam: q.get('cam') ? q.get('cam').split(',').map(Number) : null,
   };
   const game = new Game(document.getElementById('game'), opts, overlay);

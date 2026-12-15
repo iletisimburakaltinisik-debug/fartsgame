@@ -188,7 +188,7 @@ export class Input {
     this.setMode(null);
   }
 
-  mark(p, color) { this.g.world.fx.ring(p.x, p.z, 1.2, color, 0.45); }
+  mark(p, color) { const fx = this.g.world.fx; if (fx.on) fx.at('selection_pulse', p.x, p.z, { color, radius: 1.1 }); else fx.ring(p.x, p.z, 1.2, color, 0.45); }
 
   rightClick(nx, ny, e) {
     const g = this.g, w = g.world;

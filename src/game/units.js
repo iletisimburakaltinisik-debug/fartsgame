@@ -10,9 +10,17 @@ export function face(u, x, z, dt) {
   const want = Math.atan2(x - u.x, z - u.z);
   let d = want - u.facing;
   while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-  const m = 12 * dt;
-  u.facing += Math.abs(d) < m ? d : Math.sign(d) * m;
+  // angular velocity with limited angular acceleration (no snapping)
+  const maxT = u.def?.turn ?? 9, tv = u.turnVel || 0;
+  const wantRate = Math.max(-maxT, Math.min(maxT, d * 9));
+  const dv = 48 * dt;
+  u.turnVel = tv + Math.max(-dv, Math.min(dv, wantRate - tv));
+  let step = u.turnVel * dt;
+  if (Math.abs(step) >= Math.abs(d)) { step = d; u.turnVel = 0; }
+  u.facing += step;
 }
+
+const ACCEL = 9, DECEL = 12;   // m/s^2 (steering: ramp up to speed, brake into the last waypoint)
 
 function stepMove(w, u, dt) {
   if (u.pathReq) return 'wait';
@@ -27,7 +35,15 @@ function stepMove(w, u, dt) {
     wp = u.path[u.pi]; dx = wp[0] - u.x; dz = wp[1] - u.z; d = Math.hypot(dx, dz);
   }
   const speed = u.speedCap ? Math.min(u.speedCap, u.def.speed) : u.def.speed;
-  const step = Math.min(speed * dt, d);
+  // acceleration / deceleration; slow down while the body is still turning towards the waypoint
+  let vt = speed;
+  if (last) vt = Math.min(vt, Math.max(0.9, Math.sqrt(2 * DECEL * d)));
+  let ae = Math.abs(Math.atan2(dx, dz) - u.facing); if (ae > Math.PI) ae = Math.PI * 2 - ae;
+  vt *= Math.max(0.3, 1 - Math.max(0, ae - 0.35) / 2.2);
+  const v0 = u.vel || 0;
+  u.vel = v0 < vt ? Math.min(vt, v0 + ACCEL * dt) : Math.max(vt, v0 - DECEL * dt);
+  if (u.vel < 0.5 && vt >= 0.5) u.vel = Math.min(vt, 0.5);
+  const step = Math.min(u.vel * dt, d);
   const ox = u.x, oz = u.z;
   const nx = u.x + (dx / d) * step, nz = u.z + (dz / d) * step;
   const g = w.grid;
@@ -66,7 +82,7 @@ function fireAttack(w, u, a) {
     w.damage(t, u.def.damage, u);
     if (u.burnHit && !t.dead && t.kind === 'unit') { t.burnT = 4; t.burnSrc = u; }
     w.emit('sound', { name: 'hit', x: t.x, z: t.z });
-    w.fx.burst(t.x, (t.gy || 0) + (t.kind === 'building' ? 1 : t.height * 0.6), t.z, { color: 0xffddaa, count: 4, speed: 1.2, life: 0.3, up: 1, gravity: 3 });
+    w.fx.hit(t, u);
   }
 }
 
@@ -106,9 +122,10 @@ function attackStep(w, u, t, dt) {
 export function updateUnit(w, u, dt) {
   if (u.hitFlash > 0) u.hitFlash -= dt;
   if (u.dead) return;
-  if (u.summonLife) { u.summonLife -= dt; if (u.summonLife <= 0) { w.fx.burst(u.x, u.gy + 1, u.z, { color: 0x66ffaa, count: 14, speed: 1.5, life: 0.7, up: 2, gravity: 1 }); w.kill(u, null); return; } }
+  if (u.summonLife) { u.summonLife -= dt; if (u.summonLife <= 0) { if (w.fx.on) w.fx.at('death_soul', u.x, u.z, { color: 0x9dffd0, scale: 0.8 }); else w.fx.burst(u.x, u.gy + 1, u.z, { color: 0x66ffaa, count: 14, speed: 1.5, life: 0.7, up: 2, gravity: 1 }); w.kill(u, null); return; } }
   if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + MANA_REGEN * dt);
   if (u.spellCd > 0) u.spellCd -= dt;
+  if (u.moving) { /* velocity kept from last step */ } else if (u.vel) u.vel = Math.max(0, u.vel - DECEL * 1.5 * dt);
   u.moving = false; u.working = false;
   if (u.isHero && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + dt);
   if (u.auraRegen && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + u.auraRegen * dt);

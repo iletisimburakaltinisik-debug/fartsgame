@@ -66,19 +66,25 @@ export function paintTerrain(map, T = FALLBACK_TERRAIN) {
   }
 }
 
-export function createTerrain(scene, map, T, fog) {
+// Terrain: two meshes (grass ground / rock cliffs), smooth analytic normals, UVs in world metres so the art
+// module's tileable textures (grass / rock + normal + roughness maps) tint through the vertex colours.
+// Falls back to plain vertex-coloured Lambert when src/art is missing.
+const TEX_M = 6;   // metres per texture tile
+export function createTerrain(scene, map, T, fog, art) {
   paintTerrain(map, T);
   const W = map.W, H = map.H, S = W + 1, vh = map.terrain.vh;
-  // flat-shaded, non-indexed. Cliff cells are subdivided (SUB x SUB) and painted per face:
-  // flat rock colour on the wall, lit rim only on the top ~0.35 m, never blended into the grass.
-  const SUB = 8, cliffCells = map.terrain.cliff.reduce((s, v) => s + v, 0);
-  const n = (W * H - cliffCells) * 6 + cliffCells * SUB * SUB * 6;
-  const pos = new Float32Array(n * 3), colr = new Float32Array(n * 3);
+  const SUB = 8;
   const lvc = (T?.levels || FALLBACK_TERRAIN.levels).map((l) => ({ cliff: col(l.cliff), rim: col(l.rim) }));
   const darkC = col(T?.cliffDark || 0x3f2a28), cc = new THREE.Color();
-  let o = 0;
-  const put = (i, j) => { const k = j * S + i; pos[o * 3] = i; pos[o * 3 + 1] = vh[k]; pos[o * 3 + 2] = j; colr[o * 3] = map.colors[k * 3]; colr[o * 3 + 1] = map.colors[k * 3 + 1]; colr[o * 3 + 2] = map.colors[k * 3 + 2]; o++; };
-  const putC = (x, y, z, c) => { pos[o * 3] = x; pos[o * 3 + 1] = y; pos[o * 3 + 2] = z; colr[o * 3] = c.r; colr[o * 3 + 1] = c.g; colr[o * 3 + 2] = c.b; o++; };
+  const G = { pos: [], nor: [], col: [], uv: [] }, R = { pos: [], nor: [], col: [], uv: [] };
+  // smooth ground normal at a vertex from central differences (steps larger than a cliff are ignored)
+  const hv = (i, j, h0) => { const v = vh[Math.max(0, Math.min(H, j)) * S + Math.max(0, Math.min(W, i))]; return Math.abs(v - h0) > 1.2 ? h0 : v; };
+  const nrm = (i, j) => { const h0 = vh[j * S + i], dx = (hv(i + 1, j, h0) - hv(i - 1, j, h0)) / 2, dz = (hv(i, j + 1, h0) - hv(i, j - 1, h0)) / 2, L = Math.hypot(dx, 1, dz); return [-dx / L, 1 / L, -dz / L]; };
+  const put = (i, j) => {
+    const k = j * S + i, n = nrm(i, j);
+    G.pos.push(i, vh[k], j); G.nor.push(n[0], n[1], n[2]); G.col.push(map.colors[k * 3], map.colors[k * 3 + 1], map.colors[k * 3 + 2]); G.uv.push(i / TEX_M, j / TEX_M);
+  };
+  const putC = (x, y, z, c, n) => { R.pos.push(x, y, z); R.nor.push(n[0], n[1], n[2]); R.col.push(c.r, c.g, c.b); R.uv.push((x + z) / TEX_M * 0.7, y / TEX_M * 1.4 + (x - z) * 0.05); };
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const a = vh[j * S + i], b = vh[j * S + i + 1], c = vh[(j + 1) * S + i], d = vh[(j + 1) * S + i + 1];
     if (map.terrain.cliff[j * W + i]) {
@@ -92,7 +98,10 @@ export function createTerrain(scene, map, T, fog) {
         if (r > 0) cc.lerp(L.rim, 0.7 * r);
         return cc;
       };
-      const v = (u, w) => { const h = hAt(u, w); putC(i + u, h, j + w, colAt(u, w)); };
+      const v = (u, w) => {
+        const dx = (b - a) + (a - b - c + d) * w, dz = (c - a) + (a - b - c + d) * u, Ln = Math.hypot(dx, 1, dz);
+        putC(i + u, hAt(u, w), j + w, colAt(u, w), [-dx / Ln, 1 / Ln, -dz / Ln]);
+      };
       for (let q = 0; q < SUB; q++) for (let p = 0; p < SUB; p++) {
         const u0 = p / SUB, u1 = (p + 1) / SUB, w0 = q / SUB, w1 = (q + 1) / SUB;
         v(u0, w0); v(u0, w1); v(u1, w0); v(u1, w0); v(u0, w1); v(u1, w1);
@@ -103,16 +112,32 @@ export function createTerrain(scene, map, T, fog) {
     if (Math.abs(a - d) <= Math.abs(b - c)) { put(i, j); put(i, j + 1); put(i + 1, j); put(i + 1, j); put(i, j + 1); put(i + 1, j + 1); }
     else { put(i, j); put(i, j + 1); put(i + 1, j + 1); put(i, j); put(i + 1, j + 1); put(i + 1, j); }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
-  g.computeVertexNormals();
-  const tmat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  fog?.applyTo(tmat);
-  const mesh = new THREE.Mesh(g, tmat);
-  mesh.receiveShadow = true; scene.add(mesh);
+  // materials: art textures (tinted by vertex colours) or plain Lambert
+  const mk = (kind, rep) => {
+    let m = null;
+    try {
+      const base = art?.makeMaterial?.(0xffffff, kind, { repeat: rep, roughness: 0.95 });
+      if (base) { m = base.clone(); m.vertexColors = true; m.flatShading = false; }
+    } catch (e) { console.warn('[art] terrain material failed', e); }
+    if (!m) m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    m.userData = { ...m.userData, shared: false };
+    fog?.applyTo(m);
+    return m;
+  };
+  const build = (B, mat) => {
+    if (!B.pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(B.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2));
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); return m;
+  };
+  const mesh = build(G, mk('grass', 1));
+  build(R, mk('rock', 1));
   // outer skirt
-  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), fog ? fog.applyTo(new THREE.MeshLambertMaterial({ color: 0x1c5a26 })) : new THREE.MeshLambertMaterial({ color: 0x1c5a26 }));
+  const sm = new THREE.MeshLambertMaterial({ color: 0x1c5a26 });
+  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), fog ? fog.applyTo(sm) : sm);
   skirt.position.set(W / 2, -0.05, H / 2); skirt.receiveShadow = true; scene.add(skirt);
   return mesh;
 }

@@ -21,6 +21,45 @@ export class Effects {
     this.cylGeo = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true);
   }
 
+  // ---- VFX module bridge (src/vfx via createVFX). Without it every semantic method falls back to the old particles. ----
+  setVFX(vfx, world) { this.vfx = vfx; this.w = world; }
+  get on() { return !!this.vfx && !this.w?.quiet; }
+  /** spawn a VFX effect, gated by fog of war at its position. */
+  sp(id, params) {
+    if (!this.on) return null;
+    const p = params.position;
+    if (this.vis && !this.vis(p.x, p.z)) return null;
+    return this.vfx.spawn(id, params);
+  }
+  hit(t, a, proj) {
+    const gy = t.gy || 0, y = gy + (t.kind === 'building' ? Math.min(t.height * 0.5, 2.5) : t.height * 0.6);
+    if (!this.on) { this.burst(t.x, y, t.z, { color: 0xffddaa, count: 4, speed: 1.2, life: 0.3, up: 1, gravity: 3 }); return; }
+    const position = { x: t.x, y, z: t.z }, target = a ? { x: a.x, y, z: a.z } : undefined;
+    if (t.kind === 'building') { this.sp('hit_spark', { position, target, groundY: gy, scale: 1.3 }); if (Math.random() < 0.5) this.sp('dust_puff', { position, groundY: gy, scale: 0.5 }); return; }
+    const f = t.def?.faction, armored = (t.def?.armor || 0) >= 4;
+    if (f === 'undead') this.sp('hit_bone', { position, target, groundY: gy });
+    else if (armored && proj !== 'bolt') this.sp('hit_spark', { position, target, groundY: gy });
+    else this.sp('hit_blood', { position, target, groundY: gy, color: f === 'orc' || f === 'neutral' ? 0x4aa020 : 0xa8101a });
+  }
+  trail(kind, mesh) {
+    if (!this.on) return null;
+    const id = { arrow: 'arrow_trail', bone: 'arrow_trail', bolt: 'arrow_trail', spear: 'spear_trail', fireball: 'fireball_trail', spirit: 'spirit_bolt', shadow: 'shadow_bolt' }[kind] || 'arrow_trail';
+    return this.sp(id, { position: mesh.position, follow: mesh, groundY: mesh.position.y - 1 });
+  }
+  projHit(p, a, missed) {
+    if (p.trail) { this.vfx?.stop(p.trail); p.trail = null; }
+    const gy = this.h(a.x, a.z), target = p.src ? { x: p.src.x, y: a.y, z: p.src.z } : undefined;
+    if (!this.on) { this.burst(a.x, a.y, a.z, { color: p.kind === 'shadow' ? 0xaa55ff : p.kind === 'spirit' ? 0x88ccff : p.kind === 'fireball' ? 0xff8822 : 0xcccccc, count: 5, speed: 1.2, life: 0.35, up: 1, gravity: 3 }); return; }
+    const position = { x: a.x, y: a.y, z: a.z };
+    if (p.kind === 'fireball') this.sp('fireball_explode', { position, groundY: gy, scale: 0.45 });
+    else if (p.kind === 'shadow') this.sp('shadow_burst', { position, groundY: gy, scale: 0.3 });
+    else if (p.kind === 'spirit') this.sp('hit_spark', { position, groundY: gy, target, color: 0x8fd0ff, scale: 1.2 });
+    else if (!missed && p.target) this.hit(p.target, p.src, p.kind);
+    else this.sp('dust_puff', { position, groundY: gy, scale: 0.35 });
+  }
+  /** ground-aligned effect at (x,z). */
+  at(id, x, z, extra = {}) { return this.sp(id, { position: { x, y: this.h(x, z), z }, ...extra }); }
+
   emit(x, y, z, vx, vy, vz, life, r, g, b, gravity = 0) {
     if (this.vis && !this.vis(x, z)) return;   // fog of war: no sparks in the dark
     const i = this.head; this.head = (this.head + 1) % CAP;

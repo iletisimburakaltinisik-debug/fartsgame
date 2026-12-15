@@ -29,7 +29,7 @@ export class World {
     this.time = 0; this.over = null; this.listeners = []; this.pathQueue = [];
     this.hash = Array.from({ length: HW * HW }, () => []);
     this.scratch = [];
-    this.fx = new Effects(scene, (x, z) => this.heightAt(x, z));
+    this.fx = new Effects(scene, (x, z) => this.heightAt(x, z)); this.fx.w = this;
     this.alerts = [{ t: -99, x: 0, z: 0 }, { t: -99, x: 0, z: 0 }, { t: -99, x: 0, z: 0 }];
     this.players = [0, 1].map((id) => ({
       id, faction: id === 0 ? opts.playerFaction : opts.aiFaction, teamColor: (TEAM_COLORS_VIVID() || TEAM_COLORS)[id], ai: null,
@@ -53,7 +53,7 @@ export class World {
     }
     return true;
   }
-  floatText(x, y, z, text, color = '#ffffff') { if (this.floaters.length < 40) this.floaters.push({ x, y, z, text, color, t: 0 }); }
+  floatText(x, y, z, text, color = '#ffffff') { if (text === 'miss' && this.fx.on) { this.fx.sp('miss_text', { position: { x, y, z }, text: 'MISS', color: 0xdddddd, groundY: y - 1 }); return; } if (this.floaters.length < 40) this.floaters.push({ x, y, z, text, color, t: 0 }); }
   // low-to-high attacks miss 25% of the time
   highGroundMiss(src, t) {
     const sh = src.gy ?? this.heightAt(src.x, src.z), th = t.gy ?? this.heightAt(t.x, t.z);
@@ -121,6 +121,7 @@ export class World {
     if (t.dead) return; t.dead = true;
     this.treeGrid[t.j * this.W + t.i] = null; this.grid.release(t.i, t.j, 1, 1); this.treeCount--;
     this.physics?.onTreeFall(t);
+    if (this.fx.on) { const a = ((t.seed || 1) * 2.399) % (Math.PI * 2); this.fx.at('tree_fall', t.x, t.z, { target: { x: t.x + Math.cos(a) * 3, y: this.heightAt(t.x, t.z), z: t.z + Math.sin(a) * 3 }, height: 4, fallTime: 0.9 }); }
     this.treeVis?.remove(t); this.mapVersion = (this.mapVersion || 0) + 1;
   }
 
@@ -234,7 +235,7 @@ export class World {
     const u = this.spawnUnit(type, b.owner, sx + (Math.random() - 0.5) * 0.3, sz + (Math.random() - 0.5) * 0.3, { heroState: q?.revive ? hp.heroState : null });
     if (u.isHero) {
       hp.hero = u; hp.heroState = null;
-      this.fx.pillar(u.x, u.z, 1, 5, 0xffd040, 1); this.fx.ring(u.x, u.z, 3, 0xffd040, 0.9);
+      if (this.fx.on) this.fx.at('levelup', u.x, u.z, { scale: 1.2 }); else { this.fx.pillar(u.x, u.z, 1, 5, 0xffd040, 1); this.fx.ring(u.x, u.z, 3, 0xffd040, 0.9); }
       this.msg(b.owner, q?.revive ? `${u.def.name} has been revived` : `${u.def.name} has joined you`);
     }
     u.facing = Math.atan2(tx - sx, tz - sz);
@@ -410,6 +411,7 @@ export class World {
     if (t.dead) return;
     const dmg = raw ? amount : Math.max(1, amount - (t.def.armor || 0) - (t.auraArmor || 0));
     t.hp -= dmg; t.hitFlash = 0.12;
+    if (attacker && t.kind === 'unit') { t.hitFrom = attacker; t.hitSerial = (t.hitSerial || 0) + 1; }
     const a = this.alerts[t.owner];
     if (t.hp > 0 && attacker && attacker.owner !== t.owner) {
       if (this.time - a.t > 6 || Math.hypot(a.x - t.x, a.z - t.z) > 20) { a.t = this.time; a.x = t.x; a.z = t.z; if (t.owner === 0 || this.opts.aivsai) this.emit('underattack', { x: t.x, z: t.z, owner: t.owner }); }
@@ -429,6 +431,7 @@ export class World {
       t.order = { type: 'idle' }; t.path = null; t.atk = null; t.selected = false;
       if (!t.summoned) this.corpses.push({ x: t.x, z: t.z, t: 0 });
       this.emit('sound', { name: 'death', x: t.x, z: t.z });
+      if (!t.summoned && this.fx.on) this.fx.at('death_soul', t.x, t.z, { color: t.def.faction === 'undead' ? 0x9dffd0 : t.def.faction === 'human' ? 0xfff0c0 : t.def.faction === 'orc' ? 0xffa050 : 0xd8d8e8, scale: t.isHero ? 1.4 : 1 });
       this.physics?.onUnitDeath(t, killer);
       this.recalcSupply();
     } else {
@@ -439,7 +442,7 @@ export class World {
     b.dead = true; b.selected = false;
     this.grid.release(b.gx, b.gz, b.w, b.d);
     // Re-block tree/mine cells that overlap? (buildings are only placed on free cells so nothing to restore)
-    if (collapse) { this.physics?.onBuildingCollapse(b); this.fx.dust(b.x, b.z, Math.max(b.w, b.d) / 2 + 0.5, 60); this.fx.ring(b.x, b.z, Math.max(b.w, b.d), 0x998877, 0.9); this.emit('sound', { name: 'collapse', x: b.x, z: b.z }); }
+    if (collapse) { this.physics?.onBuildingCollapse(b); if (b.fire) { this.fx.vfx?.stop(b.fire); b.fire = null; } if (this.fx.on) this.fx.at('building_collapse', b.x, b.z, { radius: Math.max(b.w, b.d) * 0.6 + 0.5 }); else { this.fx.dust(b.x, b.z, Math.max(b.w, b.d) / 2 + 0.5, 60); this.fx.ring(b.x, b.z, Math.max(b.w, b.d), 0x998877, 0.9); } this.emit('sound', { name: 'collapse', x: b.x, z: b.z }); }
     else { this.scene.remove(b.mesh); b.dieT = 99; }
     this.recalcSupply();
     this.checkVictory();
@@ -457,6 +460,7 @@ export class World {
     const p = { mesh, target, damage, owner: src.owner, src, speed: magic ? 14 : 20, kind, tx: target.x, tz: target.z, pos: from.clone(), d0: 0, arc: magic ? 0.07 : kind === 'bolt' ? 0.1 : 0.2 };
     const aim = this.aimPoint(target, new THREE.Vector3());
     p.d0 = Math.max(1, aim.distanceTo(from));
+    p.trail = this.fx.trail(kind || 'arrow', mesh);
     this.projectiles.push(p);
   }
   projectileOrigin(u, out) {
@@ -481,7 +485,7 @@ export class World {
           else this.damage(p.target, p.damage, p.src);
         }
         this.physics?.onProjectileHit(p, a, missed);
-        this.fx.burst(a.x, a.y, a.z, { color: p.kind === 'shadow' ? 0xaa55ff : p.kind === 'spirit' ? 0x88ccff : p.kind === 'fireball' ? 0xff8822 : 0xcccccc, count: 5, speed: 1.2, life: 0.35, up: 1, gravity: 3 });
+        this.fx.projHit(p, a, missed);
         this.emit('sound', { name: 'hit', x: a.x, z: a.z });
         this.scene.remove(p.mesh); disposeVisual(p.mesh); this.projectiles.splice(i, 1); continue;
       }
@@ -491,7 +495,7 @@ export class World {
       p.mesh.position.set(p.pos.x, p.pos.y + 4 * h * f * (1 - f), p.pos.z);
       tmp.y += 4 * h * (1 - 2 * f) / p.d0;
       p.mesh.lookAt(p.mesh.position.x + tmp.x, p.mesh.position.y + tmp.y, p.mesh.position.z + tmp.z);
-      if (p.kind === 'fireball' && Math.random() < 0.6) this.fx.emit(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, 0, 0.3, 0, 0.35, 1, 0.5, 0.1, 0);
+      if (p.kind === 'fireball' && !this.fx.vfx && Math.random() < 0.6) this.fx.emit(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, 0, 0.3, 0, 0.35, 1, 0.5, 0.1, 0);
     }
   }
 

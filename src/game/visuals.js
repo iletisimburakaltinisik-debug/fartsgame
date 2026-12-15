@@ -1,6 +1,7 @@
 // Syncs the simulation to the scene: model transforms, animations, selection
 // rings, construction/collapse visuals and the 2D health-bar overlay.
 import * as THREE from 'three';
+import { UNIT_VISUALS } from '../contracts.js';
 
 const ringGeo = new THREE.RingGeometry(0.88, 1, 36).rotateX(-Math.PI / 2);
 const sackGeo = new THREE.BoxGeometry(0.28, 0.28, 0.2), logGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.6, 6).rotateZ(Math.PI / 2);
@@ -23,6 +24,8 @@ export class Visuals {
     this.v = new THREE.Vector3();
     this.rallyMarks = [];
     this.t = 0;
+    this.groundAt = (x, z) => game.world.heightAt(x, z);
+    this.hitDir = new THREE.Vector3();
   }
 
   ring(x, z, r, mat) {
@@ -48,7 +51,10 @@ export class Visuals {
     for (const b of w.buildings) this.syncBuilding(b, dt);
     for (const it of w.items) this.syncItem(it, dt);
     const fg = w.fog;
-    if (fg?.enabled) for (const p of w.projectiles) p.mesh.visible = p.owner === fg.owner || fg.vis(p.pos.x, p.pos.z);
+    if (fg?.enabled) for (const p of w.projectiles) {
+      p.mesh.visible = p.owner === fg.owner || fg.vis(p.pos.x, p.pos.z);
+      if (p.trail && !fg.vis(p.pos.x, p.pos.z)) { w.fx.vfx?.stop(p.trail); p.trail = null; }   // no trails in the dark
+    }
     this.syncRings();
     w.fx.update(dt);
   }
@@ -77,7 +83,10 @@ export class Visuals {
       if (want === 'levelup') { /* one-shot clip is playing */ }
       else if (want === 'attack') {
         if (u.animSerial !== u.atkSerial) { u.animSerial = u.atkSerial; u.anim = 'attack'; if (a) { try { a.play('attack', { fade: 0.08, duration: u.atk.dur }); } catch { /* ignore */ } } }
-      } else if (want === 'walk') this.setAnim(u, 'walk', { speed: Math.min(1.5, Math.max(0.5, (u.speedCap ? Math.min(u.speedCap, u.def.speed) : u.def.speed) / (u.model.strideSpeed || u.animator?.strideSpeed || 1.7))) });
+      } else if (want === 'walk') {
+        if (a?.setMoveSpeed) { if (u.anim !== 'walk') u.anim = 'walk'; /* speed blended below via setMoveSpeed */ }
+        else this.setAnim(u, 'walk', { speed: Math.max(0.5, (u.speedCap ? Math.min(u.speedCap, u.def.speed) : u.def.speed) / (u.model.strideSpeed || u.animator?.strideSpeed || 1.7)) });
+      }
       else this.setAnim(u, want, { fade: 0.2 });
       if (u.anim === 'attack' && want !== 'attack') { u.anim = ''; }
       if (!a) { // placeholder motion
@@ -101,7 +110,45 @@ export class Visuals {
     root.rotation.y = u.facing;
     const seen = !this.g.fog || this.g.fog.unitVisible(u);
     root.visible = seen && (vis || u.selected);
-    if (a && seen && (vis || u.selected)) a.update(dt);
+    if (u.model.setLOD && root.visible) {   // far LOD beyond ~35 m from the camera, hysteresis 32/35
+      const cp = this.g.cam.cam.position, d = Math.hypot(cp.x - u.x, cp.y - u.gy, cp.z - u.z), far = u.model.lodLevel === 'far';
+      if (!far && d > 35) u.model.setLOD('far'); else if (far && d < 32) u.model.setLOD('near');
+    }
+    // measured velocity / turn rate (smoothed) for the animator and footsteps
+    let ctx = null;
+    if (dt > 0) {
+      const mv = u.mv || (u.mv = { v: new THREE.Vector3(), px: u.x, pz: u.z, pf: u.facing, tr: 0, step: 0, aura: Math.random() * 3, hit: 0, hs: 0 });
+      const k = 1 - Math.exp(-14 * dt), sp = 1 / (dt * Math.max(1, this.g.speed || 1));
+      let df = u.facing - mv.pf; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2;
+      const ddx = u.x - mv.px, ddz = u.z - mv.pz;
+      if (ddx * ddx + ddz * ddz < 16) { mv.v.x += (ddx * sp - mv.v.x) * k; mv.v.z += (ddz * sp - mv.v.z) * k; }
+      else { mv.v.set(0, 0, 0); }
+      mv.tr += (df * sp - mv.tr) * k;
+      mv.px = u.x; mv.pz = u.z; mv.pf = u.facing;
+      const speed = Math.hypot(mv.v.x, mv.v.z);
+      if (a && seen && (vis || u.selected)) {
+        if (a.setMoveSpeed && !u.dead && u.anim === 'walk') a.setMoveSpeed(speed);
+        if (a.hit && u.hitSerial !== mv.hs) {
+          mv.hs = u.hitSerial;
+          if (!u.dead && u.hitFrom && this.t - mv.hit > 0.3) { mv.hit = this.t; this.hitDir.set(u.x - u.hitFrom.x, 0, u.z - u.hitFrom.z).normalize(); try { a.hit(this.hitDir, 1); } catch { /* ignore */ } }
+        }
+        ctx = { groundAt: this.groundAt, velocity: mv.v, turnRate: mv.tr };
+        const tg = u.atk?.target;
+        if (tg && !tg.dead) ctx.lookAt = (mv.look || (mv.look = new THREE.Vector3())).set(tg.x, (tg.gy || 0) + (tg.height || 1) * 0.8, tg.z);
+      }
+      const fx = this.g.world.fx;
+      if (!u.dead && fx.on && root.visible) {
+        // footstep dust for heavy units (bulky orcs, mounted riders)
+        if (speed > 1.2 && this.isHeavy(u)) { mv.step += speed * dt * (this.g.speed || 1); if (mv.step > 2.2) { mv.step = 0; fx.at('footstep_dust', u.x, u.z, { scale: 0.9 }); } }
+        // hero aura pulse
+        if (u.isHero && (mv.aura -= dt) <= 0) { mv.aura = 3.2; fx.at('aura_pulse', u.x, u.z, { radius: 8, color: u.def.faction === 'human' ? 0xfff0b0 : u.def.faction === 'orc' ? 0xff9a50 : 0x9dffd0 }); }
+      }
+    }
+    if (a && seen && (vis || u.selected)) a.update(dt, ctx || undefined);
+  }
+  isHeavy(u) {
+    if (u.heavy === undefined) { const v = UNIT_VISUALS[u.def?.id]; u.heavy = !!v && (v.build === 'bulky' || v.rig === 'mounted' || !!v.hero) && !u.def.worker; }
+    return u.heavy;
   }
 
   syncItem(it, dt) {
@@ -109,15 +156,34 @@ export class Visuals {
       it.mesh.position.y = it.gy + 0.15 + (Math.sin(it.t * 2.4) * 0.5 + 0.5) * 0.18;
       it.model.rotation.y += dt * 1.3;
     }
-    it.mesh.visible = Math.hypot(it.x - this.g.cam.tx, it.z - this.g.cam.tz) < 80 && (!this.g.fog || this.g.fog.vis(it.x, it.z));
+    const vis = Math.hypot(it.x - this.g.cam.tx, it.z - this.g.cam.tz) < 80 && (!this.g.fog || this.g.fog.vis(it.x, it.z));
+    it.mesh.visible = vis;
+    const fx = this.g.world.fx;
+    if (fx.vfx) {
+      if (!vis && it.glint) { fx.vfx.stop(it.glint); it.glint = null; }
+      else if (vis && !it.glint && fx.on) it.glint = fx.sp('item_glint', { position: { x: it.x, y: it.gy + 0.4, z: it.z }, follow: it.mesh, groundY: it.gy });
+    }
   }
 
   syncBuilding(b, dt) {
     const m = b.mesh;
     if (b.dead) {
       m.position.y = b.gy - b.dieT * 1.1; m.rotation.z = Math.sin(b.id) * Math.min(0.15, b.dieT * 0.08);
-      if (b.dieT < 3 && Math.random() < 0.3) this.g.world.fx.dust(b.x + (Math.random() - 0.5) * b.w, b.z + (Math.random() - 0.5) * b.d, 1, 2);
+      if (b.dieT < 3 && !this.g.world.fx.vfx && Math.random() < 0.3) this.g.world.fx.dust(b.x + (Math.random() - 0.5) * b.w, b.z + (Math.random() - 0.5) * b.d, 1, 2);
       return;
+    }
+    const fx = this.g.world.fx;
+    if (fx.vfx) {
+      const fg = this.g.fog, shown = !fg || !fg.enabled || b.owner === fg.owner || b.fogVis;
+      if (b.built && b.hp < b.maxHp * 0.5 && shown) {
+        const inten = Math.min(1.5, 0.35 + (1 - (b.hp / b.maxHp) / 0.5) * 1.15);
+        if (!b.fire && fx.on) b.fire = fx.sp('building_fire', { position: { x: b.x, y: b.gy, z: b.z }, radius: Math.max(b.w, b.d) * 0.5, height: b.height * 0.8, groundY: b.gy });
+        if (b.fire) b.fire.intensity = inten;
+      } else if (b.fire) { fx.vfx.stop(b.fire); b.fire = null; }
+      if (!b.built && b.progress > 0 && shown && b.workedThisStep !== undefined) {
+        b.dustT = (b.dustT || 0) - dt;
+        if (b.dustT <= 0 && b.progress !== b.visProgress) { b.dustT = 0.7; fx.at('construction_dust', b.x, b.z, { radius: Math.max(b.w, b.d) * 0.5 }); }
+      }
     }
     if (b.visProgress !== b.progress) {
       b.visProgress = b.progress;

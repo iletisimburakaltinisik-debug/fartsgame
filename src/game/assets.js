@@ -1,6 +1,7 @@
 // Adapter between the game and the asset team's modules. Falls back to simple
 // placeholder shapes when a module is missing or throws, so the game always runs.
 import * as THREE from 'three';
+import { getArt } from './art.js';
 import { UNIT_VISUALS, BUILDING_VISUALS, PROP_VISUALS, ITEM_VISUALS, FACTIONS, CELL_SIZE } from '../contracts.js';
 
 let Models = null, Anim = null;
@@ -18,7 +19,11 @@ export async function loadAssets() {
 
 const matCache = new Map();
 function mat(color) {
-  if (!matCache.has(color)) matCache.set(color, new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.8 }));
+  if (!matCache.has(color)) {
+    let m = null;
+    try { m = getArt()?.makeMaterial?.(color, 'matte'); } catch { /* fallback below */ }
+    matCache.set(color, m || new THREE.MeshStandardMaterial({ color, flatShading: false, roughness: 0.8 }));
+  }
   return matCache.get(color);
 }
 
@@ -106,7 +111,7 @@ export function makeItemVisual(itemId) {
   }
   const c = ITEM_VISUALS[itemId]?.color ?? 0xffffff;
   const g = new THREE.Group();
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.26), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.9, flatShading: true, roughness: 0.3 }));
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.26), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 2.2, flatShading: false, roughness: 0.3 }));
   gem.position.y = 0.3; gem.scale.y = 1.4; gem.castShadow = true; g.add(gem);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.6, depthWrite: false }));
   ring.position.y = 0.04; g.add(ring);

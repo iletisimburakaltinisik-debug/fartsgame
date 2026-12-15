@@ -48,9 +48,12 @@ export function levelUp(w, u) {
   recalcHero(u);
   u.levelupT = 1.4; u.levelupSerial = (u.levelupSerial || 0) + 1;
   const fx = w.fx;
-  fx.ring(u.x, u.z, 3.2, 0xffd040, 1.1); fx.ring(u.x, u.z, 1.8, 0xfff0a0, 0.8);
-  fx.pillar(u.x, u.z, 0.9, 5, 0xffd040, 1.2);
-  fx.burst(u.x, u.gy + 1, u.z, { color: 0xffe070, count: 60, speed: 2.5, life: 1.2, up: 5, gravity: -1 });
+  if (fx.on) fx.at('levelup', u.x, u.z, { follow: u.model.root, scale: 1.4 });
+  else {
+    fx.ring(u.x, u.z, 3.2, 0xffd040, 1.1); fx.ring(u.x, u.z, 1.8, 0xfff0a0, 0.8);
+    fx.pillar(u.x, u.z, 0.9, 5, 0xffd040, 1.2);
+    fx.burst(u.x, u.gy + 1, u.z, { color: 0xffe070, count: 60, speed: 2.5, life: 1.2, up: 5, gravity: -1 });
+  }
   w.floatText(u.x, u.gy + u.height + 0.6, u.z, `Level ${u.level}!`, '#ffd84a');
   w.msg(u.owner, `${u.def.name} reached level ${u.level}`);
   w.emit('sound', { name: 'levelup', x: u.x, z: u.z, owner: u.owner });
@@ -131,7 +134,7 @@ export function dropItem(w, itemId, x, z) {
   const it = { kind: 'item', owner: -1, id: -(++w.itemSerial), itemId, x, z, gy, mesh: holder, model, dead: false, radius: 0.5, height: 0.9, t: Math.random() * 6, selected: false, def: { name: ITEM_VISUALS[itemId]?.name || itemId, faction: 'neutral', role: 'item' } };
   w.items.push(it);
   w.physics?.onItemDrop(it);
-  w.fx.burst(x, gy + 0.4, z, { color: ITEM_VISUALS[itemId]?.color ?? 0xffffff, count: 10, speed: 1, life: 0.6, up: 2, gravity: 2 });
+  if (w.fx.on) it.glint = w.fx.sp('item_glint', { position: { x, y: gy + 0.4, z }, follow: holder, groundY: gy, color: ITEM_VISUALS[itemId]?.color }); else w.fx.burst(x, gy + 0.4, z, { color: ITEM_VISUALS[itemId]?.color ?? 0xffffff, count: 10, speed: 1, life: 0.6, up: 2, gravity: 2 });
   return it;
 }
 
@@ -150,6 +153,8 @@ export function pickupItem(w, u, item) {
 
 export function removeItem(w, item) {
   item.dead = true; item.selected = false;
+  if (item.glint) { w.fx.vfx?.stop(item.glint); item.glint = null; }
+  w.fx.at('item_pickup', item.x, item.z, { color: ITEM_VISUALS[item.itemId]?.color });
   w.scene.remove(item.mesh); disposeVisual(item.mesh);
   const i = w.items.indexOf(item); if (i >= 0) w.items.splice(i, 1);
 }
@@ -173,12 +178,12 @@ export function useItem(w, u, slot) {
   if (it.use === 'heal') {
     if (u.hp >= u.maxHp) return { ok: false, msg: 'Already at full health' };
     u.hp = Math.min(u.maxHp, u.hp + it.amount);
-    fx.burst(u.x, u.gy + 1, u.z, { color: 0xff5060, count: 24, speed: 1, life: 0.9, up: 3, gravity: -1 });
+    if (fx.on) fx.at('heal', u.x, u.z); else fx.burst(u.x, u.gy + 1, u.z, { color: 0xff5060, count: 24, speed: 1, life: 0.9, up: 3, gravity: -1 });
     w.floatText(u.x, u.gy + u.height + 0.4, u.z, `+${it.amount}`, '#ff8090');
   } else if (it.use === 'mana') {
     if (u.mana >= u.maxMana) return { ok: false, msg: 'Mana is full' };
     u.mana = Math.min(u.maxMana, u.mana + it.amount);
-    fx.burst(u.x, u.gy + 1, u.z, { color: 0x50a0ff, count: 24, speed: 1, life: 0.9, up: 3, gravity: -1 });
+    if (fx.on) fx.at('mana', u.x, u.z); else fx.burst(u.x, u.gy + 1, u.z, { color: 0x50a0ff, count: 24, speed: 1, life: 0.9, up: 3, gravity: -1 });
     w.floatText(u.x, u.gy + u.height + 0.4, u.z, `+${it.amount}`, '#70b0ff');
   } else if (it.use === 'xp') {
     if (u.level >= 5) return { ok: false, msg: 'Already at the highest level' };
