@@ -17,7 +17,7 @@ export const H = {
   gold: metal(PH.accent), iron: metal(0x4c4c58), steel: metal(PH.metal), dark: dark(0x1a1426),
   dirt: dirt(0x9a6a38), soil: dirt(0x6a4528), crop: S(0x6fc02e, 'grass', { repeat: 1 }), wheat: S(0xe8c030, 'grass', { repeat: 1 }),
   glow: M(0xffc866, 'matte', { emissive: { color: 0xffb040, intensity: 1.1 }, textured: false, roughness: 0.4 }),
-  blueGlow: glow(0x7ac0ff), crystal: M(0x8ad0ff, 'glow', { emissive: 1.4 }),
+  blueGlow: glow(0x7ac0ff), crystal: M(0x4db8ff, 'glow', { emissive: 1.4 }),
 };
 export const O = {
   log: bark(0x8a5528), logD: bark(0x5a3418), logL: wood(0xb07838), plank: wood(0x8a6034),
