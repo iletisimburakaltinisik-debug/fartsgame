@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Grid, distToRect } from './grid.js';
 import { UNITS, BUILDINGS, FACTION_TECH, START_RESOURCES, TREE_LUMBER, MINE_GOLD, SUPPLY_MAX, AGGRO_RANGE } from './data.js';
-import { FACTIONS, TEAM_COLORS } from '../contracts.js';
+import { FACTIONS, TEAM_COLORS, DAY_CYCLE } from '../contracts.js';
 import { generateMap, MAP_W, MAP_H } from './mapgen.js';
 import { generateArenaMap } from './arena/mapgen.js';
 import { Arena } from './arena/arena.js';
@@ -18,6 +18,8 @@ const HASH = 4, HW = Math.ceil(MAP_W / HASH);
 let NEXT_ID = 1;
 
 
+import { LATE } from './arena/data.js';
+const PROJ_SND = { fireball: 'explosion', spirit: 'cast', shadow: 'shadow' };
 export class World {
   constructor(scene, opts) {
     this.scene = scene; this.opts = opts;
@@ -28,6 +30,8 @@ export class World {
     this.floaters = [];
     this.units = []; this.items = []; this.itemSerial = 0; this.camps = []; this.buildings = []; this.mines = []; this.projectiles = []; this.corpses = [];
     this.treeGrid = new Array(this.W * this.H).fill(null); this.treeCount = 0; this.treeVis = null;
+    this.textFxSafe = true;   // false while the post-FX AO pass blacks out VFX text sprites (see game.js AO_TEXT_BUG)
+    this.day = { t0: 0.3, speed: 1 }; this.dayT = 0.3; this.night = false;   // day/night clock (game.js overrides t0 / speed)
     this.time = 0; this.over = null; this.listeners = []; this.pathQueue = [];
     this.hash = Array.from({ length: HW * HW }, () => []);
     this.scratch = [];
@@ -55,7 +59,7 @@ export class World {
     }
     return true;
   }
-  floatText(x, y, z, text, color = '#ffffff') { if (text === 'miss' && this.fx.on) { this.fx.sp('miss_text', { position: { x, y, z }, text: 'MISS', color: 0xdddddd, groundY: y - 1 }); return; } if (this.floaters.length < 40) this.floaters.push({ x, y, z, text, color, t: 0 }); }
+  floatText(x, y, z, text, color = '#ffffff') { if (text === 'miss' && this.fx.on && this.textFxSafe) { this.fx.sp('miss_text', { position: { x, y, z }, text: 'MISS', color: 0xdddddd, groundY: y - 1 }); return; } if (this.floaters.length < 40) this.floaters.push({ x, y, z, text, color, t: 0 }); }
   // low-to-high attacks miss 25% of the time
   highGroundMiss(src, t) {
     const sh = src.gy ?? this.heightAt(src.x, src.z), th = t.gy ?? this.heightAt(t.x, t.z);
@@ -433,9 +437,10 @@ export class World {
     if (t.dead) return;
     if (t.invuln) { if (attacker && (this.time - (t.invT || -9)) > 3) { t.invT = this.time; this.floatText(t.x, (t.gy || 0) + (t.height || 2) + 0.6, t.z, 'Invulnerable', '#ffe9a0'); } return; }
     let dmg = raw ? amount : Math.max(1, amount - (t.def.armor || 0) - (t.auraArmor || 0));
-    if (this.arena && t.arena && attacker && !raw) dmg *= attacker.isHero ? 2.4 : attacker.kind === 'unit' ? 1.25 + 3.5 * Math.max(0, Math.min(1, (this.time - 300) / 480)) : 1;   // heroes siege faster; creeps get a siege bonus after 5 minutes
+    if (this.arena && t.arena && attacker && !raw) dmg *= attacker.isHero ? 2.4 : attacker.kind === 'unit' ? (1.25 + 3.5 * Math.max(0, Math.min(1, (this.time - 300) / 480))) * (attacker.siege ? LATE.siegeVsBuildings : 1) : 1;   // heroes siege faster; creeps get a siege bonus after 5 minutes
     if (t.shield > 0) { const ab = Math.min(t.shield, dmg); t.shield -= ab; dmg -= ab; t.hitFlash = 0.12; if (dmg <= 0) return; }
     t.hp -= dmg; t.hitFlash = 0.12;
+    if (t.camp && attacker) t.camp.awakeT = this.time + 25;
     if (attacker && attacker.lifesteal > 0 && attacker.kind === 'unit' && !attacker.dead && attacker.hp < attacker.maxHp && !raw) attacker.hp = Math.min(attacker.maxHp, attacker.hp + dmg * attacker.lifesteal);
     if (attacker && t.kind === 'unit') { t.hitFrom = attacker; t.hitSerial = (t.hitSerial || 0) + 1; }
     const a = this.alerts[t.owner];
@@ -456,7 +461,7 @@ export class World {
     if (t.kind === 'unit') {
       t.order = { type: 'idle' }; t.path = null; t.atk = null; t.selected = false;
       if (!t.summoned) this.corpses.push({ x: t.x, z: t.z, t: 0 });
-      this.emit('sound', { name: 'death', x: t.x, z: t.z });
+      this.emit('sound', { name: 'death', x: t.x, z: t.z, fac: t.def.faction });
       if (!t.summoned && this.fx.on) this.fx.at('death_soul', t.x, t.z, { color: t.def.faction === 'undead' ? 0x9dffd0 : t.def.faction === 'human' ? 0xfff0c0 : t.def.faction === 'orc' ? 0xffa050 : 0xd8d8e8, scale: t.isHero ? 1.4 : 1 });
       this.physics?.onUnitDeath(t, killer);
       this.recalcSupply();
@@ -487,6 +492,7 @@ export class World {
     const aim = this.aimPoint(target, new THREE.Vector3());
     p.d0 = Math.max(1, aim.distanceTo(from));
     p.trail = this.fx.trail(kind || 'arrow', mesh);
+    if (!(this.arena && src.kind === 'building')) this.emit('sound', { name: 'shot', kind, x: from.x, z: from.z });
     this.projectiles.push(p);
   }
   projectileOrigin(u, out) {
@@ -512,7 +518,7 @@ export class World {
         }
         this.physics?.onProjectileHit(p, a, missed);
         this.fx.projHit(p, a, missed);
-        this.emit('sound', { name: 'hit', x: a.x, z: a.z });
+        this.emit('sound', { name: 'hit', x: a.x, z: a.z, snd: PROJ_SND[p.kind] || 'arrow_hit' });
         this.scene.remove(p.mesh); disposeVisual(p.mesh); this.projectiles.splice(i, 1); continue;
       }
       tmp.multiplyScalar(1 / d);
@@ -528,6 +534,7 @@ export class World {
   // ---------------- main step ----------------
   step(dt) {
     this.time += dt;
+    this.updateDay();
     this.rebuildHash();
     for (const p of this.players) p.ai?.update(dt);
     this.arena?.update(dt);
@@ -553,6 +560,14 @@ export class World {
     }
     this.recalcSupplyThrottled(dt);
   }
+  // day clock: 0 midnight, 0.25 dawn, 0.5 noon, 0.75 dusk; night = [nightStart, 1) + [0, nightEnd)
+  updateDay() {
+    const d = this.day, t = (d.t0 + (this.time * d.speed) / DAY_CYCLE.seconds) % 1;
+    this.dayT = t < 0 ? t + 1 : t;
+    this.night = this.dayT >= DAY_CYCLE.nightStart || this.dayT < DAY_CYCLE.nightEnd;
+  }
+  /** neutral camps sleep at night until something attacks them (stay awake for 25 s after the last hit). */
+  campAsleep(c) { return this.night && !(c.awakeT > this.time); }
   recalcSupplyThrottled(dt) { this._st = (this._st || 0) + dt; if (this._st > 0.25) { this._st = 0; this.recalcSupply(); } }
 
   updateBuilding(b, dt) {

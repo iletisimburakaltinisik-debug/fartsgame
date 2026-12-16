@@ -1,8 +1,8 @@
 // Heroes (levels, XP, auras), the 6-slot inventory, ground items and neutral camps.
 // Pure simulation helpers: world.js / units.js / ai.js call into here.
 import * as THREE from 'three';
-import { UNITS, HERO_LEVELS, HERO_GAIN, HERO_XP_RANGE, ABILITY_SCALE, AURAS, AURA_RADIUS, ITEMS, DROP_WEIGHTS, INV_SLOTS, reviveCost, reviveTime } from './data.js';
-import { ITEM_VISUALS } from '../contracts.js';
+import { UNITS, HERO_LEVELS, HERO_GAIN, HERO_XP_RANGE, ABILITY_SCALE, AURAS, AURA_RADIUS, ITEMS, INV_SLOTS, reviveCost, reviveTime, itemVis, itemRarityOf, rollItem } from './data.js';
+import { RARITY } from '../contracts.js';
 import { makeItemVisual, disposeVisual } from './assets.js';
 
 const scratch = [];
@@ -23,14 +23,19 @@ export function initHero(u, state) {
 export function recalcHero(u) {
   const b = u.base, L = u.level - 1;
   let dmg = b.damage + HERO_GAIN.damage * L, armor = b.armor + (u.level >= 3 ? 1 : 0) + (u.level >= 5 ? 1 : 0), haste = 0, burn = false;
+  let hpAdd = 0, manaAdd = 0, regen = 0, ls = 0, as = 0, sight = 0;
   for (const id of u.inv) {
     const it = id && ITEMS[id]; if (!it) continue;
     dmg += it.damage || 0; armor += it.armor || 0; haste += it.speed || 0; if (it.burn) burn = true;
+    hpAdd += it.hp || 0; manaAdd += it.mana || 0; regen += it.hpRegen || 0; ls += it.lifesteal || 0; as += it.atkSpeed || 0; sight += it.sight || 0;
   }
   u.def.damage = dmg; u.def.armor = armor; u.def.speed = +(b.speed * (1 + haste)).toFixed(2); u.burnHit = burn;
-  const hp = b.hp + HERO_GAIN.hp * L, mana = b.mana + HERO_GAIN.mana * L;
+  u.def.sight = (b.sight || 9) + sight;
+  u.xAS = as; u.lifesteal = ls; u.itemRegen = regen;
+  const hp = b.hp + HERO_GAIN.hp * L + hpAdd, mana = b.mana + HERO_GAIN.mana * L + manaAdd;
   u.hp = (u.hp || 0) + (hp - u.maxHp); u.mana = (u.mana || 0) + (mana - u.maxMana);
   u.maxHp = hp; u.maxMana = mana; u.def.hp = hp; u.def.mana = mana;
+  if (u.hp > hp) u.hp = hp; if (u.mana > mana) u.mana = mana;
 }
 
 export const abilityScale = (u) => ABILITY_SCALE[Math.min(4, (u.level || 1) - 1)] || 1;
@@ -84,17 +89,10 @@ export function onKill(w, t, killer) {
     if (!c.dropped && c.units.every((m) => m.dead)) {
       c.dropped = true; c.cleared = true;
       const n = 1 + (Math.random() < 0.5 ? 1 : 0);
-      for (let k = 0; k < n; k++) { const a = (k / n) * 6.28 + Math.random(); w.dropItem(randomItem(), c.x + Math.cos(a) * 1.2, c.z + Math.sin(a) * 1.2); }
+      for (let k = 0; k < n; k++) { const a = (k / n) * 6.28 + Math.random(); w.dropItem(rollItem(), c.x + Math.cos(a) * 1.2, c.z + Math.sin(a) * 1.2); }
       w.msg(killer ? killer.owner : 0, `${c.name} cleared`);
     }
   }
-}
-
-function randomItem() {
-  let tot = 0; for (const k in DROP_WEIGHTS) tot += DROP_WEIGHTS[k];
-  let r = Math.random() * tot;
-  for (const k in DROP_WEIGHTS) { r -= DROP_WEIGHTS[k]; if (r <= 0) return k; }
-  return 'potion_heal';
 }
 
 // ---------------------------------------------------------------- hero training state
@@ -131,11 +129,19 @@ export function dropItem(w, itemId, x, z) {
   const model = makeItemVisual(itemId); holder.add(model);
   const gy = w.heightAt(x, z);
   holder.position.set(x, gy, z); w.scene.add(holder);
-  const it = { kind: 'item', owner: -1, id: -(++w.itemSerial), itemId, x, z, gy, mesh: holder, model, dead: false, radius: 0.5, height: 0.9, t: Math.random() * 6, selected: false, def: { name: ITEM_VISUALS[itemId]?.name || itemId, faction: 'neutral', role: 'item' } };
+  const it = { kind: 'item', owner: -1, id: -(++w.itemSerial), itemId, x, z, gy, mesh: holder, model, dead: false, radius: 0.5, height: 0.9, t: Math.random() * 6, selected: false, def: { name: itemVis(itemId).name, faction: 'neutral', role: 'item' }, rarity: itemRarityOf(itemId), color: RARITY[itemRarityOf(itemId)].color };
   w.items.push(it);
   w.physics?.onItemDrop(it);
-  if (w.fx.on) it.glint = w.fx.sp('item_glint', { position: { x, y: gy + 0.4, z }, follow: holder, groundY: gy, color: ITEM_VISUALS[itemId]?.color }); else w.fx.burst(x, gy + 0.4, z, { color: ITEM_VISUALS[itemId]?.color ?? 0xffffff, count: 10, speed: 1, life: 0.6, up: 2, gravity: 2 });
+  if (w.fx.on) { it.glint = w.fx.sp('item_glint', { position: { x, y: gy + 0.4, z }, follow: holder, groundY: gy, color: itemVis(itemId).color }); spawnBeam(w, it); }
+  else w.fx.burst(x, gy + 0.4, z, { color: itemVis(itemId).color, count: 10, speed: 1, life: 0.6, up: 2, gravity: 2 });
+  if (!w.quiet) w.emit('sound', { name: 'item_drop', x, z });
   return it;
+}
+
+/** loot_beam pillar for magic+ items (stopped on pickup, hidden while the item is out of view). */
+export function spawnBeam(w, it) {
+  if (it.beam || !RARITY[it.rarity]?.beam || !w.fx.on) return;
+  it.beam = w.fx.sp('loot_beam', { position: { x: it.x, y: it.gy, z: it.z }, color: RARITY[it.rarity].color, height: 9, groundY: it.gy });
 }
 
 export function pickupItem(w, u, item) {
@@ -144,9 +150,9 @@ export function pickupItem(w, u, item) {
   if (slot < 0) { w.msg(u.owner, 'Inventory is full'); w.emit('sound', { name: 'error', x: u.x, z: u.z, owner: u.owner }); return false; }
   u.inv[slot] = item.itemId;
   removeItem(w, item);
-  recalcHero(u);
-  w.floatText(u.x, u.gy + u.height + 0.4, u.z, ITEM_VISUALS[item.itemId]?.name || item.itemId, '#ffe9a0');
-  w.emit('sound', { name: 'pickup', x: u.x, z: u.z, owner: u.owner });
+  if (w.arena) w.arena.recalc(u); else recalcHero(u);
+  w.floatText(u.x, u.gy + u.height + 0.4, u.z, itemVis(item.itemId).name, '#' + RARITY[item.rarity].color.toString(16).padStart(6, '0'));
+  w.emit('sound', { name: 'pickup', x: u.x, z: u.z, owner: u.owner, rarity: item.rarity });
   w.emit('inventory', { u });
   return true;
 }
@@ -154,16 +160,17 @@ export function pickupItem(w, u, item) {
 export function removeItem(w, item) {
   item.dead = true; item.selected = false;
   if (item.glint) { w.fx.vfx?.stop(item.glint); item.glint = null; }
-  w.fx.at('item_pickup', item.x, item.z, { color: ITEM_VISUALS[item.itemId]?.color });
+  if (item.beam) { w.fx.vfx?.stop(item.beam); item.beam = null; }
+  w.fx.at('item_pickup', item.x, item.z, { color: itemVis(item.itemId).color });
   w.scene.remove(item.mesh); disposeVisual(item.mesh);
   const i = w.items.indexOf(item); if (i >= 0) w.items.splice(i, 1);
 }
 
 export function dropFromSlot(w, u, slot) {
   const id = u.inv?.[slot]; if (!id) return false;
-  u.inv[slot] = null; recalcHero(u);
-  const a = Math.random() * 6.28;
-  w.dropItem(id, u.x + Math.cos(a) * 1.3, u.z + Math.sin(a) * 1.3);
+  u.inv[slot] = null; if (w.arena) w.arena.recalc(u); else recalcHero(u);
+  const a = u.facing + Math.PI * (0.6 + Math.random() * 0.8);   // at the hero's feet, behind him
+  w.dropItem(id, u.x + Math.sin(a) * 0.9, u.z + Math.cos(a) * 0.9);
   w.emit('inventory', { u });
   return true;
 }
@@ -172,7 +179,7 @@ export function dropFromSlot(w, u, slot) {
 export function useItem(w, u, slot) {
   const id = u.inv?.[slot], it = id && ITEMS[id];
   if (!it || u.dead) return { ok: false, msg: '' };
-  const vis = ITEM_VISUALS[id];
+  const vis = itemVis(id);
   if (!it.use) return { ok: false, msg: `${vis.name} is a passive item (right-click to drop)` };
   const fx = w.fx;
   if (it.use === 'heal') {

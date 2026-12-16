@@ -1,7 +1,8 @@
 // HUD: resource bar, selection info, command card, tooltips, toasts.
 import { UNITS, BUILDINGS, FACTION_TECH, HOTKEYS, SPELLS, SPELL_OF } from './data.js';
-import { FACTIONS, ITEM_VISUALS } from '../contracts.js';
-import { ITEMS, AURAS, HERO_LEVELS } from './data.js';
+import { FACTIONS, RARITY } from '../contracts.js';
+import { AURAS, HERO_LEVELS, itemVis, itemDesc, itemRarityOf, ITEMS } from './data.js';
+import { slotDrag, clockHtml } from './slotdrag.js';
 import { heroTrainInfo, abilityLevel } from './heroes.js';
 
 const ROLE_COLOR = { worker: '#8a7a50', melee: '#7a8aa8', ranged: '#6a9a5a', caster: '#9a6ad0', mounted: '#b0703a', hero: '#e0b040', creep: '#c87a30', hall: '#a08850', barracks: '#8a6a4a', farm: '#8aa050', magic: '#7a5ad0', tower: '#8a8a90' };
@@ -19,6 +20,7 @@ export class HUD {
     };
     this.t = 0; this.infoSig = ''; this.toastList = [];
     this.el.faction.textContent = FACTIONS[game.world.players[game.me].faction].name;
+    this.el.sound.textContent = game.sfx.muted ? 'Sound: Off' : 'Sound: On';
     this.el.sound.onclick = () => { const m = game.sfx.toggle(); this.el.sound.textContent = m ? 'Sound: Off' : 'Sound: On'; };
     this.el.menu.onclick = () => game.togglePause();
     this.el.card.addEventListener('mouseleave', () => { this.el.tip.style.display = 'none'; });
@@ -27,13 +29,15 @@ export class HUD {
       if (q) { const b = game.sel[0]; if (b?.kind === 'building') { game.world.cancelTrain(b, +q.dataset.q); game.sfx.play('order'); } }
       else if (s) { const u = game.world.units.find((x) => x.id === +s.dataset.s); if (u && !u.dead) game.setSel(e.shiftKey ? game.sel.filter((x) => x !== u) : [u]); }
     });
-    // inventory: mousedown (the panel re-renders often, so a full click can be lost). Left = use, right / shift = drop.
+    // inventory: left click uses, right click / shift drops, dragging a slot out onto the terrain drops it at the hero's feet
     const info = this.el.info;
     info.addEventListener('contextmenu', (e) => e.preventDefault());
-    info.addEventListener('mousedown', (e) => {
-      const el = e.target.closest('[data-i]'); const h = game.sel[0];
-      if (!el || !h?.isHero || h.owner !== game.me) return;
-      e.preventDefault(); this.slotAction(h, +el.dataset.i, e.button === 2 || e.shiftKey);
+    const hero = () => { const h = game.sel[0]; return h?.isHero && h.owner === game.me ? h : null; };
+    slotDrag(info, game.canvas, {
+      has: (i) => !!hero()?.inv[i], glyph: (i) => { const v = itemVis(hero().inv[i]); return [v.glyph, v.color]; },
+      click: (i) => { const h = hero(); if (h) this.slotAction(h, i, false); },
+      drop: (i) => { const h = hero(); if (h) this.slotAction(h, i, true); },
+      alt: (i) => { const h = hero(); if (h) this.slotAction(h, i, true); },
     });
     info.addEventListener('mouseover', (e) => { const el = e.target.closest('[data-i]'); this.tipSlot = el ? +el.dataset.i : null; if (el) this.showItemTip(el); else this.el.tip.style.display = 'none'; });
     info.addEventListener('mouseleave', () => { this.tipSlot = null; this.el.tip.style.display = 'none'; });
@@ -43,7 +47,7 @@ export class HUD {
   slotAction(h, i, drop) {
     const g = this.g, w = g.world, id = h.inv[i];
     if (!id) return;
-    if (drop) { w.dropFromSlot(h, i); g.sfx.play('order'); }
+    if (drop) { w.dropFromSlot(h, i); g.sfx.play('ui_place'); }
     else { const r = w.useItem(h, i); if (!r.ok && r.msg) { g.msg(r.msg); g.sfx.play('error'); } else if (r.ok) g.sfx.play('train'); }
     this.tipSlot = null; this.el.tip.style.display = 'none'; this.infoSig = '';
   }
@@ -51,8 +55,8 @@ export class HUD {
     const h = this.g.sel[0]; if (!h?.inv) return;
     const id = h.inv[+el.dataset.i], t = this.el.tip;
     if (!id) { t.style.display = 'none'; return; }
-    const v = ITEM_VISUALS[id];
-    t.innerHTML = `<div class="tt" style="color:${hex(v.color)}">${esc(v.name)}</div><div class="tl">${esc(ITEMS[id].desc)}</div><div class="tl" style="margin-top:3px;color:#9a8a6a">${ITEMS[id].use ? 'Click to use. ' : ''}Right-click to drop. Alt+${+el.dataset.i + 1}</div>`;
+    const v = itemVis(id), ra = itemRarityOf(id);
+    t.innerHTML = `<div class="tt" style="color:${hex(RARITY[ra].color)}">${esc(v.name)}</div><div class="tl" style="color:${hex(RARITY[ra].color)}">${ra[0].toUpperCase() + ra.slice(1)}</div><div class="tl">${esc(itemDesc(id))}</div><div class="tl" style="margin-top:3px;color:#9a8a6a">${ITEMS[id]?.use ? 'Click to use. ' : ''}Right-click or drag out to drop. Alt+${+el.dataset.i + 1}</div>`;
     t.style.display = 'block';
     const r = el.getBoundingClientRect();
     t.style.left = Math.max(4, Math.min(innerWidth - t.offsetWidth - 4, r.left - 40)) + 'px'; t.style.top = r.top - t.offsetHeight - 8 + 'px';
@@ -174,7 +178,7 @@ export class HUD {
     }
     const e = sel[0];
     if (e.kind === 'tree') return `<div class="nm">Pine Tree</div><div class="sub">Lumber remaining: ${e.amount}</div>`;
-    if (e.kind === 'item') { const v = ITEM_VISUALS[e.itemId]; return `<div class="head"><div class="slot" style="--c:${hex(v.color)};width:54px;height:54px"><span>${esc(v.glyph)}</span></div><div><div class="nm" style="color:${hex(v.color)}">${esc(v.name)}</div><div class="sub">${esc(ITEMS[e.itemId].desc)}</div></div></div><div class="stats">Right-click with a hero selected to pick it up.</div>`; }
+    if (e.kind === 'item') { const v = itemVis(e.itemId), rc = hex(RARITY[e.rarity || 'common'].color); return `<div class="head"><div class="slot" style="--c:${rc};width:54px;height:54px"><span>${esc(v.glyph)}</span></div><div><div class="nm" style="color:${rc}">${esc(v.name)}</div><div class="sub">${esc(e.rarity || 'common')} &middot; ${esc(itemDesc(e.itemId))}</div></div></div><div class="stats">Right-click with a hero selected to pick it up.</div>`; }
     if (e.kind === 'mine') return `<div class="nm">Gold Mine</div><div class="sub">Gold remaining: ${e.amount}</div>`;
     const def = e.def, own = e.owner === g.me;
     const fac = FACTIONS[def.faction].name;
@@ -187,7 +191,7 @@ export class HUD {
     if (e.kind === 'unit') h += `<div class="stats">Damage <b>${def.damage}</b> &nbsp; Armor <b>${def.armor}</b> &nbsp; Range <b>${def.range >= 2 ? def.range : 'melee'}</b> &nbsp; Speed <b>${def.speed}</b>${e.carry ? ` &nbsp; Carrying <b>${e.carry.n} ${e.carry.type}</b>` : ''}</div>`;
     if (hero) {
       h += `<div class="stats aura">${esc(AURAS[e.type].name)}: ${esc(AURAS[e.type].desc)}</div></div>`;
-      if (own) h += '<div class="inv">' + e.inv.map((id, i) => id ? `<div class="slot" data-i="${i}" style="--c:${hex(ITEM_VISUALS[id].color)}"><span>${esc(ITEM_VISUALS[id].glyph)}</span><em>${i + 1}</em></div>` : `<div class="slot empty" data-i="${i}"><em>${i + 1}</em></div>`).join('') + '</div>';
+      if (own) h += '<div class="inv">' + e.inv.map((id, i) => id ? `<div class="slot" data-i="${i}" style="--c:${hex(RARITY[itemRarityOf(id)].color)}"><span>${esc(itemVis(id).glyph)}</span><em>${i + 1}</em></div>` : `<div class="slot empty" data-i="${i}"><em>${i + 1}</em></div>`).join('') + '</div>';
       h += '</div>';
     } else if (e.kind !== 'unit') {
       h += `<div class="stats">Armor <b>${def.armor}</b>${def.supply ? ` &nbsp; Supply <b>+${def.supply}</b>` : ''}${def.attack ? ` &nbsp; Damage <b>${def.attack.damage}</b>` : ''}</div>`;
@@ -210,7 +214,7 @@ export class HUD {
     this.el.gold.textContent = Math.floor(p.gold); this.el.lumber.textContent = Math.floor(p.lumber);
     this.el.supply.textContent = `${p.supplyUsed} / ${p.supplyCap}`;
     this.el.supply.parentElement.classList.toggle('warn', p.supplyUsed >= p.supplyCap);
-    const s = Math.floor(g.world.time); this.el.clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const s = Math.floor(g.world.time); this.el.clock.innerHTML = clockHtml(g, s);
     const h = this.infoHtml();
     if (h !== this.infoSig) {
       this.infoSig = h; this.el.info.innerHTML = h;

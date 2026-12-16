@@ -2,6 +2,7 @@
 // rings, construction/collapse visuals and the 2D health-bar overlay.
 import * as THREE from 'three';
 import { UNIT_VISUALS } from '../contracts.js';
+import { spawnBeam } from './heroes.js';
 
 const ringGeo = new THREE.RingGeometry(0.88, 1, 36).rotateX(-Math.PI / 2);
 const sackGeo = new THREE.BoxGeometry(0.28, 0.28, 0.2), logGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.6, 6).rotateZ(Math.PI / 2);
@@ -152,6 +153,7 @@ export class Visuals {
   }
 
   syncItem(it, dt) {
+    const w = this.g.world;
     if (!it.phys) {
       it.mesh.position.y = it.gy + 0.15 + (Math.sin(it.t * 2.4) * 0.5 + 0.5) * 0.18;
       it.model.rotation.y += dt * 1.3;
@@ -162,6 +164,8 @@ export class Visuals {
     if (fx.vfx) {
       if (!vis && it.glint) { fx.vfx.stop(it.glint); it.glint = null; }
       else if (vis && !it.glint && fx.on) it.glint = fx.sp('item_glint', { position: { x: it.x, y: it.gy + 0.4, z: it.z }, follow: it.mesh, groundY: it.gy });
+      if (!vis && it.beam) { fx.vfx.stop(it.beam); it.beam = null; }
+      else if (vis && !it.beam && fx.on) spawnBeam(w, it);
     }
   }
 
@@ -254,6 +258,17 @@ export class Visuals {
       if (v.z > 1) continue;
       ctx.globalAlpha = Math.max(0, 1 - f.t); ctx.fillStyle = '#000'; ctx.fillText(f.text, (v.x * 0.5 + 0.5) * w + 1, (-v.y * 0.5 + 0.5) * h + 1);
       ctx.fillStyle = f.color; ctx.fillText(f.text, (v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h); ctx.globalAlpha = 1;
+    }
+    // ground items: rarity-coloured name labels
+    ctx.font = 'bold 12px Georgia, serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000000d0'; ctx.lineJoin = 'round';
+    for (const it of world.items) {
+      if (it.dead || !it.mesh.visible) continue;
+      const dd = Math.hypot(it.x - g.cam.tx, it.z - g.cam.tz); if (dd > 60) continue;
+      v.set(it.x, it.gy + 1.25, it.z).project(cam);
+      if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue;
+      const sx = (v.x * 0.5 + 0.5) * w, sy = (-v.y * 0.5 + 0.5) * h;
+      ctx.globalAlpha = Math.min(1, (62 - dd) / 20); ctx.fillStyle = '#' + it.color.toString(16).padStart(6, '0');
+      ctx.strokeText(it.def.name, sx, sy); ctx.fillText(it.def.name, sx, sy); ctx.globalAlpha = 1;
     }
     const fg = g.fog;
     for (const u of world.units) if (!u.dead && (!fg || fg.unitVisible(u)) && (u.selected || u.hp < u.maxHp || u.isHero)) bar(u, u.isHero ? 44 : 34, u.gy + u.height + 0.35);

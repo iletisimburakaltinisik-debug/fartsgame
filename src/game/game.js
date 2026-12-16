@@ -16,11 +16,15 @@ import { Physics } from './physics.js';
 import { ArenaHUD } from './arena/hud.js';
 import { createWater } from './arena/scene.js';
 
+// Known post-FX bug (reported to lead): with the GTAO pass on (quality high / medium) VFX text sprites (gold_pop, miss_text) render as
+// black quads. While true, text VFX are replaced by the canvas floaters at those qualities; set false once the AO pass skips sprites.
+const AO_TEXT_BUG = true;
+
 export class Game {
   constructor(canvas, opts, overlay) {
     this.canvas = canvas; this.opts = opts; this.physics = null; this.overlay = overlay;
     this.me = 0; this.sel = []; this.groups = {}; this.paused = false; this.menuOpen = false; this.speed = opts.speed || 1;
-    this.sfx = new Sfx();
+    this.sfx = opts.sfx || new Sfx(); this.sfx.attach(this); this.torches = []; this.torchOn = false; this.torchT = 0; this.goldPopT = 0;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     r.setSize(innerWidth, innerHeight, false);
@@ -38,6 +42,7 @@ export class Game {
     }
     this.quality = opts.quality || 'high';
     this.world = new World(this.scene, opts);
+    this.world.day.t0 = opts.time ?? 0.3; this.world.day.speed = opts.daySpeed ?? 1; this.world.updateDay();
     this.fog = this.world.fog = new Fog(this.world, this.me, opts.fog !== false);
     this.arena = this.world.arena || null; this.camLock = !!this.arena;
     if (this.arena && this.fog.enabled) { this.fog.state.fill(1); this.fog.scan(); }   // the arena layout is known from the start (dimmed), only vision is hidden
@@ -61,6 +66,15 @@ export class Game {
       catch (e) { console.warn('[postfx] disabled', e); this.postfx = null; }
     }
     this.initAtmosphere(art, opts);
+    // day / night: daynight owns sun, moon, sky, fog colours and the time-of-day grade; the world clock is the master (fast-forward, pause)
+    this.dayNight = null;
+    if (this.stage && art?.createDayNight) {
+      try {
+        this.dayNight = art.createDayNight(this.stage, { quality: this.quality, atmosphere: this.atmo, postfx: this.postfx });
+        this.dayNight.speed = opts.daySpeed ?? 1; this.dayNight.setTime(this.world.dayT);
+      } catch (e) { console.warn('[daynight] disabled', e); this.dayNight = null; }
+    }
+    this.updateTextFx();
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this.input = new Input(this);
@@ -84,7 +98,7 @@ export class Game {
   initAtmosphere(art, opts) {
     const w = this.world;
     this.atmoOn = opts.atmo !== false; this.ambientOn = opts.ambient !== false && this.atmoOn;
-    this.forceGrade = opts.grade || null; this.gradeName = null; this.gradeT = 0; this.combatT = -99; this.zones = [];
+    this.forceGrade = opts.grade || null; this.gradeName = null; this.gradeT = 0; this.combatT = -99; this.zones = []; this.forests = [];
     this.atmoMs = 0; this.ambMs = 0;
     if (art?.createAtmosphere) {
       try { this.atmo = art.createAtmosphere(this.scene, { quality: this.atmoOn ? this.quality : 'low', mapSize: { x: w.W, z: w.H }, getHeight: (x, z) => w.heightAt(x, z) }); }
@@ -102,7 +116,7 @@ export class Game {
         const bins = new Map();
         for (const t of w.treeList) { const k = Math.floor(t.x / 12) + ',' + Math.floor(t.z / 12); const e = bins.get(k) || { n: 0, x: 0, z: 0 }; e.n++; e.x += t.x; e.z += t.z; bins.set(k, e); }
         const top = [...bins.values()].sort((a, b) => b.n - a.n || a.x - b.x).slice(0, 6);
-        for (const e of top) this.ambient.setZone(e.x / e.n, e.z / e.n, 12, 'forest');
+        for (const e of top) { this.ambient.setZone(e.x / e.n, e.z / e.n, 12, 'forest'); this.forests.push({ x: e.x / e.n, z: e.z / e.n, r: 12 }); }
       } catch (e) { console.warn('[ambient] disabled', e); this.ambient = null; }
     }
   }
@@ -128,6 +142,43 @@ export class Game {
     if (this.gradeName !== g) { this.postfx.setGrade(g, 0); this.gradeName = g; }
   }
 
+  /** ambience zone at the camera: undead lands, forest clusters, else meadow */
+  audioZone() {
+    const c = this.cam;
+    if (this.zones.some((z) => Math.hypot(c.tx - z.x, c.tz - z.z) < z.r)) return 'undead';
+    if (this.forests.some((z) => Math.hypot(c.tx - z.x, c.tz - z.z) < z.r + 4)) return 'forest';
+    return 'meadow';
+  }
+  // night torches: flames on completed buildings / towers once it is dark (hysteresis 0.6 on / 0.3 off), nearest to the camera first
+  updateTorches(dt) {
+    this.torchT -= dt; if (this.torchT > 0) return; this.torchT = 0.5;
+    const dn = this.dayNight, vfx = this.world.fx.vfx, w = this.world;
+    if (dn.nightGlow > 0.6) this.torchOn = true; else if (dn.nightGlow < 0.3) this.torchOn = false;
+    if (!vfx || !w.fx.on) return;
+    const want = new Set();
+    if (this.torchOn) {
+      const c = this.cam, cand = [];
+      for (const b of w.buildings) {
+        if (b.dead || !b.built || !b.mesh) continue;
+        if (this.fog.enabled && b.owner !== this.me && !b.fogVis && !this.fog.vis(b.x, b.z)) continue;
+        cand.push([Math.hypot(b.x - c.tx, b.z - c.tz), b]);
+      }
+      cand.sort((a, b) => a[0] - b[0]);
+      const cap = this.quality === 'low' ? 12 : 24;
+      for (let i = 0; i < Math.min(cap, cand.length); i++) want.add(cand[i][1]);
+    }
+    for (const b of want) {
+      if (b.torch) continue;
+      const big = Math.max(b.w, b.d) >= 4;
+      b.torch = vfx.spawn('torch_flame', { position: { x: b.x, y: b.gy + 1.4, z: b.z }, follow: b.mesh, offset: new THREE.Vector3(b.w * 0.5 + 0.35, 1.4, b.d * 0.5 + 0.35), scale: big ? 1.2 : 0.9, groundY: b.gy });
+      this.torches.push(b);
+    }
+    for (let i = this.torches.length - 1; i >= 0; i--) {
+      const b = this.torches[i];
+      if (!want.has(b) || b.dead) { vfx.stop(b.torch); b.torch = null; this.torches.splice(i, 1); }
+    }
+  }
+
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
@@ -139,7 +190,8 @@ export class Game {
   onWorld(type, d) {
     if (type === 'sound' && (d.name === 'hit' || d.name === 'death') && !this.world.quiet && Math.hypot(d.x - this.cam.tx, d.z - this.cam.tz) < 40) this.combatT = this.world.time;
     if (type === 'msg' && d.owner === this.me) this.hud.toast(d.text);
-    else if (type === 'sound') { if (d.owner === undefined || d.owner === this.me) { if (this.nearCamera(d.x, d.z)) this.sfx.play(d.name); } }
+    else if (type === 'sound') { if ((d.owner === undefined || d.owner === this.me) && !(this.arena && (d.name === 'victory' || d.name === 'defeat')) && Math.hypot(d.x - this.cam.tx, d.z - this.cam.tz) < 110) this.sfx.onSound(d, this); }
+    else if (type === 'income') { if (d.owner === this.me && d.type === 'gold' && this.world.fx.on && this.world.textFxSafe && this.world.time - this.goldPopT > 0.35 && this.nearCamera(d.x, d.z)) { this.goldPopT = this.world.time; const gy = this.world.heightAt(d.x, d.z); this.world.fx.sp('gold_pop', { position: { x: d.x, y: gy + 1.6, z: d.z }, amount: d.n, groundY: gy }); } }
     else if (type === 'arena') this.onArena(d);
     else if (type === 'underattack' && d.owner === this.me && !this.arena) { this.hud.toast('Your forces are under attack!', true); this.sfx.play('alert'); this.minimap.ping(d.x, d.z); }
     else if (type === 'built') { /* hud refresh */ this.hud.refreshCard(true); }
@@ -152,7 +204,7 @@ export class Game {
   }
   onArena(d) {
     if (d.type === 'spawn' && d.slot.isPlayer) { this.selectHero(!!this.camLock || d.unit.dead === false); }
-    else if (d.type === 'levelup' && d.slot.isPlayer) this.hud.toast(`Level ${d.slot.level}! ${d.slot.points > 0 ? 'Skill point available (Ctrl+Q/W/E/R)' : ''}`);
+    else if (d.type === 'levelup' && d.slot.isPlayer && !this.world.quiet) this.hud.toast(`Level ${d.slot.level}! ${d.slot.points > 0 ? 'Skill point available (Ctrl+Q/W/E/R)' : ''}`);
     else if (d.type === 'death' && d.slot.isPlayer) this.sfx.play('defeat');
   }
   // arena: Y toggles the camera lock to the hero, F1 selects the hero (and centres the camera)
@@ -171,10 +223,11 @@ export class Game {
     if (b) this.cam.jump(b.x, b.z);
   }
   togglePause() { this.paused = !this.paused; this.overlay.showPause(this.paused, () => this.togglePause(), this); }
+  updateTextFx() { this.world.textFxSafe = !(AO_TEXT_BUG && this.postfx && this.quality !== 'low'); }
   setQuality(q) {
-    this.quality = q;
+    this.quality = q; this.updateTextFx();
     try { localStorage.setItem('bannerfall.gfx', q); } catch { /* ignore */ }
-    this.postfx?.setQuality(q);
+    this.postfx?.setQuality(q); this.dayNight?.setQuality?.(q);
     this.atmo?.setQuality(this.atmoOn ? q : 'low');
     // shadows stay on at every level; only the shadow map size / filter changes
     const sz = q === 'high' ? 2048 : q === 'medium' ? 1536 : 1024;
@@ -235,7 +288,14 @@ export class Game {
     // shadow light follows the camera target
     const t = this.cam;
     if (this.stage) this.stage.update({ x: t.tx, y: t.ty, z: t.tz });
-    else { this.sun.position.set(t.tx + 22, t.ty + 42, t.tz + 14); this.sun.target.position.set(t.tx, t.ty, t.tz); }
+    const gdt = this.paused ? 0 : dt * this.speed;
+    if (this.dayNight) {
+      const dn = this.dayNight, dd = Math.abs((((dn.time - this.world.dayT) % 1) + 1.5) % 1 - 0.5);
+      if (dd > 0.0015) dn.setTime(this.world.dayT);   // the world clock is the master (fast-forward)
+      dn.update(gdt, this.cam.cam);
+      this.updateTorches(dt);
+    }
+    if (!this.stage) { this.sun.position.set(t.tx + 22, t.ty + 42, t.tz + 14); this.sun.target.position.set(t.tx, t.ty, t.tz); }
     const sc = Math.min(48, 20 + t.dist * 0.6); const c = this.sun.shadow.camera;
     if (c.right !== sc) { c.left = -sc; c.right = sc; c.top = sc; c.bottom = -sc; c.updateProjectionMatrix(); }
     this.fog.update(this.paused ? 0 : dt);
@@ -252,6 +312,7 @@ export class Game {
     if (this.input.ghost && !this.input.ghost.group.visible) this.input.ghost.group.visible = false;
     if (this.postfx) this.postfx.render(dt); else this.renderer.render(this.scene, this.cam.cam);
     this.visuals.drawBars(this.barsCtx, this.bars.width, this.bars.height);
+    this.sfx.update(dt, this);
     this.hud.update(dt);
     this.minimap.update(dt);
     this.frameMs += ((performance.now() - now) - this.frameMs) * 0.1;   // smoothed CPU+GL submit time of one frame

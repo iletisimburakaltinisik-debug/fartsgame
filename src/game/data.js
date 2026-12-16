@@ -1,5 +1,5 @@
 // Game balance data (lead). Visual data lives in src/contracts.js.
-import { UNIT_VISUALS, BUILDING_VISUALS } from '../contracts.js';
+import { UNIT_VISUALS, BUILDING_VISUALS, ITEM_VISUALS, ITEM_VISUALS_P8, ITEM_RARITY } from '../contracts.js';
 
 export const START_RESOURCES = { gold: 500, lumber: 250 };
 export const SUPPLY_MAX = 80;
@@ -122,7 +122,36 @@ export const ITEMS = {
   blade_ember:   { damage: 10, burn: true, desc: 'Passive: +10 damage, attacks set enemies ablaze.' },
   scroll_return: { use: 'return', desc: 'Teleports the hero back to the hall. Consumed on use.' },
 };
-export const DROP_WEIGHTS = { potion_heal: 5, potion_mana: 3, ring_might: 2, boots_haste: 2, amulet_ward: 2, tome_wisdom: 2, blade_ember: 1, scroll_return: 2 };
+// Phase 8 items (names/glyphs in ITEM_VISUALS_P8). hp/mana add to the maxima, hpRegen per second, atkSpeed/lifesteal are fractions.
+Object.assign(ITEMS, {
+  shield_oak:      { armor: 2, hp: 70, desc: 'Passive: +2 armor, +70 health.' },
+  gauntlets_ogre:  { damage: 6, atkSpeed: 0.15, hp: 80, desc: 'Passive: +6 damage, +15% attack speed, +80 health.' },
+  cloak_dusk:      { mana: 120, armor: 1, desc: 'Passive: +120 mana, +1 armor.' },
+  staff_sapphire:  { mana: 220, damage: 4, desc: 'Passive: +220 mana, +4 damage.' },
+  lantern_moon:    { hp: 120, hpRegen: 3, sight: 3, desc: 'Passive: +120 health, +3 health regeneration, +3 sight.' },
+  charm_bloodroot: { damage: 11, lifesteal: 0.16, desc: 'Passive: +11 damage, 16% lifesteal.' },
+  orb_storm:       { damage: 20, atkSpeed: 0.22, speed: 0.06, desc: 'Passive: +20 damage, +22% attack speed, +6% movement speed.' },
+  crown_dawn:      { hp: 280, armor: 4, hpRegen: 4, mana: 100, desc: 'Passive: +280 health, +4 armor, +4 health regeneration, +100 mana.' },
+});
+// drop weights: commons often, magic sometimes, rares rarely, legendaries very rarely
+export const DROP_WEIGHTS = {
+  potion_heal: 5, potion_mana: 3, scroll_return: 2, shield_oak: 2.5,
+  ring_might: 2, boots_haste: 2, amulet_ward: 2, gauntlets_ogre: 1.8, cloak_dusk: 1.8,
+  tome_wisdom: 1, blade_ember: 0.9, staff_sapphire: 0.9, lantern_moon: 0.8, charm_bloodroot: 0.8,
+  orb_storm: 0.2, crown_dawn: 0.2,
+};
+/** visuals for any item id (ITEM_VISUALS or ITEM_VISUALS_P8); never undefined. */
+export const itemVis = (id) => ITEM_VISUALS[id] || ITEM_VISUALS_P8[id] || { name: String(id), color: 0xcccccc, glyph: '?', desc: '' };
+export const itemRarityOf = (id) => ITEM_RARITY[id] || 'common';
+export const itemDesc = (id) => ITEMS[id]?.desc || itemVis(id).desc || '';
+/** weighted random item id (optionally restricted to `ids`). */
+export function rollItem(ids, rnd = Math.random) {
+  const keys = ids || Object.keys(DROP_WEIGHTS);
+  let tot = 0; for (const k of keys) tot += DROP_WEIGHTS[k] ?? 1;
+  let r = rnd() * tot;
+  for (const k of keys) { r -= DROP_WEIGHTS[k] ?? 1; if (r <= 0) return k; }
+  return keys[0];
+}
 export const INV_SLOTS = 6;
 
 // ---------------------------------------------------------------- neutral camps

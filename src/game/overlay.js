@@ -1,5 +1,6 @@
 // Title menu, pause menu and victory / defeat screens.
 import { FACTIONS, UNIT_VISUALS } from '../contracts.js';
+import { VOL_LABELS } from './audio.js';
 
 const BLURB = {
   human: 'Disciplined knights, longbowmen and battle mages. Sturdy armour and stone keeps.',
@@ -18,7 +19,22 @@ const HELP = `<b>Mouse</b>: left-click / drag to select, double-click selects th
 <b>Goal</b>: mine gold, chop lumber, build farms for supply, train an army and destroy every enemy building.`;
 
 export class Overlay {
-  constructor() { this.root = document.getElementById('overlay'); }
+  constructor() { this.root = document.getElementById('overlay'); this.sfx = null; }
+  // five volume sliders (master / music / effects / ambience / interface) wired to the audio buses, saved in localStorage
+  volumesHtml() {
+    const v = this.sfx?.vol; if (!v) return '';
+    return `<div class="vols">${Object.keys(VOL_LABELS).map((k) => `<label for="vol-${k}">${VOL_LABELS[k]}</label><input type="range" id="vol-${k}" data-bus="${k}" min="0" max="100" value="${Math.round(v[k] * 100)}"><b id="volv-${k}">${Math.round(v[k] * 100)}</b>`).join('')}</div>
+      <div style="margin:4px 0"><label><input type="checkbox" id="snd-on"> Sound on</label></div>`;
+  }
+  bindVolumes(root) {
+    const sfx = this.sfx; if (!sfx) return;
+    root.querySelectorAll('input[data-bus]').forEach((el) => {
+      el.oninput = () => { sfx.setVolume(el.dataset.bus, el.value / 100); const b = root.querySelector('#volv-' + el.dataset.bus); if (b) b.textContent = el.value; };
+      el.onchange = () => sfx.play('select');
+    });
+    const on = root.querySelector('#snd-on');
+    if (on) { on.checked = !sfx.muted; on.onchange = () => { if (sfx.muted === on.checked) sfx.toggle(); const bt = document.getElementById('btn-sound'); if (bt) bt.textContent = sfx.muted ? 'Sound: Off' : 'Sound: On'; }; }
+  }
   hide() { this.root.className = ''; this.root.innerHTML = ''; }
   showTitle(onStart) {
     const cfg = { mode: 'rts', playerFaction: 'human', aiFaction: 'orc', hero: 'human_hero', teams: '1v1', enemy: 'orc' };
@@ -33,7 +49,8 @@ export class Overlay {
       <h3>Enemy Realm</h3><div class="cards">${['human', 'orc', 'undead'].map((f) => card('e', f)).join('')}</div><div class="help" style="columns:1">${ARENA_HELP}</div></div>
       <div id="m-rts"><h3>Your Realm</h3><div class="cards">${['human', 'orc', 'undead'].map((f) => card('p', f)).join('')}</div>
       <h3>Your Enemy</h3><div class="cards">${['human', 'orc', 'undead'].map((f) => card('a', f)).join('')}</div></div>
-      <button class="bigbtn" id="start">Begin the War</button><div class="help">${HELP}</div></div>`;
+      <button class="bigbtn" id="start">Begin the War</button><h3>Sound</h3>${this.volumesHtml()}<div class="help">${HELP}</div></div>`;
+    this.bindVolumes(r);
     const KEY = { p: 'playerFaction', a: 'aiFaction', h: 'hero', t: 'teams', e: 'enemy' };
     const sync = () => {
       r.querySelectorAll('.fcard').forEach((c) => c.classList.toggle('on', cfg[KEY[c.dataset.k]] === c.dataset.f));
@@ -52,7 +69,9 @@ export class Overlay {
     r.innerHTML = `<div class="dialog" style="width:520px"><h1 style="font-size:40px">Paused</h1><div class="help" style="columns:1">${HELP}</div>
       <div style="margin:10px 0"><label>Graphics: <select id="gfx" style="font:inherit;padding:2px 8px"><option value="high">High (AO, bloom, large shadow map)</option><option value="medium">Medium (smaller shadow map)</option><option value="low">Low (fastest, shadows stay on)</option></select></label>
       <label style="margin-left:18px"><input type="checkbox" id="atmo"> Atmosphere (fog, particles)</label></div>
+      <h3 style="margin:6px 0 0">Sound</h3>${this.volumesHtml()}
       <button class="bigbtn" id="resume">Resume</button><br><button class="bigbtn" id="quit" style="font-size:16px;padding:5px 20px">Main Menu</button></div>`;
+    this.bindVolumes(r);
     const gfx = r.querySelector('#gfx'); gfx.value = game?.quality || 'high'; gfx.onchange = () => game?.setQuality(gfx.value);
     const at = r.querySelector('#atmo'); at.checked = game?.atmoOn !== false; at.onchange = () => game?.setAtmosphere(at.checked);
     r.querySelector('#resume').onclick = resume;

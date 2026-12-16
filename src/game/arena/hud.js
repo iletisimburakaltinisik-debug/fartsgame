@@ -3,6 +3,7 @@
 import { ABILITIES, KEYS, ARENA_ITEMS, SHOP_ORDER, XP_TABLE, MAX_LEVEL, SKILL_MAX, skillReq, itemVisual, itemRarity } from './data.js';
 import { RARITY, UNIT_VISUALS } from '../../contracts.js';
 import { valueAt, cooldownOf, costOf } from './abilities.js';
+import { slotDrag, clockHtml } from '../slotdrag.js';
 
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -21,6 +22,7 @@ export class ArenaHUD {
     this.elGold = $('r-gold'); this.elFaction = $('r-faction'); this.elClock = $('r-clock');
     const stats = document.createElement('div'); stats.className = 'res'; stats.id = 'a-stats'; stats.style.gap = '18px';
     this.el.top.insertBefore(stats, this.el.top.querySelector('.spacer')); this.elStats = stats;
+    this.el.sound.textContent = game.sfx.muted ? 'Sound: Off' : 'Sound: On';
     this.el.sound.onclick = () => { const m = game.sfx.toggle(); this.el.sound.textContent = m ? 'Sound: Off' : 'Sound: On'; };
     this.el.menu.onclick = () => game.togglePause();
     this.buildPanels();
@@ -46,14 +48,13 @@ export class ArenaHUD {
     this.ah.gl.textContent = UNIT_VISUALS[slot.type].name.split(/\s+/).map((x) => x[0]).join('').slice(0, 2);
     this.ah.gl.style.background = '#e0b040';
     this.ah.inv.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.ah.inv.addEventListener('mousedown', (e) => {
-      const el = e.target.closest('[data-i]'); if (!el) return; e.preventDefault();
-      const i = +el.dataset.i, id = slot.items[i]; if (!id) return;
-      if (e.button === 2 || e.shiftKey) { const r = this.arena.sell(slot, i); if (!r.ok && r.msg) this.toast(r.msg); else if (r.ok) this.g.sfx.play('coin'); }
-      else this.useSlot(i);
-      this.tipHide();
+    slotDrag(this.ah.inv, game.canvas, {
+      has: (i) => !!slot.items[i], glyph: (i) => { const v = itemVisual(slot.items[i]); return [v.glyph, v.color]; },
+      click: (i) => { this.useSlot(i); this.tipHide(); },
+      drop: (i) => { this.arena.dropFromSlot(slot, i); this.g.sfx.play('ui_place'); this.tipHide(); },
+      alt: (i) => { const r = this.arena.sell(slot, i); if (!r.ok && r.msg) this.toast(r.msg); else if (r.ok) this.g.sfx.play('coin'); this.tipHide(); },
     });
-    this.ah.inv.addEventListener('mouseover', (e) => { const el = e.target.closest('[data-i]'); if (el && slot.items[+el.dataset.i]) this.tipItem(slot.items[+el.dataset.i], el, 'Click to use. Right-click to sell (near the fountain or shop).'); else this.tipHide(); });
+    this.ah.inv.addEventListener('mouseover', (e) => { const el = e.target.closest('[data-i]'); if (el && slot.items[+el.dataset.i]) this.tipItem(slot.items[+el.dataset.i], el, 'Click to use. Right-click to sell (near the fountain or shop). Drag out to drop.'); else this.tipHide(); });
     this.ah.inv.addEventListener('mouseleave', () => this.tipHide());
     // ability card
     const card = this.el.card; card.classList.add('acard');
@@ -204,7 +205,7 @@ export class ArenaHUD {
     const nextWave = Math.max(0, a.waveT);
     const tw = (t) => w.buildings.filter((b) => b.arena && b.owner === t && !b.dead && !b.isCore).length;
     this.elStats.innerHTML = `<span>Level <b>${s.level}</b></span><span>K/D/LH <b>${s.kills}/${s.deaths}/${s.lastHits}</b></span><span>Towers <b style="color:#7ad0ff">${tw(0)}</b>:<b style="color:#ff8a6a">${tw(1)}</b></span><span>Wave ${a.wave} &middot; next <b>${Math.ceil(nextWave)}s</b></span>`;
-    this.elClock.textContent = mmss(w.time);
+    this.elClock.innerHTML = clockHtml(g, Math.floor(w.time));
     // hero panel
     const alive = u && !u.dead;
     if (u) {

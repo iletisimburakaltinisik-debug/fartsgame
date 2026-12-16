@@ -11,6 +11,7 @@ const TEX_DT = 1 / 20;            // texture refresh rate
 
 const ghostMat = new THREE.MeshLambertMaterial({ color: 0x8e99b8, transparent: true, opacity: 0.55, depthWrite: false });
 
+const NIGHT_SIGHT = 0.7;
 export class Fog {
   constructor(world, owner = 0, enabled = true) {
     this.w = world; this.owner = owner; this.enabled = enabled;
@@ -101,13 +102,16 @@ export class Fog {
     if (!this.enabled) return;
     const w = this.w, st = this.state, o = this.owner;
     for (let k = 0; k < st.length; k++) if (st[k] === VISIBLE) st[k] = EXPLORED;
+    const night = !!w.night;   // night: sight x0.7 (undead x1.0, a Moonlit Lantern keeps its bearer's sight)
     for (const u of w.units) {
       if (u.dead || u.owner !== o) continue;
-      this.stamp(u.x, u.z, (u.def.sight || 9) + ((u.gy ?? 0) > LEVEL_H * 0.75 ? 2 : 0));
+      const k = night && u.def.faction !== 'undead' && !u.inv?.includes('lantern_moon') ? NIGHT_SIGHT : 1;
+      this.stamp(u.x, u.z, (u.def.sight || 9) * k + ((u.gy ?? 0) > LEVEL_H * 0.75 ? 2 : 0));
     }
     for (const b of w.buildings) {
       if (b.dead || b.owner !== o) continue;
-      this.stamp(b.x, b.z, b.built ? (b.def.sight || (b.def.dropoff ? 12 : b.def.attack ? 11 : 9)) : 5);
+      const k = night && b.def.faction !== 'undead' ? NIGHT_SIGHT : 1;
+      this.stamp(b.x, b.z, b.built ? (b.def.sight || (b.def.dropoff ? 12 : b.def.attack ? 11 : 9)) * k : 5);
     }
     this.ver++; this.dirty = true;
     this.syncBuildings();

@@ -7,6 +7,7 @@ import { pointAt, progressOn } from './mapgen.js';
 import { canCast, rangeOf } from './abilities.js';
 
 const tmp = [];
+const LATE_PUSH = 540;   // from 9:00 a team that leads in towers marches on the next structure instead of trailing its creeps
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export class Bot {
@@ -129,14 +130,16 @@ export class Bot {
     } else if (this.state === 'lane' && !c.heroes.length && !c.towersInRange.length && a.time - this.lastShop > 70 && this.wantsTrip()) { this.state = 'shop'; this.goto(hx, hz, 3); return; }
     if (this.state === 'farm' && (hpR < 0.5 || !this.farmCamp || this.farmCamp.units.every((m) => m.dead) || c.heroes.length || c.creeps.length)) this.state = 'lane';
 
-    const group = a.time > 150 && u.level >= 4;
+    // ahead in towers (late): push harder -- group up, siege without waiting for creeps, accept tower fire
+    const lead = a.time > 420 ? a.towerLead(s.team) : 0, aheadPush = lead >= 1 && u.level >= 6 && hpR > 0.55;
+    const group = (a.time > 150 && u.level >= 4) || aheadPush;
     const lane = group ? a.pushLane(s.team) : s.lane;
     const poly = a.polys[s.team][lane], myProg = progressOn(poly, u.x, u.z);
     const allyFront = this.allyFrontier(poly);
     const dmg = u.def.damage;
 
     // ---- danger: standing in tower range without creeps to soak the shots ----
-    if (c.towersInRange.length && c.allyCreeps.length < 2 && !c.heroes.length) {
+    if (c.towersInRange.length && c.allyCreeps.length < 2 && !c.heroes.length && !(aheadPush && (c.allyHeroes.length >= 1 || u.level >= 10))) {
       const back = pointAt(poly, Math.max(0.05, myProg - 0.08));
       this.goto(back.x, back.z, 3); return;
     }
@@ -150,7 +153,7 @@ export class Bot {
     if (hero && (hpR > 0.42 || hero.hp < hero.maxHp * 0.3) && dist(hero, u) < 11) { this.attack(hero); return; }
     // siege first when our wave outnumbers theirs at an attackable tower
     const tw0 = c.towers.filter((t) => !t.invuln && distToRect(u.x, u.z, t.rect) < 11).sort((p, q) => distToRect(u.x, u.z, p.rect) - distToRect(u.x, u.z, q.rect))[0];
-    if (tw0 && hpR > 0.45 && c.allyCreeps.length >= 2 && c.allyCreeps.length + 3 * (c.allyHeroes.length + 1) >= c.creeps.length) { this.attack(tw0); return; }
+    if (tw0 && hpR > 0.45 && (c.allyCreeps.length >= 2 || (aheadPush && (c.allyCreeps.length >= 1 || c.allyHeroes.length >= 1))) && c.allyCreeps.length + 3 * (c.allyHeroes.length + 1) >= c.creeps.length) { this.attack(tw0); return; }
     if (c.creeps.length) {
       const lh = c.creeps.find((n) => n.hp <= dmg * 1.15 - (n.def.armor || 0) && dist(n, u) < u.def.range + 5);
       const low = [...c.creeps].filter((n) => dist(n, u) < 9.5).sort((p, q) => p.hp - q.hp)[0];
@@ -159,7 +162,7 @@ export class Bot {
     }
     // tower siege (needs creeps or a second hero around)
     const tw = c.towers.filter((t) => !t.invuln).sort((p, q) => distToRect(u.x, u.z, p.rect) - distToRect(u.x, u.z, q.rect))[0];
-    const brave = u.level >= 8 && hpR > 0.75 && c.heroes.length === 0;
+    const brave = (u.level >= 8 && hpR > 0.75 && c.heroes.length === 0) || (aheadPush && lead >= 2);
     if (tw && (c.allyCreeps.length >= 2 || c.allyHeroes.length >= 1 || brave) && hpR > 0.5) { this.attack(tw); return; }
     // neutral camps: farm when the lane is quiet
     if (this.state === 'farm' && this.farmCamp) {
@@ -172,7 +175,8 @@ export class Bot {
     }
     // advance with the wave, or wait at the first tower
     let dest;
-    if (allyFront !== null) dest = pointAt(poly, Math.max(0.12, Math.min(0.92, allyFront - 0.02)));
+    const pushPt = aheadPush ? this.pushTarget(lane) : null;
+    if (allyFront !== null && !(pushPt && a.time > LATE_PUSH)) dest = pointAt(poly, Math.max(0.12, Math.min(0.92, allyFront - 0.02)));
     else {
       const pt = (u.level >= 5 && hpR > 0.7) ? this.pushTarget(lane) : null;
       if (pt) { const pp = progressOn(poly, pt.x, pt.z); dest = pt.tier ? pointAt(poly, Math.max(0.05, Math.min(0.95, pp - (pt.team === 0 ? -0.045 : 0.045)))) : { x: pt.x, z: pt.z }; if (!(pt.tier)) { dest = { x: pt.x + (pt.team === 0 ? 5 : -5), z: pt.z + (pt.team === 0 ? -5 : 5) }; } }

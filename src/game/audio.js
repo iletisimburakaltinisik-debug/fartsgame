@@ -1,52 +1,112 @@
-// Tiny procedural WebAudio cues.
+// Game audio front end: wraps the procedural engine in src/audio (createAudio) and maps the game's
+// cue names / world 'sound' events to AUDIO_EVENTS ids. Also owns the music state machine, the ambience
+// feed and the persisted volume sliders (localStorage `bannerfall.vol`).
+import { createAudio } from '../audio/index.js';
+
+export const VOL_DEFAULTS = { master: 0.8, music: 0.7, sfx: 0.9, ambient: 0.6, ui: 0.8 };
+export const VOL_LABELS = { master: 'Master', music: 'Music', sfx: 'Effects', ambient: 'Ambience', ui: 'Interface' };
+const KEY = 'bannerfall.vol';
+
+// old cue name -> AUDIO_EVENTS id (positional when the event has x/z)
+const CUE = {
+  select: 'ui_click', place: 'ui_place', error: 'ui_error', alert: 'ui_alert', coin: 'ui_gold', train: 'ui_click',
+  built: 'building_done', fire: 'fireball', raise: 'shadow', zap: 'lightning', collapse: 'collapse', pickup: 'item_pickup',
+  victory: 'victory', defeat: 'defeat',
+};
+const HIT_BY_FACTION = { human: 'sword_hit', orc: 'axe_hit', undead: 'blunt_hit', neutral: 'blunt_hit' };
+const DEATH_BY_FACTION = { human: 'death_human', orc: 'death_orc', undead: 'death_undead', neutral: 'death_beast' };
+const SHOT = { arrow: 'bow_fire', bone: 'bow_fire', bolt: 'bow_fire', spear: 'throw', fireball: 'fireball', spirit: 'cast', shadow: 'shadow' };
+
 export class Sfx {
-  constructor() { this.ctx = null; this.muted = false; this.last = {}; this.vol = 0.25; }
-  ensure() {
-    if (this.ctx) return this.ctx;
-    try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { this.ctx = null; }
-    return this.ctx;
+  constructor() {
+    this.au = null; this.muted = false; this.game = null;
+    try { this.au = createAudio(); } catch (e) { console.warn('[audio] disabled', e); }
+    this.vol = { ...VOL_DEFAULTS };
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (s) { for (const k in VOL_DEFAULTS) if (typeof s[k] === 'number') this.vol[k] = Math.max(0, Math.min(1, s[k])); this.muted = !!s.muted; }
+    } catch { /* ignore */ }
+    for (const k in this.vol) this.au?.setVolume(k, this.vol[k]);
+    this.au?.setMuted(this.muted);
+    this.music = null; this.bScore = 0; this.battleT = 0; this.ambT = 0; this.fireT = 0; this.fires = new Map(); this.overMusic = null;
+    this.unlockHandler = () => this.ensure();
   }
-  toggle() { this.muted = !this.muted; return this.muted; }
-  tone(freq, dur, type = 'sine', gain = 1, slide = 0, delay = 0) {
-    const c = this.ctx; if (!c) return;
-    const t = c.currentTime + delay;
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.setValueAtTime(freq, t);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(this.vol * gain, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+  // ---- engine access ----
+  ensure() { return this.au ? this.au.unlock() : false; }
+  /** call from main: first pointer / key input unlocks the AudioContext. */
+  installUnlock() {
+    for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, this.unlockHandler, { passive: true });
   }
-  noise(dur, gain = 1, freq = 800) {
-    const c = this.ctx; if (!c) return;
-    const n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
-    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-    f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = this.vol * gain;
-    s.buffer = buf; s.connect(f); f.connect(g); g.connect(c.destination); s.start();
+  attach(game) { this.game = game; }
+  toggle() { this.muted = !this.muted; this.au?.setMuted(this.muted); this.save(); return this.muted; }
+  setVolume(bus, v) { this.vol[bus] = v; this.au?.setVolume(bus, v); this.save(); }
+  save() { try { localStorage.setItem(KEY, JSON.stringify({ ...this.vol, muted: this.muted })); } catch { /* ignore */ } }
+  setMusic(m) { if (this.music !== m) { this.music = m; this.au?.setMusic(m); } }
+
+  // ---- playing ----
+  raw(id, o) { return this.au ? this.au.play(id, o) : null; }
+  /** faction of the thing the player commands (for the acknowledgement motif). */
+  ackFaction() {
+    const g = this.game;
+    const e = g?.sel?.find((s) => s.kind === 'unit') || g?.sel?.[0];
+    return (e?.def?.faction && e.def.faction !== 'neutral' ? e.def.faction : null) || g?.world?.players?.[g.me]?.faction || 'human';
   }
-  play(name) {
-    if (this.muted || !this.ensure()) return;
-    const now = performance.now();
-    if (this.last[name] && now - this.last[name] < 70) return;
-    this.last[name] = now;
-    switch (name) {
-      case 'select': this.tone(520, 0.07, 'triangle', 0.6); break;
-      case 'order': this.tone(330, 0.06, 'square', 0.35); this.tone(440, 0.07, 'square', 0.3, 0, 0.05); break;
-      case 'hit': this.noise(0.09, 0.5, 1800); break;
-      case 'death': this.tone(180, 0.3, 'sawtooth', 0.35, -120); break;
-      case 'built': this.tone(392, 0.12, 'triangle', 0.7); this.tone(523, 0.12, 'triangle', 0.7, 0, 0.12); this.tone(659, 0.2, 'triangle', 0.7, 0, 0.24); break;
-      case 'place': this.noise(0.15, 0.6, 500); this.tone(150, 0.12, 'square', 0.4); break;
-      case 'error': this.tone(140, 0.18, 'sawtooth', 0.5); break;
-      case 'train': this.tone(440, 0.08, 'triangle', 0.6); this.tone(587, 0.14, 'triangle', 0.6, 0, 0.09); break;
-      case 'fire': this.noise(0.5, 1, 900); this.tone(110, 0.4, 'sawtooth', 0.4, -50); break;
-      case 'zap': this.tone(1200, 0.25, 'sawtooth', 0.4, -900); this.noise(0.15, 0.4, 4000); break;
-      case 'raise': this.tone(90, 0.7, 'sine', 0.8, 120); break;
-      case 'collapse': this.noise(0.8, 1, 400); break;
-      case 'alert': this.tone(300, 0.15, 'square', 0.5); this.tone(250, 0.2, 'square', 0.5, 0, 0.16); break;
-      case 'coin': this.tone(1320, 0.06, 'triangle', 0.3); break;
-      case 'victory': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.8, 0, i * 0.18)); break;
-      case 'defeat': [392, 330, 262, 196].forEach((f, i) => this.tone(f, 0.35, 'sawtooth', 0.5, 0, i * 0.25)); break;
-      default: break;
+  /** play an old cue name or an AUDIO_EVENTS id. `o`: { x, z, y?, atk, fac, rarity, kind } for positional / variant info. */
+  play(name, o = {}) {
+    if (!this.au) return null;
+    let id = CUE[name] || name, pos = null;
+    if (o.x !== undefined) pos = { x: o.x, y: o.y ?? (this.game?.world?.heightAt(o.x, o.z) ?? 0) + 1, z: o.z };
+    if (name === 'order') id = 'ack_' + this.ackFaction();
+    else if (name === 'hit') id = o.snd || HIT_BY_FACTION[o.atk] || 'sword_hit';
+    else if (name === 'death') id = DEATH_BY_FACTION[o.fac] || 'death_human';
+    else if (name === 'pickup') id = o.rarity && o.rarity !== 'common' ? 'item_rare' : 'item_pickup';
+    else if (name === 'shot') id = SHOT[o.kind] || 'bow_fire';
+    return this.raw(id, pos ? { position: pos, volume: o.volume } : { volume: o.volume });
+  }
+
+  // ---- per frame ----
+  update(dt, g) {
+    const au = this.au; if (!au) return;
+    const c = g.cam;
+    au.setListener(c.cam, { x: c.tx, y: c.ty ?? 0, z: c.tz });
+    au.update(dt);
+    // battle score: decays; enter battle music on sustained fighting near the camera, leave after 8 s of calm
+    this.bScore *= Math.exp(-dt / 4);
+    if (this.bScore > 3) this.battleT = 8;
+    else if (this.battleT > 0) this.battleT -= dt;
+    this.ambT -= dt;
+    if (this.ambT <= 0) {
+      this.ambT = 0.5;
+      const battle = Math.min(1, this.bScore / 6);
+      au.setAmbience({ timeOfDay: g.dayNight?.time ?? 0.5, zone: g.audioZone(), battle });
+      this.syncFires(g);
     }
+    const w = g.world;
+    let m;
+    if (w.over) m = w.over.winner === g.me ? 'victory' : 'defeat';
+    else if (this.battleT > 0) m = 'battle';
+    else if (g.dayNight?.isNight) m = 'night';
+    else m = 'peace';
+    this.setMusic(m);
+  }
+  /** positional fire_loop on burning buildings near the camera (max 3). */
+  syncFires(g) {
+    const au = this.au, w = g.world, want = new Set();
+    let n = 0;
+    for (const b of w.buildings) {
+      if (!b.fire || b.dead || n >= 3) continue;
+      if (Math.hypot(b.x - g.cam.tx, b.z - g.cam.tz) > 40) continue;
+      want.add(b); n++;
+      if (!this.fires.has(b)) this.fires.set(b, au.play('fire_loop', { position: { x: b.x, y: b.gy + 1, z: b.z }, volume: 0.7 }));
+    }
+    for (const [b, h] of this.fires) if (!want.has(b)) { au.stop(h); this.fires.delete(b); }
+  }
+  /** world 'sound' events */
+  onSound(d, g) {
+    if (g.world.quiet) return;
+    if (d.name === 'hit' || d.name === 'death') {
+      if (Math.hypot(d.x - g.cam.tx, d.z - g.cam.tz) < 40) this.bScore += d.name === 'death' ? 1.5 : 0.6;
+    }
+    this.play(d.name, d);
   }
 }

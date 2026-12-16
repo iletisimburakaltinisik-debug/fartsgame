@@ -29,6 +29,7 @@ function alliesIn(w, owner, x, z, r) {
 function hitBuildings(w, u, x, z, r, amount) {
   for (const b of w.buildings) if (b.owner !== u.owner && !b.dead && !b.invuln && distToRect(x, z, b.rect) <= r) w.damage(b, amount, u);
 }
+export function stopFx(w, u, key) { if (u[key]) { w.fx.vfx?.stop(u[key]); u[key] = null; } }
 const swing = (u, dur = 0.5) => { u.atk = { t: 0, dur, hitAt: 99, fired: true, target: null, spell: null }; u.atkSerial++; u.path = null; };
 
 // why (if at all) the key cannot be cast right now
@@ -105,11 +106,14 @@ export function castAbility(arena, slot, key, tgt = {}) {
     }
     case 'grave_chill': {
       go(); swing(u);
-      const R = v(d.radius), x = u.x, z = u.z;
+      const R = v(d.radius), x = u.x, z = u.z; let marks = 0;
       groundFx(w, 'grave_chill', x, z, { radius: R }, () => { fx.ring(x, z, R * 2, 0x80e0ff, 0.8); fx.ring(x, z, R * 1.3, 0xc8f4ff, 0.6); fx.pillar(x, z, R * 0.4, 2.5, 0x80d8ff, 0.6); fx.burst(x, u.gy + 0.6, z, { color: 0xa8ecff, count: 60, speed: 5, life: 1.0, up: 2, gravity: 0 }); });
       for (const n of enemiesIn(w, u.owner, x, z, R)) {
         w.damage(n, v(d.damage) * amp, u);
-        if (!n.dead) { n.slowF = Math.min(n.slowT > 0 ? n.slowF : 1, 1 - v(d.slow)); n.slowT = v(d.dur); }
+        if (!n.dead) {
+          n.slowF = Math.min(n.slowT > 0 ? n.slowF : 1, 1 - v(d.slow)); n.slowT = v(d.dur);
+          if (fx.on && marks++ < 8) followFx(w, 'grave_chill', n, { slow: true, duration: v(d.dur) }, null);   // frost motes on slowed units
+        }
       }
       hitBuildings(w, u, x, z, R, v(d.damage) * 0.3);
       w.emit('sound', { name: 'ability_chill', x, z });
@@ -119,7 +123,8 @@ export function castAbility(arena, slot, key, tgt = {}) {
       go(); swing(u, 0.6);
       u.rampage = { t: v(d.dur), size: v(d.size), dmg: v(d.damage), ls: v(d.lifesteal) };
       arena.recalc(u);
-      followFx(w, 'rampage', u, { duration: v(d.dur) }, () => { fx.ring(u.x, u.z, 3, 0xff5020, 0.9); fx.pillar(u.x, u.z, 1.1, 4, 0xff7a30, 0.8); fx.burst(u.x, u.gy + 1, u.z, { color: 0xff6030, count: 40, speed: 2.5, life: 1.1, up: 4, gravity: -1 }); });
+      stopFx(w, u, 'rampageFx');
+      u.rampageFx = followFx(w, 'rampage', u, { duration: v(d.dur), scale: u.sizeScale || 1 }, () => { fx.ring(u.x, u.z, 3, 0xff5020, 0.9); fx.pillar(u.x, u.z, 1.1, 4, 0xff7a30, 0.8); fx.burst(u.x, u.gy + 1, u.z, { color: 0xff6030, count: 40, speed: 2.5, life: 1.1, up: 4, gravity: -1 }); });
       w.emit('sound', { name: 'ult_rampage', x: u.x, z: u.z });
       return { ok: true };
     }
@@ -130,7 +135,7 @@ export function castAbility(arena, slot, key, tgt = {}) {
       if (Math.hypot(x - u.x, z - u.z) > d.range) return { ok: false, msg: 'Out of range', far: true };
       go(); swing(u, 0.6); faceTo(x, z);
       const R = v(d.radius), dmg = v(d.damage) * amp, delay = d.delay;
-      const h = groundFx(w, 'sunlance', x, z, { radius: R, duration: delay + 1.2, delay }, null);
+      const h = groundFx(w, 'sunlance', x, z, { radius: R, delay }, null);
       if (!h) { fx.ring(x, z, R * 2, 0xffe070, delay); fx.ring(x, z, R * 1.2, 0xffffff, delay * 0.8); }   // fallback: warning ring now, beam at impact
       arena.delayed.push({ t: delay, fn: () => {
         if (!h) { fx.pillar(x, z, R * 0.55, 14, 0xfff0a0, 0.9); fx.ring(x, z, R * 2.4, 0xffd860, 0.7); fx.burst(x, w.heightAt(x, z) + 0.5, z, { color: 0xffe890, count: 90, speed: 5, life: 1.1, up: 7, gravity: 4 }); }
@@ -144,8 +149,8 @@ export function castAbility(arena, slot, key, tgt = {}) {
     case 'requiem_of_bones': {
       go(); swing(u, 0.6);
       const dur = v(d.dur), R = v(d.radius);
-      const hh = followFx(w, 'bone_storm', u, { duration: dur, radius: R }, null);
-      arena.effects.push({ kind: 'requiem', u, owner: u.owner, t: dur, acc: 0, tick: d.tick, r: R, dmg: v(d.damage) * amp, ring: 0, hasVfx: !!hh });
+      const hh = followFx(w, 'bone_storm', u, { duration: dur }, null);
+      arena.effects.push({ kind: 'requiem', fx: hh, u, owner: u.owner, t: dur, acc: 0, tick: d.tick, r: R, dmg: v(d.damage) * amp, ring: 0, hasVfx: !!hh });
       w.emit('sound', { name: 'ult_requiem', x: u.x, z: u.z });
       return { ok: true };
     }
@@ -159,7 +164,7 @@ export function updateEffects(arena, dt) {
   for (let i = arena.effects.length - 1; i >= 0; i--) {
     const e = arena.effects[i];
     e.t -= dt; e.acc += dt; e.ring -= dt;
-    if (e.u.dead || e.t <= 0) { arena.effects.splice(i, 1); continue; }
+    if (e.u.dead || e.t <= 0) { if (e.fx) w.fx.vfx?.stop(e.fx); arena.effects.splice(i, 1); continue; }
     if (e.ring <= 0) { e.ring = 0.9; if (!w.fx.on || !e.hasVfx) w.fx.ring(e.u.x, e.u.z, e.r * 1.6, 0xd8f0c0, 0.7); }
     while (e.acc >= e.tick) {
       e.acc -= e.tick;

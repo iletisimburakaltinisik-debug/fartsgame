@@ -82,7 +82,7 @@ function fireAttack(w, u, a) {
     if (w.highGroundMiss(u, t)) { w.floatText(t.x, (t.gy || 0) + t.height * 0.8, t.z, 'miss', '#dddddd'); return; }
     w.damage(t, u.def.damage, u);
     if (u.burnHit && !t.dead && t.kind === 'unit') { t.burnT = 4; t.burnSrc = u; }
-    w.emit('sound', { name: 'hit', x: t.x, z: t.z });
+    w.emit('sound', { name: 'hit', x: t.x, z: t.z, atk: u.def.faction, snd: u.type === 'orc_wolfrider' ? 'bite' : undefined });
     w.fx.hit(t, u);
   }
 }
@@ -128,7 +128,7 @@ export function updateUnit(w, u, dt) {
   if (u.spellCd > 0) u.spellCd -= dt;
   if (u.moving) { /* velocity kept from last step */ } else if (u.vel) u.vel = Math.max(0, u.vel - DECEL * 1.5 * dt);
   u.moving = false; u.working = false;
-  if (u.isHero && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + dt);
+  if (u.isHero && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + dt + (u.itemRegen || 0) * dt);
   if (u.auraRegen && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + u.auraRegen * dt);
   if (u.levelupT > 0) u.levelupT -= dt;
   if (u.slowT > 0) { u.slowT -= dt; if (u.slowT <= 0) u.slowF = 1; }
@@ -155,7 +155,7 @@ export function updateUnit(w, u, dt) {
   const o = u.order;
   switch (o.type) {
     case 'idle':
-      if (!u.def.worker && !u.atk) {
+      if (!u.def.worker && !u.atk && !(u.camp && w.campAsleep(u.camp))) {
         u.scanT -= dt;
         if (u.scanT <= 0) {
           u.scanT = 0.3 + Math.random() * 0.1;
@@ -251,6 +251,7 @@ function gatherStep(w, u, o, dt) {
   } else if (o.phase === 'work') {
     u.working = true; face(u, res.x, res.z, dt);
     o.t += dt;
+    if ((u.sndT = (u.sndT || 0) - dt) <= 0) { u.sndT = 0.8 + Math.random() * 0.3; w.emit('sound', { name: res.kind === 'tree' ? 'chop' : 'mine', x: res.x, z: res.z, owner: u.owner }); }
     if (o.t >= cfg.time) {
       const take = Math.min(cfg.amount, res.amount);
       res.amount -= take; u.carry = { type, n: take };
@@ -272,6 +273,7 @@ function buildStep(w, u, o, dt) {
   if (!b || b.dead || b.built) { w.setOrder(u, { type: 'idle' }); return; }
   if (approach(w, u, o, b.rect, b.x, b.z, 1.5, dt)) {
     u.working = true; face(u, b.x, b.z, dt);
+    if ((u.sndT = (u.sndT || 0) - dt) <= 0) { u.sndT = 0.9 + Math.random() * 0.3; w.emit('sound', { name: 'hammer', x: b.x, z: b.z, owner: u.owner }); }
     b.progress = Math.min(1, b.progress + dt / b.def.time);
     b.workedThisStep = (b.workedThisStep || 0) + 1;
   }

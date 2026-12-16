@@ -4,6 +4,7 @@ import { loadArt, getArt } from './game/art.js';
 import { Overlay } from './game/overlay.js';
 import { Game } from './game/game.js';
 import { loadPhysics } from './game/physics.js';
+import { Sfx } from './game/audio.js';
 
 const q = new URLSearchParams(location.search);
 // optional art / vfx modules (dynamic import; the game falls back to plain rendering when missing)
@@ -15,6 +16,8 @@ async function optional(glob, key, name) {
 let savedAtmo = true; try { savedAtmo = localStorage.getItem('bannerfall.atmo') !== '0'; } catch { /* ignore */ }
 let savedQ = 'high'; try { savedQ = localStorage.getItem('bannerfall.gfx') || 'high'; } catch { /* ignore */ }
 const overlay = new Overlay();
+const sfx = new Sfx();   // procedural audio engine (src/audio); the AudioContext starts on the first pointer / key input
+sfx.installUnlock(); overlay.sfx = sfx;
 const loading = document.getElementById('loading');
 
 async function begin(cfg) {
@@ -31,6 +34,7 @@ async function begin(cfg) {
     arena, playerFaction: cfg.playerFaction, aiFaction: cfg.aiFaction,
     seed: +(q.get('seed') || 1), aivsai: q.get('aivsai') === '1', speed: +(q.get('speed') || 1), fog: q.get('fog') !== '0', physics, mods, quality: ['high', 'medium', 'low'].includes(q.get('quality')) ? q.get('quality') : savedQ,
     atmo: q.get('atmo') ? q.get('atmo') !== '0' : savedAtmo, ambient: q.get('ambient') !== '0', grade: q.get('grade') || null,
+    sfx, time: q.get('time') !== null && q.get('time') !== '' ? +q.get('time') : 0.3, daySpeed: q.get('daySpeed') !== null ? +q.get('daySpeed') : 1,
     cam: q.get('cam') ? q.get('cam').split(',').map(Number) : null,
   };
   const game = new Game(document.getElementById('game'), opts, overlay);
@@ -54,5 +58,6 @@ if (q.get('arena') === '1') {
   begin({ playerFaction: p || 'human', aiFaction: a || 'orc' });
 } else {
   loading.style.display = 'none';
+  sfx.setMusic('menu');
   overlay.showTitle(begin);
 }

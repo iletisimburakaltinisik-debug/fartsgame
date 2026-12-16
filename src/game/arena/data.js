@@ -14,8 +14,11 @@ export const skillReq = (key, rank) => (key === 'R' ? 6 + 3 * (rank - 1) : 2 * r
 export const respawnTime = (level) => 4 + 2 * level;
 
 export const WAVE = { first: 14, interval: 30, melee: 3, ranged: 1, casterEvery: 3 };
-export const CREEP_BOUNTY = { melee: 36, ranged: 42, caster: 56 };
-export const CREEP_XP = { melee: 62, ranged: 62, caster: 88 };
+export const CREEP_BOUNTY = { melee: 36, ranged: 42, caster: 56, siege: 90 };
+export const CREEP_XP = { melee: 62, ranged: 62, caster: 88, siege: 130 };
+// late-game breaker (stalemates): from 10:00 creeps gain `perMin` extra HP / damage per minute and every 3rd wave adds a siege beast
+// (a heavy mounted creep with extra hit points that smashes buildings); bots that lead in towers push harder.
+export const LATE = { start: 600, perMin: 0.14, siegeEvery: 3, siegeHp: 3.2, siegeDmg: 1.1, siegeVsBuildings: 2.4, size: 1.22, leadBonus: 0.1 };
 export const CAMP_RESPAWN = 80;
 export const CAMP_BOUNTY = { neutral_bandit: 34, neutral_ogre: 70, neutral_golem: 95 };
 

@@ -146,3 +146,14 @@ body.arena #info { display: flex; gap: 12px; }
 #a-score-panel table { width: 100%; border-collapse: collapse; font-size: 14px; } #a-score-panel td { padding: 2px 6px; }
 #a-score-panel tr.th td { background: #1d3a6a; color: #bfe0ff; font-weight: 700; } #a-score-panel tr.th.en td { background: #6a2a22; color: #ffd0c0; }
 #a-score-panel tr.hd td { color: #b8a880; font-size: 12px; } #a-score-panel tr.me td { color: #ffe27a; font-weight: 700; } #a-score-panel tr.dead td { opacity: .55; }
+
+/* Phase 8: day/night clock, dragged inventory slot, volume sliders */
+.dn { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: -2px; margin-right: 4px; }
+.dn-day { background: radial-gradient(#fff6c0, #ffd040 60%, #ff9a20); box-shadow: 0 0 8px #ffd040; }
+.dn-dawn, .dn-dusk { background: radial-gradient(#ffe0a0, #ff8a40 60%, #d04a30); box-shadow: 0 0 8px #ff8a40; }
+.dn-night { background: transparent; box-shadow: -4px 2px 0 0 #cfe0ff, -4px 2px 6px 0 #6a8cff; transform: translateX(4px); margin-right: 8px; }
+.res.clock small { font-size: 11px; color: #b8a880; }
+.slotghost { position: fixed; z-index: 99; width: 44px; height: 44px; margin: -22px 0 0 -22px; pointer-events: none; border: 2px solid currentColor; border-radius: 6px; background: #1a120acc; font-size: 28px; display: flex; align-items: center; justify-content: center; text-shadow: 0 0 8px currentColor; font-family: 'Segoe UI Symbol', 'DejaVu Sans', 'Noto Sans Symbols', sans-serif; }
+.vols { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; margin: 8px auto; width: 380px; text-align: left; font-size: 14px; }
+.vols input[type=range] { width: 100%; accent-color: #d8b050; }
+.vols b { color: var(--gold); min-width: 34px; text-align: right; }

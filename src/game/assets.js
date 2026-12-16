@@ -2,7 +2,7 @@
 // placeholder shapes when a module is missing or throws, so the game always runs.
 import * as THREE from 'three';
 import { getArt } from './art.js';
-import { UNIT_VISUALS, BUILDING_VISUALS, PROP_VISUALS, ITEM_VISUALS, FACTIONS, CELL_SIZE } from '../contracts.js';
+import { UNIT_VISUALS, BUILDING_VISUALS, PROP_VISUALS, ITEM_VISUALS, ITEM_VISUALS_P8, FACTIONS, CELL_SIZE } from '../contracts.js';
 
 let Models = null, Anim = null;
 export const assetStatus = { models: 'placeholder', anim: 'none', errors: [] };
@@ -144,7 +144,7 @@ export function makeItemVisual(itemId) {
     try { return Models.buildItemModel(itemId); }
     catch (e) { console.warn('[assets] buildItemModel failed', itemId, e); }
   }
-  const c = ITEM_VISUALS[itemId]?.color ?? 0xffffff;
+  const c = (ITEM_VISUALS[itemId] || ITEM_VISUALS_P8[itemId])?.color ?? 0xffffff;
   const g = new THREE.Group();
   const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.26), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 2.2, flatShading: false, roughness: 0.3 }));
   gem.position.y = 0.3; gem.scale.y = 1.4; gem.castShadow = true; g.add(gem);

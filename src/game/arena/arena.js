@@ -4,22 +4,23 @@ import * as THREE from 'three';
 import { UNITS, BUILDINGS, MANA_REGEN } from '../data.js';
 import { ARENA_VISUALS, HERO_ABILITIES } from '../../contracts.js';
 import { NEUTRAL, spawnCamps } from '../heroes.js';
+import { rollItem } from '../data.js';
 import { makeBuildingVisual, makeArenaVisual } from '../assets.js';
 import { distToRect } from '../grid.js';
 import {
   XP_TABLE, MAX_LEVEL, MOVE_BOOST, HERO_GROWTH, XP_RADIUS, START_GOLD, PASSIVE_GOLD, SKILL_MAX, skillReq, respawnTime, WAVE, CREEP_BOUNTY, CREEP_XP,
-  CAMP_RESPAWN, CAMP_BOUNTY, TOWER_TIERS, CORE_DEF, FOUNTAIN, ARENA_ITEMS, SELL_RATE, HERO_NAMES, LANES_BY_SIZE, KEYS, AURA_R, itemVisual,
+  CAMP_RESPAWN, CAMP_BOUNTY, LATE, TOWER_TIERS, CORE_DEF, FOUNTAIN, ARENA_ITEMS, SELL_RATE, HERO_NAMES, LANES_BY_SIZE, KEYS, AURA_R, itemVisual,
 } from './data.js';
 import { LANES, pointAt, distToPoly, progressOn, mirrorPt } from './mapgen.js';
-import { castAbility, canCast, updateEffects, auraValues, rankOf, abilityDef, rangeOf } from './abilities.js';
+import { castAbility, canCast, updateEffects, auraValues, rankOf, abilityDef, rangeOf, stopFx } from './abilities.js';
 import { Bot } from './bots.js';
 import { trySp, groundFx } from './fx.js';
 
 const HERO_ORDER = ['human_hero', 'orc_hero', 'undead_hero'];
 const CREEPS = {
-  human: { melee: 'human_swordsman', ranged: 'human_archer', caster: 'human_mage' },
-  orc: { melee: 'orc_brute', ranged: 'orc_thrower', caster: 'orc_shaman' },
-  undead: { melee: 'undead_skeleton', ranged: 'undead_archer', caster: 'undead_necromancer' },
+  human: { melee: 'human_swordsman', ranged: 'human_archer', caster: 'human_mage', siege: 'human_knight' },
+  orc: { melee: 'orc_brute', ranged: 'orc_thrower', caster: 'orc_shaman', siege: 'orc_wolfrider' },
+  undead: { melee: 'undead_skeleton', ranged: 'undead_archer', caster: 'undead_necromancer', siege: 'undead_rider' },
 };
 const tmpList = [];
 
@@ -247,6 +248,13 @@ export class Arena {
     if (slot.unit) this.recalc(slot.unit);
     return { ok: true };
   }
+  dropFromSlot(slot, i) {
+    const u = slot.unit, id = slot.items[i]; if (!id || !u || u.dead) return false;
+    slot.items[i] = null; this.recalc(u);
+    const a = u.facing + Math.PI * (0.6 + Math.random() * 0.8);
+    this.w.dropItem(id, u.x + Math.sin(a) * 0.9, u.z + Math.cos(a) * 0.9);
+    return true;
+  }
   useItem(slot, i) {
     const w = this.w, u = slot.unit, id = slot.items[i], it = id && ARENA_ITEMS[id];
     if (!it || !u || u.dead) return { ok: false, msg: '' };
@@ -289,7 +297,8 @@ export class Arena {
   addGold(slot, n, x, z, show = true) {
     slot.gold += n;
     if (show && slot.isPlayer && slot.unit && !slot.unit.dead) {
-      this.w.floatText(x ?? slot.unit.x, (slot.unit.gy || 0) + 2.4, z ?? slot.unit.z, `+${Math.round(n)}`, '#ffd84a');
+      const px = x ?? slot.unit.x, pz = z ?? slot.unit.z, gy = this.w.heightAt(px, pz);
+      if (!(this.w.textFxSafe && trySp(this.w, 'gold_pop', { position: { x: px, y: gy + 1.2, z: pz }, amount: Math.round(n), groundY: gy }))) this.w.floatText(px, (slot.unit.gy || 0) + 2.4, pz, `+${Math.round(n)}`, '#ffd84a');
       this.w.emit('sound', { name: 'gold_pop', x: slot.unit.x, z: slot.unit.z });
     }
   }
@@ -317,12 +326,19 @@ export class Arena {
         else for (const s of this.heroesNear(kteam, t.x, t.z, 10)) this.addGold(s, (CAMP_BOUNTY[t.type] || 40) * 0.5, t.x, t.z);
       }
       const c = t.camp;
-      if (c.units.every((m) => m.dead) && !c.cleared) { c.cleared = true; c.respT = this.time + CAMP_RESPAWN; w.msg(kteam < 0 ? 0 : kteam, `${c.name} cleared`); }
+      if (c.units.every((m) => m.dead) && !c.cleared) {
+        c.cleared = true; c.respT = this.time + CAMP_RESPAWN; w.msg(kteam < 0 ? 0 : kteam, `${c.name} cleared`);
+        // loot: one item on the ground (mostly common / magic, rarely rare; legendaries only from later respawns)
+        const pool = Object.keys(ARENA_ITEMS).filter((id) => id !== 'tome_wisdom' || this.time > 120);
+        const id = rollItem(pool);
+        w.dropItem(id, c.x + Math.cos(this.time) * 1.1, c.z + Math.sin(this.time) * 1.1);
+      }
     }
   }
   heroDeath(u, killer) {
     const w = this.w, slot = u.slot, vt = u.owner, et = 1 - vt;
     slot.deaths++; slot.respawnT = respawnTime(slot.level); slot.pending = null;
+    if (u.rampage) { u.rampage = null; stopFx(w, u, 'rampageFx'); }
     const ks = killer && killer.isHero && killer.slot ? killer.slot : null;
     const gold = 140 + 26 * slot.level, xp = 70 + 38 * slot.level;
     const near = this.heroesNear(et, u.x, u.z, XP_RADIUS + 3);
@@ -359,21 +375,28 @@ export class Arena {
   // ------------------------------------------------------------------ creeps
   spawnWave() {
     const w = this.w; this.wave++;
-    const n = this.wave, sc = Math.min(1.9, 1 + 0.035 * (n - 1)), dsc = Math.min(1.9, 1 + 0.04 * (n - 1));
+    const n = this.wave, late = Math.max(0, (this.time - LATE.start) / 60), lk = 1 + LATE.perMin * late;
+    const sc = Math.min(1.9, 1 + 0.035 * (n - 1)) * lk, dsc = Math.min(1.9, 1 + 0.04 * (n - 1)) * lk;
+    const siegeWave = late > 0 && n % LATE.siegeEvery === 0;
+    if (siegeWave && !this.siegeWarned) { this.siegeWarned = true; w.msg(0, 'Siege beasts now join the creep waves!'); }
     for (const team of [0, 1]) {
       const types = CREEPS[w.players[team].faction];
+      // the team that leads in towers gets stronger waves (snowball: a lead is converted into a win instead of a standoff)
+      const tk = late > 0 ? 1 + LATE.leadBonus * Math.max(0, Math.min(6, this.towerLead(team))) : 1;
       for (const lane of Object.keys(LANES)) {
         const poly = this.polys[team][lane];
         const list = [];
         for (let k = 0; k < Math.min(5, WAVE.melee + Math.floor(n / 10)); k++) list.push('melee');
         for (let k = 0; k < WAVE.ranged + Math.floor(n / 16); k++) list.push('ranged');
         if (n % WAVE.casterEvery === 0) list.push('caster');
+        if (siegeWave) { list.push('siege'); if (this.towerLead(team) >= 2) list.push('siege'); }
         list.forEach((role, k) => {
           const p = pointAt(poly, 0.012 + k * 0.012), side = ((k % 2) - 0.5) * 1.6;
           let x = p.x - p.dz * side, z = p.z + p.dx * side;
           const c = w.grid.nearestWalkable(x, z, 4); if (c) { x = c[0] + 0.5; z = c[1] + 0.5; }
           const u = w.spawnUnit(types[role], team, x, z, { facing: Math.atan2(p.dx, p.dz) });
-          u.def = { ...u.def }; u.def.hp = u.maxHp = u.hp = Math.round(u.def.hp * sc); u.def.damage = Math.round(u.def.damage * dsc); u.def.speed = +(u.def.speed * MOVE_BOOST).toFixed(2);
+          u.def = { ...u.def }; u.def.hp = u.maxHp = u.hp = Math.round(u.def.hp * sc * tk * (role === 'siege' ? LATE.siegeHp : 1)); u.def.damage = Math.round(u.def.damage * dsc * tk * (role === 'siege' ? LATE.siegeDmg : 1)); u.def.speed = +(u.def.speed * MOVE_BOOST * (role === 'siege' ? 0.85 : 1)).toFixed(2);
+          if (role === 'siege') { u.siege = true; u.sizeScale = LATE.size; u.model.root.scale.setScalar(LATE.size); }
           u.arenaCreep = { lane, poly, role, wave: n, t: Math.random() * 0.3, tgt: null };
           this.creeps.push(u);
         });
@@ -468,7 +491,7 @@ export class Arena {
         if (w.fx.on) w.fx.sp('hit_spark', { position: { x: n.x, y: n.gy + n.height * 0.6, z: n.z }, groundY: n.gy, color: 0x80d0ff }); else w.fx.burst(n.x, n.gy + 1, n.z, { color: 0x80d0ff, count: 6, speed: 1.5, life: 0.4, up: 2, gravity: 2 });
       }
     }
-    if (!f.vfxTried && w.fx.on) { f.vfxTried = true; trySp(w, 'fountain_aura', { position: { x: f.x, y: f.gy + 1, z: f.z }, color: w.players[f.team].teamColor, groundY: f.gy }); }
+    if (!f.vfxTried && w.fx.on) { f.vfxTried = true; f.aura = trySp(w, 'fountain_aura', { position: { x: f.x, y: f.gy, z: f.z }, radius: 1.8, color: w.players[f.team].teamColor, groundY: f.gy }); }
   }
 
   // ------------------------------------------------------------------ camps
@@ -483,6 +506,13 @@ export class Arena {
       u.def = { ...u.def }; u.camp = c; u.home = { x, z }; c.units.push(u);
     });
     if (w.fx.on) w.fx.at('selection_pulse', c.x, c.z, { color: 0xff9a20, radius: 2.5 });
+  }
+
+  // alive tower structures of `team` minus the enemy's (positive: `team` is ahead); cached for the bots
+  towerLead(team) {
+    const c = this.leadCache ||= { t: -99, n: [0, 0] };
+    if (this.time - c.t > 2) { c.t = this.time; c.n = [0, 0]; for (const b of this.w.buildings) if (b.arena && !b.dead && !b.isCore) c.n[b.owner]++; }
+    return c.n[team] - c.n[1 - team];
   }
 
   // the lane a team's veteran heroes group up in: the one where the enemy has the fewest towers left
@@ -518,7 +548,11 @@ export class Arena {
       if (u && !u.dead) {
         if (u.hpRegen > 1 && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + (u.hpRegen - 1) * dt);
         if (u.manaRegen > MANA_REGEN && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + (u.manaRegen - MANA_REGEN) * dt);
-        if (u.rampage) { u.rampage.t -= dt; if (u.rampage.t <= 0) { u.rampage = null; this.recalc(u); } }
+        if (u.rampage) {
+          u.rampage.t -= dt;
+          if (u.rampage.t <= 0) { u.rampage = null; this.recalc(u); stopFx(w, u, 'rampageFx'); }
+          else if (u.rampageFx) u.rampageFx.scale = u.sizeScale || 1;   // the effect reads handle.scale live
+        }
         if (s.pending) this.updatePending(s);
         if (u.dead) continue;
       } else if (u && u.dead && !w.over) {
