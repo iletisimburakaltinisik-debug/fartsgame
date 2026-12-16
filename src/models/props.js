@@ -8,7 +8,11 @@ const ROCK = D.S(0xffffff, 'rock', { repeat: 1 }), WOOD = D.S(0x6a4426, 'wood', 
 const GOLD = D.M(0xffc83a, 'metal', { roughness: 0.3, metalness: 0.6, emissive: { color: 0x9a6a00, intensity: 0.5 } });
 const IRON = D.S(0x4c4c58, 'metal', { roughness: 0.4, metalness: 0.5 });
 const DARK = D.S(0x120e0a, 'matte', { repeat: 1 });
-const GREENS = [[0.2, 0.5, 0.2], [0.27, 0.55, 0.18], [0.16, 0.42, 0.26], [0.34, 0.58, 0.2], [0.22, 0.46, 0.14]];
+// Jewel greens / teal-blue greens (art director, Phase 7b) with one autumn-gold canopy in eight.
+const GREENS = [
+  [0.055, 0.478, 0.275], [0.04, 0.44, 0.38], [0.07, 0.52, 0.24], [0.04, 0.43, 0.47],
+  [0.06, 0.46, 0.26], [0.03, 0.5, 0.34], [0.05, 0.4, 0.42], [0.78, 0.59, 0.165],
+];
 
 function leafPaint(g, base, cy, cr, rnd) {
   const off = rnd() * 50;
@@ -20,7 +24,12 @@ function leafPaint(g, base, cy, cr, rnd) {
 }
 function trunkPaint(g, k = 1) { return D.paint(g, (x, y, z) => { const m = 0.8 + 0.3 * D.fbm(x * 4, y * 2, z * 4, 2); return [0.52 * m * k, 0.36 * m * k, 0.22 * m * k]; }); }
 
-function finishGroup(K, g) { D.instantiate(K.compile(), 0xffffff, g); g.traverse((o) => { if (o.isMesh) o.receiveShadow = false; }); }
+function finishGroup(K, g) {
+  const slots = K.compile();
+  D.instantiate(slots, 0xffffff, g);
+  // instantiate appends one mesh per slot in order; flag the foliage meshes so scenery.js can tint them.
+  g.children.forEach((m, i) => { m.receiveShadow = false; if (slots[i].mat === LEAF.base) m.userData.leaf = true; });
+}
 
 function tree(seed) {
   const rnd = mulberry32(seed * 7919 + 13);
