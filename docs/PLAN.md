@@ -118,3 +118,14 @@ The lead plans, dispatches, reviews screenshots and commits; it writes no game c
 * `npm run check` passes (headless import + contract validation).
 * Looks right in `viewer.html` (screenshot checked with Playwright).
 * Notes for the lead added to `docs/TEAM_NOTES.md`.
+
+## Phase 7 — Atmosphere & colour (models will be replaced with imported ones later)
+Goal: rich painterly colour (warm golden light, cool teal/violet shadows, jewel-tone
+greens instead of neon lime), atmospheric height fog, ambient environment
+particles, full colour correction. No audio. Contract: `src/contracts.js` Phase 7.
+| Wave | Who | What |
+|---|---|---|
+| A | art director | palette/lighting/terrain colours, createAtmosphere (height fog), postfx colour correction + presets, ART_BIBLE v3 |
+| A | VFX artist | createAmbient env particles (motes, pollen, fireflies, leaves, mist, undead motes) |
+| B | engineer | integrate atmosphere + ambient, fog-of-war masking, undead zones, graphics menu toggle |
+| C | art director | review screenshots, per-owner fixes |

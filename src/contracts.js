@@ -362,3 +362,30 @@ export const VFX_EFFECTS = [
 // Fog of war (ENGINEER): per-player explored/visible grid from unit/building
 //   sight, terrain darkening shader, enemy units/buildings hidden outside
 //   vision (buildings remembered as last seen), minimap fog.
+
+// ---------------------------------------------------------------------------
+// Phase 7 — Atmosphere & colour (look reference: painterly, saturated-but-rich
+// MOBA/RTS fantasy grading; warm golden key light, cool teal/violet shadows,
+// deep jewel-tone foliage instead of neon lime. ORIGINAL — no copied assets).
+// ---------------------------------------------------------------------------
+// Art (ART DIRECTOR, src/art/):
+//   LIGHTING / PALETTES / TERRAIN retuned to the new look.
+//   createAtmosphere(scene, { quality, mapSize, getHeight? }) -> Atmosphere
+//     height fog + distance fog with sun-tinted in-scatter, patched into
+//     standard materials (incl. terrain) via a shared shader chunk;
+//     Atmosphere.update(dt, camera)   .setQuality(q)   .dispose()
+//     Atmosphere.params: { heightFogDensity, heightFogTop, distNear, distFar, sunScatter }
+//   postfx GRADE becomes a full colour-correction stage:
+//     lift/gamma/gain, split toning (shadows/highlights), contrast curve,
+//     saturation + vibrance, vignette; GRADE presets by name
+//     ('default', 'undead_dusk', 'battle'); postfx.setGrade(nameOrObject, blendSeconds?)
+// VFX (VFX ARTIST, src/vfx/):
+//   createAmbient(scene, { quality, seed, bounds:{minX,maxX,minZ,maxZ}, getHeight?(x,z) }) -> Ambient
+//     camera-centred pooled environment particles: drifting dust motes / pollen
+//     in sunlight, fireflies near trees at low height, falling leaves, ground
+//     mist wisps, faint ash/green spirit motes in undead areas
+//     (Ambient.setZone(x, z, radius, 'undead'|'forest'|'meadow')).
+//   Ambient.update(dt, camera, isVisible?(x, z) -> bool)   // hidden in fog of war
+//   Ambient.setDensity(0..1)   .dispose()
+// Engineer integrates both: quality levels, graphics menu toggle
+//   "Atmosphere", fog-of-war masking, undead zones around undead bases.
