@@ -9,6 +9,11 @@ const { sin, cos, min, max, PI } = Math;
 export const EFFECTS = {};
 export const reg = (id, fn, opts = {}) => { EFFECTS[id] = { fn, ...opts }; };
 
+// Saturated cores (review: bloom at threshold 1.35 washed soul and crystal glows to white).
+// Additive colour intensity stays <= 1.6 and the only white is a tiny core sprite.
+export const SOUL_GREEN = 0x7dffb0;
+export const CRYSTAL_BLUE = 0x4db8ff;
+
 const _d = new THREE.Vector3();
 export function rate(h, key, r, dt) {
   h.acc = h.acc || {};
@@ -195,7 +200,7 @@ reg('shadow_bolt', (fx, h) => {
       glow(fx, x, y, z, 2.2 * s, 2.2 * s, fl(dt), hot(c, 1.4), 0.75);
       fx.add({ x, y, z, life: fl(dt), s0: 0.5 * s, s1: 0.5 * s, tile: T.soft, c0: hot(0xe8c8ff, 2), a0: 0.8, fadeIn: 0 });
       for (let i = rate(h, 's', 26 * fx.q, dt); i > 0; i--) fx.norm({ x: x + (fx.rnd() - 0.5) * 0.3, y: y + (fx.rnd() - 0.5) * 0.3, z: z + (fx.rnd() - 0.5) * 0.3, vx: (fx.rnd() - 0.5) * 0.8, vy: 0.3 + fx.rnd() * 0.6, vz: (fx.rnd() - 0.5) * 0.8, life: 0.8 + fx.rnd() * 0.5, s0: 0.35 * s, s1: 1.1 * s, tile: T.smoke, rot: fx.rnd() * 6, spin: (fx.rnd() - 0.5), c0: 0x3a1a60, c1: 0x140824, a0: 0.5, noise: 1.2, fadeIn: 0.2 });
-      for (let i = rate(h, 'm', 20 * fx.q, dt); i > 0; i--) fx.add({ x: x + (fx.rnd() - 0.5) * 0.4, y: y + (fx.rnd() - 0.5) * 0.4, z: z + (fx.rnd() - 0.5) * 0.4, vx: (fx.rnd() - 0.5) * 1.2, vy: fx.rnd() * 0.8, vz: (fx.rnd() - 0.5) * 1.2, life: 0.7, s0: 0.17 * s, s1: 0.03, tile: T.sparkle, c0: hot(0x5dffa8, 1.6), c1: 0x1a6040, a0: 0.9, noise: 2 });
+      for (let i = rate(h, 'm', 20 * fx.q, dt); i > 0; i--) fx.add({ x: x + (fx.rnd() - 0.5) * 0.4, y: y + (fx.rnd() - 0.5) * 0.4, z: z + (fx.rnd() - 0.5) * 0.4, vx: (fx.rnd() - 0.5) * 1.2, vy: fx.rnd() * 0.8, vz: (fx.rnd() - 0.5) * 1.2, life: 0.7, s0: 0.17 * s, s1: 0.03, tile: T.sparkle, c0: hot(0x5dffa8, 1.4), c1: 0x1a6040, a0: 0.8, noise: 2 });
       fx.light(x, y, z, 0xa040ff, 14, 7, 0.2, h);
     },
     end: (fx, h) => { if (h.arrived) EFFECTS.shadow_burst.fn(fx, Object.assign(Object.create(h), { scale: 0.55 * s, color: undefined })); },
@@ -405,17 +410,17 @@ reg('earthshaker_slam', (fx, h) => {
 });
 
 reg('soul_drain', (fx, h) => {
-  const s = h.scale, c = h.color ?? 0x66ff99, A = h.pos, B = h.target || new THREE.Vector3(A.x + 3, A.y, A.z);
+  const s = h.scale, c = h.color ?? SOUL_GREEN, A = h.pos, B = h.target || new THREE.Vector3(A.x + 3, A.y, A.z);
   const g = fx.ribbon(), k = fx.ribbon();
   h.cleanup = () => { fx.ribbons.release(g); fx.ribbons.release(k); };
   const dur = h.duration === Infinity ? 0.9 : h.duration; if (h.duration === Infinity) h.duration = dur;
-  glow(fx, B.x, B.y, B.z, 1 * s, 3 * s, 0.4, hot(0x20ff80, 1.2), 0.5);
+  glow(fx, B.x, B.y, B.z, 1 * s, 3 * s, 0.4, hot(c, 1.0), 0.45);
   fx.norm({ x: B.x, y: B.y, z: B.z, life: 0.7, s0: 0.8 * s, s1: 2.2 * s, tile: T.smoke, c0: 0x153a2a, c1: 0x0a2018, a0: 0.5 });
   return (dt) => {
     const t = h.age / dur, env = min(1, h.age / 0.12) * min(1, max(0, (dur - h.age) / 0.25));
     const n = 26, dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, len = Math.hypot(dx, dy, dz) || 1;
     const px = -dz / (Math.hypot(dx, dz) || 1), pz = dx / (Math.hypot(dx, dz) || 1);
-    for (const [r, w, col, a] of [[g, 0.5 * s, c, 0.5], [k, 0.14 * s, 0xe8fff0, 1.2]]) {
+    for (const [r, w, col, a] of [[g, 0.5 * s, c, 0.5], [k, 0.09 * s, hot(c, 1.3), 0.9]]) {
       if (!r) continue;
       r.n = n;
       for (let i = 0; i < n; i++) {
@@ -426,14 +431,14 @@ reg('soul_drain', (fx, h) => {
     if (!h.stopped) {
       for (let i = rate(h, 'w', 38 * fx.q, dt); i > 0; i--) {
         const sp = len / (0.45 + fx.rnd() * 0.25), j = 0.6;
-        fx.add({ x: B.x + (fx.rnd() - 0.5) * j, y: B.y + (fx.rnd() - 0.5) * j, z: B.z + (fx.rnd() - 0.5) * j, vx: dx * -sp / len, vy: -dy * sp / len + (fx.rnd() - 0.3), vz: dz * -sp / len, life: len / sp * 0.95, s0: 0.3 * s, s1: 0.12 * s, tile: T.sparkle, c0: hot(c, 1.8), c1: 0x20c060, a0: 0.9, noise: 2, fadeIn: 0.1 });
+        fx.add({ x: B.x + (fx.rnd() - 0.5) * j, y: B.y + (fx.rnd() - 0.5) * j, z: B.z + (fx.rnd() - 0.5) * j, vx: dx * -sp / len, vy: -dy * sp / len + (fx.rnd() - 0.3), vz: dz * -sp / len, life: len / sp * 0.95, s0: 0.3 * s, s1: 0.12 * s, tile: T.sparkle, c0: hot(c, 1.4), c1: 0x20c060, a0: 0.8, noise: 2, fadeIn: 0.1 });
       }
       for (let i = rate(h, 'g', 22 * fx.q, dt); i > 0; i--) {
         const an = fx.rnd() * TAU, r = 0.9 * s;
-        fx.add({ x: A.x + cos(an) * r, y: A.y + (fx.rnd() - 0.5) * 0.6, z: A.z + sin(an) * r, vx: -cos(an) * 1.5, vy: 0.3, vz: -sin(an) * 1.5, life: 0.5, s0: 0.22 * s, s1: 0.05, tile: T.soft, c0: hot(c, 1.8), a0: 0.9 });
+        fx.add({ x: A.x + cos(an) * r, y: A.y + (fx.rnd() - 0.5) * 0.6, z: A.z + sin(an) * r, vx: -cos(an) * 1.5, vy: 0.3, vz: -sin(an) * 1.5, life: 0.5, s0: 0.22 * s, s1: 0.05, tile: T.soft, c0: hot(c, 1.3), a0: 0.8 });
       }
-      glow(fx, A.x, A.y, A.z, 1.1 * s, 1.1 * s, fl(dt), hot(c, 1.1), 0.35 * env);
-      glow(fx, B.x, B.y, B.z, 1.0 * s, 1.0 * s, fl(dt), hot(c, 1.1), 0.3 * env);
+      glow(fx, A.x, A.y, A.z, 1.1 * s, 1.1 * s, fl(dt), hot(c, 1.0), 0.3 * env);
+      glow(fx, B.x, B.y, B.z, 1.0 * s, 1.0 * s, fl(dt), hot(c, 1.0), 0.25 * env);
     }
     return t < 1;
   };
@@ -488,7 +493,7 @@ reg('heal', (fx, h) => {
 });
 
 reg('mana', (fx, h) => {
-  const s = h.scale * 1.3, { x, y, z } = h.pos, c = h.color ?? 0x3a8aff, gy = h.gy, dur = 1.0;
+  const s = h.scale * 1.3, { x, y, z } = h.pos, c = h.color ?? CRYSTAL_BLUE, gy = h.gy, dur = 1.0;
   // review #5: saturated blue core #3a8aff, ring #1a3cff at 60%, white sparkle; ground rings x1.3
   fx.gadd({ x, y: gy, z, life: 1.0, hold: 0.5, s0: 4 * s * 1.3, s1: 1.0 * s * 1.3, tile: T.ring, c0: hot(0x1a3cff, 1.0), a0: 0.6, fadeIn: 0.1 });
   fx.gadd({ x, y: gy, z, life: 1.3, hold: 0.3, s0: 2.6 * s * 1.3, s1: 2.6 * s * 1.3, spin: 1, tile: T.sigil, c0: hot(0x1a3cff, 1.0), a0: 0.6, fadeIn: 0.2 });
@@ -496,7 +501,7 @@ reg('mana', (fx, h) => {
   return (dt) => {
     if (h.age < dur) for (let i = rate(h, 's', 42 * fx.q, dt); i > 0; i--) {
       const an = fx.rnd() * TAU, d = (1.4 - 0.7 * h.age) * s;
-      fx.add({ x: x + cos(an) * d, y: gy + 0.1 + fx.rnd() * 0.4, z: z + sin(an) * d, vx: -cos(an) * 0.8 - sin(an) * 0.9, vy: 1.0 + fx.rnd() * 2, vz: -sin(an) * 0.8 + cos(an) * 0.9, life: 1.0, s0: 0.3 * s, s1: 0.06, tile: T.sparkle, c0: 0xffffff, c1: c, a0: 1, noise: 0.8 });
+      fx.add({ x: x + cos(an) * d, y: gy + 0.1 + fx.rnd() * 0.4, z: z + sin(an) * d, vx: -cos(an) * 0.8 - sin(an) * 0.9, vy: 1.0 + fx.rnd() * 2, vz: -sin(an) * 0.8 + cos(an) * 0.9, life: 1.0, s0: 0.3 * s, s1: 0.06, tile: T.sparkle, c0: hot(c, 1.3), c1: c, a0: 1, noise: 0.8 });
     }
     return h.age < dur;
   };
@@ -641,19 +646,22 @@ reg('tree_fall', (fx, h) => {
 });
 
 reg('death_soul', (fx, h) => {
-  const s = h.scale * 1.5, { x, y, z } = h.pos, c = h.color ?? 0x9dffd0, gy = h.gy, dur = 2.6;
-  fx.gadd({ x, y: gy, z, life: 1.2, s0: 0.4, s1: 2.4 * s, tile: T.ring, c0: hot(c, 1.2), a0: 0.55 });
-  fx.gadd({ x, y: gy, z, life: 1.6, s0: 1.8 * s, s1: 1.4 * s, tile: T.soft, c0: hot(c, 0.8), a0: 0.4, fadeIn: 0.2 });
-  for (let i = 0; i < fx.n(8); i++) fx.add({ x: x + (fx.rnd() - 0.5) * s, y: gy + 0.2, z: z + (fx.rnd() - 0.5) * s, vy: 0.8 + fx.rnd(), life: 1.4, s0: 0.2 * s, s1: 0.03, tile: T.sparkle, c0: hot(c, 1.6), a0: 0.9, noise: 1.2 });
+  const s = h.scale * 1.5, { x, y, z } = h.pos, c = h.color ?? SOUL_GREEN, gy = h.gy, dur = 2.6;
+  fx.gadd({ x, y: gy, z, life: 1.2, s0: 0.4, s1: 2.4 * s, tile: T.ring, c0: hot(c, 1.0), a0: 0.5 });
+  fx.gadd({ x, y: gy, z, life: 1.6, s0: 1.8 * s, s1: 1.4 * s, tile: T.soft, c0: hot(c, 0.7), a0: 0.35, fadeIn: 0.2 });
+  for (let i = 0; i < fx.n(8); i++) fx.add({ x: x + (fx.rnd() - 0.5) * s, y: gy + 0.2, z: z + (fx.rnd() - 0.5) * s, vy: 0.8 + fx.rnd(), life: 1.4, s0: 0.2 * s, s1: 0.03, tile: T.sparkle, c0: hot(c, 1.4), a0: 0.8, noise: 1.2 });
   return (dt) => {
     const t = h.age / dur;
     if (t >= 1) return false;
     const env = smooth(0, 0.18, t) * (1 - smooth(0.7, 1, t)), e = 1 - (1 - t) * (1 - t);
     const sx = x + sin(h.age * 2.6) * 0.3 * s, sy = y + 0.5 * s + e * 2.8 * s, sz = z + cos(h.age * 2.1) * 0.25 * s;
-    fx.norm({ x: sx, y: sy - 0.2 * s, z: sz, life: fl(dt), s0: 2.6 * s, s1: 2.6 * s, tile: T.soft, c0: 0x04301f, a0: 0.65 * env, fadeIn: 0 });
-    fx.add({ x: sx, y: sy, z: sz, life: fl(dt), s0: 2.2 * s, s1: 2.2 * s, tile: T.wisp, rot: sin(h.age * 2.6) * 0.25, c0: mixc(c, 0xffffff, 0.7), a0: 1.0 * env, fadeIn: 0 });
-    glow(fx, sx, sy, sz, 3.2 * s, 3.2 * s, fl(dt), hot(c, 0.9), 0.45 * env);
-    for (let i = rate(h, 'm', 22 * fx.q, dt); i > 0; i--) fx.add({ x: sx + (fx.rnd() - 0.5) * 0.3, y: sy - 0.1, z: sz + (fx.rnd() - 0.5) * 0.3, vx: (fx.rnd() - 0.5) * 0.4, vy: -0.2 - fx.rnd() * 0.3, vz: (fx.rnd() - 0.5) * 0.4, life: 0.9, s0: 0.17 * s, s1: 0.03, tile: T.sparkle, c0: hot(c, 1.5), a0: 0.8 * env, noise: 1 });
+    fx.norm({ x: sx, y: sy - 0.2 * s, z: sz, life: fl(dt), s0: 2.6 * s, s1: 2.6 * s, tile: T.soft, c0: 0x04301f, a0: 0.6 * env, fadeIn: 0 });
+    // saturated flame body (was mixed to white 0.7, which bloomed to white)
+    fx.add({ x: sx, y: sy, z: sz, life: fl(dt), s0: 2.2 * s, s1: 2.2 * s, tile: T.wisp, rot: sin(h.age * 2.6) * 0.25, c0: hot(c, 1.2), c1: hot(c, 0.7), a0: 0.8 * env, fadeIn: 0 });
+    // tiny white-hot core, the only white in the effect
+    fx.add({ x: sx, y: sy, z: sz, life: fl(dt), s0: 0.42 * s, s1: 0.42 * s, tile: T.soft, c0: hot(0xffffff, 1.2), c1: c, a0: 0.55 * env, fadeIn: 0 });
+    glow(fx, sx, sy, sz, 3.2 * s, 3.2 * s, fl(dt), hot(c, 0.9), 0.35 * env);
+    for (let i = rate(h, 'm', 22 * fx.q, dt); i > 0; i--) fx.add({ x: sx + (fx.rnd() - 0.5) * 0.3, y: sy - 0.1, z: sz + (fx.rnd() - 0.5) * 0.3, vx: (fx.rnd() - 0.5) * 0.4, vy: -0.2 - fx.rnd() * 0.3, vz: (fx.rnd() - 0.5) * 0.4, life: 0.9, s0: 0.17 * s, s1: 0.03, tile: T.sparkle, c0: hot(c, 1.3), a0: 0.7 * env, noise: 1 });
     return true;
   };
 });
