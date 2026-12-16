@@ -31,9 +31,11 @@ export class Overlay {
     if (!on) { this.hide(); return; }
     const r = this.root; r.className = 'show clear';
     r.innerHTML = `<div class="dialog" style="width:520px"><h1 style="font-size:40px">Paused</h1><div class="help" style="columns:1">${HELP}</div>
-      <div style="margin:10px 0"><label>Graphics: <select id="gfx" style="font:inherit;padding:2px 8px"><option value="high">High (AO, bloom, large shadow map)</option><option value="medium">Medium (smaller shadow map)</option><option value="low">Low (fastest, shadows stay on)</option></select></label></div>
+      <div style="margin:10px 0"><label>Graphics: <select id="gfx" style="font:inherit;padding:2px 8px"><option value="high">High (AO, bloom, large shadow map)</option><option value="medium">Medium (smaller shadow map)</option><option value="low">Low (fastest, shadows stay on)</option></select></label>
+      <label style="margin-left:18px"><input type="checkbox" id="atmo"> Atmosphere (fog, particles)</label></div>
       <button class="bigbtn" id="resume">Resume</button><br><button class="bigbtn" id="quit" style="font-size:16px;padding:5px 20px">Main Menu</button></div>`;
     const gfx = r.querySelector('#gfx'); gfx.value = game?.quality || 'high'; gfx.onchange = () => game?.setQuality(gfx.value);
+    const at = r.querySelector('#atmo'); at.checked = game?.atmoOn !== false; at.onchange = () => game?.setAtmosphere(at.checked);
     r.querySelector('#resume').onclick = resume;
     r.querySelector('#quit').onclick = () => { location.href = location.pathname; };
   }

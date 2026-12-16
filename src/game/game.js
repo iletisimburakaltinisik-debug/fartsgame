@@ -55,6 +55,7 @@ export class Game {
       try { this.postfx = opts.mods.postfx.createPostFX(r, this.scene, this.cam.cam, { quality: this.quality }); }
       catch (e) { console.warn('[postfx] disabled', e); this.postfx = null; }
     }
+    this.initAtmosphere(art, opts);
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this.input = new Input(this);
@@ -71,6 +72,54 @@ export class Game {
     this.frames = 0; this.running = true; this.frameMs = 0;
   }
 
+  // Phase 7: height fog (art), ambient particles (vfx), colour-grade switching (postfx)
+  initAtmosphere(art, opts) {
+    const w = this.world;
+    this.atmoOn = opts.atmo !== false; this.ambientOn = opts.ambient !== false && this.atmoOn;
+    this.forceGrade = opts.grade || null; this.gradeName = null; this.gradeT = 0; this.combatT = -99; this.zones = [];
+    this.atmoMs = 0; this.ambMs = 0;
+    if (art?.createAtmosphere) {
+      try { this.atmo = art.createAtmosphere(this.scene, { quality: this.atmoOn ? this.quality : 'low', mapSize: { x: w.W, z: w.H }, getHeight: (x, z) => w.heightAt(x, z) }); }
+      catch (e) { console.warn('[atmo] disabled', e); this.atmo = null; }
+    }
+    const amb = opts.mods?.vfx?.createAmbient;
+    if (amb) {
+      try {
+        this.ambient = amb(this.scene, { quality: this.quality, seed: opts.seed || 1, bounds: { minX: 0, maxX: w.W, minZ: 0, maxZ: w.H }, getHeight: (x, z) => w.heightAt(x, z) });
+        this.ambient.setDensity?.(this.ambientOn ? 1 : 0);
+        for (const b of w.buildings) {
+          if (b.def.dropoff && w.players[b.owner]?.faction === 'undead') { this.ambient.setZone(b.x, b.z, 25, 'undead'); this.zones.push({ x: b.x, z: b.z, r: 25 }); }
+        }
+        // forest zones at the densest tree clusters (12 m bins)
+        const bins = new Map();
+        for (const t of w.treeList) { const k = Math.floor(t.x / 12) + ',' + Math.floor(t.z / 12); const e = bins.get(k) || { n: 0, x: 0, z: 0 }; e.n++; e.x += t.x; e.z += t.z; bins.set(k, e); }
+        const top = [...bins.values()].sort((a, b) => b.n - a.n || a.x - b.x).slice(0, 6);
+        for (const e of top) this.ambient.setZone(e.x / e.n, e.z / e.n, 12, 'forest');
+      } catch (e) { console.warn('[ambient] disabled', e); this.ambient = null; }
+    }
+  }
+  setAtmosphere(on) {
+    this.atmoOn = this.ambientOn = on;
+    try { localStorage.setItem('bannerfall.atmo', on ? '1' : '0'); } catch { /* ignore */ }
+    this.atmo?.setQuality(on ? this.quality : 'low');
+    this.ambient?.setDensity?.(on ? 1 : 0);
+  }
+  updateGrade(dt) {
+    if (!this.postfx?.setGrade) return;
+    this.gradeT -= dt; if (this.gradeT > 0) return; this.gradeT = 0.3;
+    let g = this.forceGrade;
+    if (!g) {
+      const c = this.cam, t = this.world.time;
+      const was = this.gradeName;
+      const inZone = (m) => this.zones.some((z) => Math.hypot(c.tx - z.x, c.tz - z.z) < z.r + m);
+      const battle = t - this.combatT < (was === 'battle' ? 6 : 3);
+      g = battle ? 'battle' : inZone(was === 'undead_dusk' ? 4 : 0) ? 'undead_dusk' : 'default';
+      if (g === was) return;
+      this.postfx.setGrade(g, g === 'battle' ? 1.5 : 2); this.gradeName = g; return;
+    }
+    if (this.gradeName !== g) { this.postfx.setGrade(g, 0); this.gradeName = g; }
+  }
+
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
@@ -80,6 +129,7 @@ export class Game {
   }
 
   onWorld(type, d) {
+    if (type === 'sound' && (d.name === 'hit' || d.name === 'death') && !this.world.quiet && Math.hypot(d.x - this.cam.tx, d.z - this.cam.tz) < 40) this.combatT = this.world.time;
     if (type === 'msg' && d.owner === this.me) this.hud.toast(d.text);
     else if (type === 'sound') { if (d.owner === undefined || d.owner === this.me) { if (this.nearCamera(d.x, d.z)) this.sfx.play(d.name); } }
     else if (type === 'underattack' && d.owner === this.me) { this.hud.toast('Your forces are under attack!', true); this.sfx.play('alert'); this.minimap.ping(d.x, d.z); }
@@ -103,6 +153,7 @@ export class Game {
     this.quality = q;
     try { localStorage.setItem('bannerfall.gfx', q); } catch { /* ignore */ }
     this.postfx?.setQuality(q);
+    this.atmo?.setQuality(this.atmoOn ? q : 'low');
     // shadows stay on at every level; only the shadow map size / filter changes
     const sz = q === 'high' ? 2048 : q === 'medium' ? 1536 : 1024;
     if (this.sun && this.sun.shadow.mapSize.x !== sz) {
@@ -163,6 +214,13 @@ export class Game {
     this.fog.update(this.paused ? 0 : dt);
     this.visuals.update(this.paused ? 0 : dt);
     this.physics?.update(this.paused ? 0 : dt * this.speed);
+    { const a0 = performance.now();
+      this.atmo?.update(dt, this.cam.cam);
+      const a1 = performance.now();
+      if (this.ambient && this.ambientOn && !this.paused) this.ambient.update(dt, this.cam.cam, this.fog.enabled ? (x, z) => this.fog.vis(x, z) : undefined);
+      const a2 = performance.now();
+      this.updateGrade(this.paused ? 0 : dt);
+      this.atmoMs += (a1 - a0 - this.atmoMs) * 0.05; this.ambMs += (a2 - a1 - this.ambMs) * 0.05; }
     this.vfx?.update(this.paused ? 0 : dt * this.speed, this.cam.cam);
     if (this.input.ghost && !this.input.ghost.group.visible) this.input.ghost.group.visible = false;
     if (this.postfx) this.postfx.render(dt); else this.renderer.render(this.scene, this.cam.cam);

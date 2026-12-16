@@ -12,6 +12,7 @@ async function optional(glob, key, name) {
   const f = glob[key]; if (!f) return null;
   try { return await f(); } catch (e) { console.warn(`[${name}] unavailable`, e); return null; }
 }
+let savedAtmo = true; try { savedAtmo = localStorage.getItem('bannerfall.atmo') !== '0'; } catch { /* ignore */ }
 let savedQ = 'high'; try { savedQ = localStorage.getItem('bannerfall.gfx') || 'high'; } catch { /* ignore */ }
 const overlay = new Overlay();
 const loading = document.getElementById('loading');
@@ -28,6 +29,7 @@ async function begin(cfg) {
   const opts = {
     playerFaction: cfg.playerFaction, aiFaction: cfg.aiFaction,
     seed: +(q.get('seed') || 1), aivsai: q.get('aivsai') === '1', speed: +(q.get('speed') || 1), fog: q.get('fog') !== '0', physics, mods, quality: ['high', 'medium', 'low'].includes(q.get('quality')) ? q.get('quality') : savedQ,
+    atmo: q.get('atmo') ? q.get('atmo') !== '0' : savedAtmo, ambient: q.get('ambient') !== '0', grade: q.get('grade') || null,
     cam: q.get('cam') ? q.get('cam').split(',').map(Number) : null,
   };
   const game = new Game(document.getElementById('game'), opts, overlay);

@@ -192,7 +192,7 @@ export class StaticProps {
         for (const { inst, local } of insts) { m4.multiplyMatrices(dummy.matrix, local); inst.setMatrixAt(k, m4); }
         if (leafCols) {
           const base = leafCols[(it.seed || k) % leafCols.length], j = 0.95 + (((it.seed || k) * 7) % 11) / 110;
-          tint.copy(white).lerp(base, 0.55).multiplyScalar(j);
+          tint.copy(white).lerp(base, 0.8).multiplyScalar(j);
           for (const { inst } of insts) if (inst.userData.tint) inst.setColorAt(k, tint);
         }
         it.instIdx = k; it.instGroup = insts;
