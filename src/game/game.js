@@ -18,7 +18,7 @@ import { createWater } from './arena/scene.js';
 
 // Known post-FX bug (reported to lead): with the GTAO pass on (quality high / medium) VFX text sprites (gold_pop, miss_text) render as
 // black quads. While true, text VFX are replaced by the canvas floaters at those qualities; set false once the AO pass skips sprites.
-const AO_TEXT_BUG = true;
+const AO_TEXT_BUG = false;
 
 export class Game {
   constructor(canvas, opts, overlay) {

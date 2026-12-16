@@ -123,7 +123,7 @@ function attackStep(w, u, t, dt) {
 export function updateUnit(w, u, dt) {
   if (u.hitFlash > 0) u.hitFlash -= dt;
   if (u.dead) return;
-  if (u.summonLife) { u.summonLife -= dt; if (u.summonLife <= 0) { if (w.fx.on) w.fx.at('death_soul', u.x, u.z, { color: 0x9dffd0, scale: 0.8 }); else w.fx.burst(u.x, u.gy + 1, u.z, { color: 0x66ffaa, count: 14, speed: 1.5, life: 0.7, up: 2, gravity: 1 }); w.kill(u, null); return; } }
+  if (u.summonLife) { u.summonLife -= dt; if (u.summonLife <= 0) { if (w.fx.on) w.fx.at('death_soul', u.x, u.z, { color: 0x7dffb0, scale: 0.8 }); else w.fx.burst(u.x, u.gy + 1, u.z, { color: 0x66ffaa, count: 14, speed: 1.5, life: 0.7, up: 2, gravity: 1 }); w.kill(u, null); return; } }
   if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + MANA_REGEN * dt);
   if (u.spellCd > 0) u.spellCd -= dt;
   if (u.moving) { /* velocity kept from last step */ } else if (u.vel) u.vel = Math.max(0, u.vel - DECEL * 1.5 * dt);

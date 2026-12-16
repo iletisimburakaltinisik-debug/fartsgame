@@ -462,7 +462,7 @@ export class World {
       t.order = { type: 'idle' }; t.path = null; t.atk = null; t.selected = false;
       if (!t.summoned) this.corpses.push({ x: t.x, z: t.z, t: 0 });
       this.emit('sound', { name: 'death', x: t.x, z: t.z, fac: t.def.faction });
-      if (!t.summoned && this.fx.on) this.fx.at('death_soul', t.x, t.z, { color: t.def.faction === 'undead' ? 0x9dffd0 : t.def.faction === 'human' ? 0xfff0c0 : t.def.faction === 'orc' ? 0xffa050 : 0xd8d8e8, scale: t.isHero ? 1.4 : 1 });
+      if (!t.summoned && this.fx.on) this.fx.at('death_soul', t.x, t.z, { color: t.def.faction === 'undead' ? 0x7dffb0 : t.def.faction === 'human' ? 0xfff0c0 : t.def.faction === 'orc' ? 0xffa050 : 0xd8d8e8, scale: t.isHero ? 1.4 : 1 });
       this.physics?.onUnitDeath(t, killer);
       this.recalcSupply();
     } else {

@@ -174,7 +174,8 @@ export class StaticProps {
       tpl.traverse((o) => { if (o.isMesh) meshes.push(o); });
       // leaf-like (green) sub-meshes get a per-instance tint from TERRAIN.treeLeaf
       const leaf = kind === 'tree' ? (getArt()?.TERRAIN?.treeLeaf || null) : null;
-      const leafCols = leaf ? leaf.map((c) => { const k = new THREE.Color(c); const m = Math.max(k.r, k.g, k.b) || 1; return k.multiplyScalar(1 / m); }) : null;
+      const LEAF_VALUE = 0.62;   // jewel-green canopy: max channel 0.62 instead of neon 1.0 (tune 0.55-0.7)
+      const leafCols = leaf ? leaf.map((c) => { const k = new THREE.Color(c); const m = Math.max(k.r, k.g, k.b) || 1; return k.multiplyScalar(LEAF_VALUE / m); }) : null;
       const insts = meshes.map((m) => {
         const inst = new THREE.InstancedMesh(m.geometry, this.world.fog?.enabled ? this.world.fog.applyTo(m.material.clone()) : m.material, list.length);
         inst.castShadow = true; inst.receiveShadow = false; inst.frustumCulled = false;

@@ -143,3 +143,8 @@ ARENA_VISUALS, HERO_ABILITIES, VFX_EFFECTS_P8). Audio is now in scope.
 | B | VFX artist | VFX_EFFECTS_P8 (loot beams, gold pop, torches, new hero abilities) |
 | B | engineer | integrate day/night gameplay, audio events everywhere, loot (rarity labels/beams, new items, drag-drop) |
 | C | art director | review; lead merges *_P8 tables |
+| C | art / vfx / modeler / engineer | GTAO skips sprites/points/transparent; dusk night-glow ramp; night grade + moon rim; leaf value 0.62; saturated soul/crystal |
+
+**Status: complete.** Arena bot matches end at 8–16 min (late-game creep scaling plus siege beasts).
+Known leftovers: audio is not yet heard by a person; torches sit at one corner (no model anchors);
+ITEM_VISUALS_P8 is still separate (every lookup uses `ITEM_VISUALS ?? ITEM_VISUALS_P8`); no vite input for audio.html.
