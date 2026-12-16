@@ -18,22 +18,30 @@ const NPTS_TYPES = 3;
 const PT_VERT = /* glsl */`
 attribute vec4 aCol; attribute float aSize; attribute float aKind;
 uniform float uScale;
-varying vec4 vCol; varying float vKind;
+uniform vec3 uCap;   // max on-screen px per kind: x = dust motes, y = fireflies, z = spirit motes
+uniform vec3 uFloor; // min on-screen px per kind (same order)
+varying vec4 vCol; varying float vKind; varying float vBoost;
 void main() {
   vec4 mv = viewMatrix * vec4(position, 1.0);
   vCol = aCol; vKind = aKind;
-  gl_PointSize = clamp(aSize * uScale / max(0.1, -mv.z), 1.5, 44.0);
+  // perspective size attenuation (world size * focal / depth), screen size clamped per kind
+  float cap = aKind < 0.5 ? uCap.x : (aKind < 1.5 ? uCap.y : uCap.z);
+  float floorPx = aKind < 0.5 ? uFloor.x : (aKind < 1.5 ? uFloor.y : uFloor.z);
+  float raw = aSize * uScale / max(0.1, -mv.z);
+  gl_PointSize = clamp(raw, floorPx, cap);
+  // points pushed up to the floor are bigger than their true footprint: compensate brightness (1..2.5)
+  vBoost = clamp(floorPx / max(raw, 0.1), 1.0, 2.5);
   gl_Position = projectionMatrix * mv;
 }`;
 const PT_FRAG = /* glsl */`
-varying vec4 vCol; varying float vKind;
+varying vec4 vCol; varying float vKind; varying float vBoost;
 void main() {
   vec2 d = gl_PointCoord * 2.0 - 1.0; float r2 = dot(d, d);
   if (r2 > 1.0) discard;
   float fly = step(0.5, vKind) * step(vKind, 1.5);
   float core = exp(-r2 * mix(5.0, 16.0, fly));
   float halo = exp(-r2 * 3.0) * mix(0.28, 0.4, fly);
-  float a = (core + halo) * (1.0 - smoothstep(0.55, 1.0, r2)) * vCol.a;
+  float a = min(1.0, (core + halo) * (1.0 - smoothstep(0.55, 1.0, r2)) * vCol.a * vBoost);
   if (a < 0.003) discard;
   gl_FragColor = vec4(vCol.rgb, a);
   #include <tonemapping_fragment>
@@ -126,7 +134,7 @@ class Ambient {
     pg.setAttribute('position', this.pPos); pg.setAttribute('aCol', this.pCol); pg.setAttribute('aSize', this.pSize);
     pg.setAttribute('aKind', new THREE.BufferAttribute(kind, 1));
     this.pointMat = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 1200 } }, vertexShader: PT_VERT, fragmentShader: PT_FRAG,
+      uniforms: { uScale: { value: 1200 }, uCap: { value: new THREE.Vector3(6, 12, 10) }, uFloor: { value: new THREE.Vector3(1.5, 3.5, 3) } }, vertexShader: PT_VERT, fragmentShader: PT_FRAG,
       transparent: true, depthWrite: false, depthTest: true,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
     });
@@ -220,18 +228,19 @@ class Ambient {
     switch (t) {
       case T_MOTE: {
         F.h[i] = 0.4 + rng() * 7; F.vx[i] = wind * (0.4 + rng() * 0.6); F.vz[i] = (rng() - 0.5) * 0.25; F.vh[i] = (rng() - 0.35) * 0.12;
-        F.sz[i] = 0.09 + rng() * rng() * 0.14;
+        F.sz[i] = 0.04 + rng() * rng() * 0.03; // ~5-6 px at 9 m, capped at 6 px
         const pol = rng() < 0.3;
         F.r[i] = pol ? 1.0 : 1.0; F.g[i] = pol ? 0.85 : 0.82; F.b[i] = pol ? 0.35 : 0.55; F.a[i] = 0.22 + rng() * 0.3;
         break;
       }
       case T_FLY:
-        F.h[i] = 0.4 + rng() * 1.8; F.vx[i] = 0; F.vz[i] = 0; F.vh[i] = 0; F.sz[i] = 0.3 + rng() * 0.15;
+        F.h[i] = 0.4 + rng() * 1.8; F.vx[i] = 0; F.vz[i] = 0; F.vh[i] = 0; F.sz[i] = 0.075 + rng() * 0.03; // ~9-13 px at 9 m, capped at 12 px
         F.r[i] = 0.75 + rng() * 0.2; F.g[i] = 1.0; F.b[i] = 0.25; F.a[i] = 0.95; F.e[i] = 0.35 + rng() * 0.5; // e = blink rate
         break;
       case T_SPIRIT:
         F.h[i] = 0.3 + rng() * 2.4; F.vx[i] = (rng() - 0.5) * 0.15; F.vz[i] = (rng() - 0.5) * 0.15; F.vh[i] = 0.12 + rng() * 0.2;
-        F.sz[i] = 0.3 + rng() * 0.2; F.r[i] = 0.35; F.g[i] = 1.0; F.b[i] = 0.6; F.a[i] = 0.5 + rng() * 0.3;
+        F.sz[i] = 0.07 + rng() * 0.03; F.r[i] = 0.35; // ~8-10 px at 9 m, capped at 10 px
+        F.g[i] = 1.0; F.b[i] = 0.6; F.a[i] = 0.5 + rng() * 0.3;
         break;
       case T_LEAF: {
         F.h[i] = anywhere ? 0.5 + rng() * 8 : 6 + rng() * 4; F.vx[i] = wind * 1.4; F.vz[i] = (rng() - 0.5) * 0.4; F.vh[i] = -(0.55 + rng() * 0.4);
