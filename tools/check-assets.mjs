@@ -241,6 +241,26 @@ else if (vfxMod) {
       missing.length ? bad(`vfx effects failing: ${missing.join(', ')}`) : ok(`vfx spawns all ${C.VFX_EFFECTS.length} effects`);
     }
   }
+  // Phase 7: ambient environment particles
+  if (typeof vfxMod.createAmbient !== 'function') warn('vfx missing createAmbient (phase 7)');
+  else {
+    const bounds = { minX: -50, maxX: 50, minZ: -50, maxZ: 50 };
+    const cam = new THREE.PerspectiveCamera(45, 1.6, 0.5, 500); cam.position.set(0, 30, 25); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+    for (const q of ['low', 'high']) {
+      const amb = tryRun(`createAmbient ${q}`, () => vfxMod.createAmbient(new THREE.Scene(), { quality: q, seed: 3, bounds, getHeight: () => 0 }));
+      if (!amb) continue;
+      const ran = tryRun(`ambient ${q} update`, () => { amb.setZone?.(0, 0, 10, 'undead'); for (let i = 0; i < 60; i++) amb.update(1 / 30, cam, () => true); return true; });
+      if (!ran) continue;
+      let nan = false, draws = 0;
+      (amb.group || amb.object)?.traverse?.((o) => {
+        if (o.isMesh || o.isPoints) { draws++; const p = o.geometry?.attributes?.position?.array; if (p) for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i])) { nan = true; break; } }
+      });
+      nan ? bad(`ambient ${q}: NaN positions`) : ok(`ambient ${q}: positions finite`);
+      draws <= 4 ? ok(`ambient ${q}: ${draws} draw calls`) : bad(`ambient ${q}: ${draws} draw calls (max 4)`);
+      if (typeof amb.N === 'number') amb.N <= 1500 ? ok(`ambient ${q}: ${amb.N} particles`) : bad(`ambient ${q}: ${amb.N} particles (max 1500)`);
+      tryRun(`ambient ${q} dispose`, () => { amb.dispose(); return true; });
+    }
+  }
 }
 
 console.log(`\n${pass} pass, ${fail} fail, ${skip} skip, ${warnN} warn`);

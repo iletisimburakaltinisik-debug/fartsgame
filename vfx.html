@@ -18,6 +18,9 @@
 <div id="panel"></div>
 <div id="info"></div>
 <div id="errors"></div>
-<script type="module" src="/src/vfx/demo.js"></script>
+<script type="module">
+  const amb = new URLSearchParams(location.search).get('ambient') === '1';
+  await import(amb ? '/src/vfx/ambient_demo.js' : '/src/vfx/demo.js');
+</script>
 </body>
 </html>

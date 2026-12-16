@@ -173,3 +173,4 @@ class VFX {
 export function createVFX(scene, opts = {}) { return new VFX(scene, opts); }
 export { VFX };
 void rgb;
+export { createAmbient, Ambient } from './ambient.js';
