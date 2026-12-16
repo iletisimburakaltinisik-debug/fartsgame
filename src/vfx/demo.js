@@ -1,7 +1,8 @@
 // VFX demo page. ?effect=<id>&t=<seconds> freezes the effect at time t (for screenshots) and sets window.__viewerReady.
 // Without t it loops the effect live. Other params: zoom=<n> (camera distance), loop=0, quality=high|medium|low, props=0.
 import * as THREE from 'three';
-import { VFX_EFFECTS } from '../contracts.js';
+import { VFX_EFFECTS as VFX_BASE, VFX_EFFECTS_P8, RARITY } from '../contracts.js';
+const VFX_EFFECTS = [...VFX_BASE, ...VFX_EFFECTS_P8.filter((e) => !VFX_BASE.includes(e))];
 import { createVFX } from './index.js';
 
 const q = new URLSearchParams(location.search);
@@ -53,10 +54,15 @@ const DEMO = {
   construction_dust: {}, tree_fall: { target: [4, 0, 0] }, rally_flag: {}, death_soul: {},
   heal: {}, mana: {}, levelup: {}, aura_pulse: { params: { radius: 4 } }, flame_burst: { params: { radius: 3.5 } }, raise_bones: {}, rallying_strike: {}, earthshaker_slam: {},
   selection_pulse: { params: { color: 0x3a8bff } },
+  loot_beam: { params: { color: RARITY.legendary.color } }, gold_pop: { y: 1.3, params: { amount: 35 } }, respawn: {},
+  torch_flame: { y: 2.0, params: { groundY: 0 }, follow: true, off: [3, 2.0, 0] }, fountain_aura: { params: { radius: 2.2, color: 0x6fd6ff } },
+  aegis_ward: { follow: true }, blood_roar: {}, rampage: { follow: true }, sunlance: { params: { delay: 1 } },
+  grave_chill: { params: { radius: 5, points: [new THREE.Vector3(-2.2, 0, 2.4), new THREE.Vector3(2.4, 0, 2.6)] } }, bone_storm: { follow: true },
 };
-const MID = { fireball_trail: 0.5, arrow_trail: 0.15, spear_trail: 0.25, spirit_bolt: 0.45, shadow_bolt: 0.5, soul_drain: 0.4, chain_spark_arc: 0.25, building_fire: 2.0, rally_flag: 1.0, item_glint: 1.5 };
-const LEN = (id) => ({ building_fire: 4, item_glint: 3, rally_flag: 3, arrow_trail: 1.2, spear_trail: 1.4, fireball_trail: 1.2, spirit_bolt: 1.2, shadow_bolt: 1.4, tree_fall: 2.5, death_soul: 3, building_collapse: 4 }[id] || 2.5);
+const MID = { loot_beam: 1.2, torch_flame: 1.2, fountain_aura: 1.5, aegis_ward: 1.5, rampage: 1.5, bone_storm: 1.5, sunlance: 1.3, respawn: 0.8, gold_pop: 0.5, blood_roar: 0.45, grave_chill: 0.6, fireball_trail: 0.5, arrow_trail: 0.15, spear_trail: 0.25, spirit_bolt: 0.45, shadow_bolt: 0.5, soul_drain: 0.4, chain_spark_arc: 0.25, building_fire: 2.0, rally_flag: 1.0, item_glint: 1.5 };
+const LEN = (id) => ({ loot_beam: 4, torch_flame: 3, fountain_aura: 4, aegis_ward: 5, rampage: 5, bone_storm: 5, sunlance: 3, respawn: 2, building_fire: 4, item_glint: 3, rally_flag: 3, arrow_trail: 1.2, spear_trail: 1.4, fireball_trail: 1.2, spirit_bolt: 1.2, shadow_bolt: 1.4, tree_fall: 2.5, death_soul: 3, building_collapse: 4 }[id] || 2.5);
 
+const followObj = new THREE.Object3D(); scene.add(followObj);
 let cur = null, handle = null, boxMesh = null, t0 = 0, frozen = false, camDist = +P('zoom', 17);
 function placeCamera() {
   camera.position.set(0, camDist * 0.78, camDist * 0.72); camera.lookAt(0, 0.8, 0.3);
@@ -78,6 +84,7 @@ function spawn() {
   if (d.target) params.target = new THREE.Vector3(...d.target);
   if (d.points) params.points = d.points.map((p) => new THREE.Vector3(...p));
   if (cur === 'building_fire') params.position = new THREE.Vector3(0, 0, 0);
+  if (d.follow) { followObj.position.set(...(d.off || [0, 0, 0])); followObj.updateMatrixWorld(); params.follow = followObj; delete params.position; params.position = followObj.position.clone(); }
   handle = vfx.spawn(cur, params);
   t0 = 0;
 }

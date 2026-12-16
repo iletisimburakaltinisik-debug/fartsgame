@@ -7,20 +7,20 @@ import { hot, mixc } from './particles.js';
 const TAU = Math.PI * 2;
 const { sin, cos, min, max, PI } = Math;
 export const EFFECTS = {};
-const reg = (id, fn, opts = {}) => { EFFECTS[id] = { fn, ...opts }; };
+export const reg = (id, fn, opts = {}) => { EFFECTS[id] = { fn, ...opts }; };
 
 const _d = new THREE.Vector3();
-function rate(h, key, r, dt) {
+export function rate(h, key, r, dt) {
   h.acc = h.acc || {};
   const a = (h.acc[key] || 0) + r * dt, n = Math.floor(a);
   h.acc[key] = a - n;
   return n;
 }
 const pick = (fx, arr) => arr[Math.floor(fx.rnd() * arr.length) % arr.length];
-const smooth = (a, b, x) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const smooth = (a, b, x) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** dust / smoke puffs on the ground (normal blending) */
-function puffs(fx, x, y, z, { n = 6, r = 0.3, sp = 1.2, up = 0.5, s0 = 0.5, s1 = 1.5, life = 1.1, col = 0xa08a68, a = 0.5, drag = 2, noise = 0.6, tile = T.smoke } = {}) {
+export function puffs(fx, x, y, z, { n = 6, r = 0.3, sp = 1.2, up = 0.5, s0 = 0.5, s1 = 1.5, life = 1.1, col = 0xa08a68, a = 0.5, drag = 2, noise = 0.6, tile = T.smoke } = {}) {
   for (let i = 0; i < n; i++) {
     const an = fx.rnd() * TAU, d = r * fx.rnd(), v = sp * (0.45 + fx.rnd() * 0.75);
     fx.norm({
@@ -31,7 +31,7 @@ function puffs(fx, x, y, z, { n = 6, r = 0.3, sp = 1.2, up = 0.5, s0 = 0.5, s1 =
   }
 }
 /** streak sparks */
-function sparks(fx, x, y, z, { n = 10, sp = 5, up = 2, grav = 12, life = 0.4, c0 = 0xfff0c0, c1 = 0xff6a20, size = 0.2, stretch = 0.3, floor, flat = false, dx = 0, dz = 0, bias = 0, boost = 1.5 } = {}) {
+export function sparks(fx, x, y, z, { n = 10, sp = 5, up = 2, grav = 12, life = 0.4, c0 = 0xfff0c0, c1 = 0xff6a20, size = 0.2, stretch = 0.3, floor, flat = false, dx = 0, dz = 0, bias = 0, boost = 1.5 } = {}) {
   for (let i = 0; i < n; i++) {
     fx.dir(_d);
     let vx = _d.x + dx * bias, vy = flat ? 0.15 + fx.rnd() * 0.4 : _d.y * 0.6 + up * 0.25, vz = _d.z + dz * bias;
@@ -42,7 +42,7 @@ function sparks(fx, x, y, z, { n = 10, sp = 5, up = 2, grav = 12, life = 0.4, c0
     });
   }
 }
-function glow(fx, x, y, z, s0, s1, life, c, a = 0.8, tile = T.soft) {
+export function glow(fx, x, y, z, s0, s1, life, c, a = 0.8, tile = T.soft) {
   fx.add({ x, y, z, life, s0, s1, tile, c0: c, c1: c, a0: a, a1: 0, fadeIn: 0.06 });
 }
 
@@ -116,7 +116,7 @@ function projectile(fx, h, cfg) {
     return tr.update(dt) || !done;
   };
 }
-const fl = (dt) => max(dt * 1.6, 0.03);
+export const fl = (dt) => max(dt * 1.6, 0.03);
 
 reg('arrow_trail', (fx, h) => {
   const s = h.scale * 1.4, c = h.color ?? 0xfff2d0;

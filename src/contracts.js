@@ -343,6 +343,9 @@ export const VFX_EFFECTS = [
   'levelup', 'heal', 'mana', 'aura_pulse', 'item_glint', 'item_pickup',
   'building_fire', 'building_collapse', 'construction_dust', 'tree_fall',
   'death_soul', 'selection_pulse', 'rally_flag', 'miss_text',
+  // Phase 8 (merged from VFX_EFFECTS_P8 once delivered)
+  'loot_beam', 'gold_pop', 'respawn', 'torch_flame', 'fountain_aura',
+  'aegis_ward', 'blood_roar', 'rampage', 'sunlance', 'grave_chill', 'bone_storm',
 ];
 
 // Animator API additions (ANIMATOR, src/anim/)

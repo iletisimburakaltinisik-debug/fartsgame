@@ -5,6 +5,7 @@ import { QuadLayer, rgb } from './particles.js';
 import { RibbonPool, Trail, fillBolt } from './ribbons.js';
 import { getTextTexture } from './text.js';
 import { EFFECTS } from './effects.js';
+import './effects_p8.js';
 
 export { TILE } from './textures.js';
 
