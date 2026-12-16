@@ -11,7 +11,8 @@ import { HUMAN_UNITS } from './units/human.js';
 import { ORC_UNITS } from './units/orc.js';
 import { UNDEAD_UNITS } from './units/undead.js';
 import { NEUTRAL_UNITS } from './units/neutral.js';
-import { buildItem } from './items.js';
+import { buildItem, buildLootBag as buildLoot } from './items.js';
+import { buildArena } from './arena.js';
 import { auraDisc } from './units/parts.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { setDetail } from './units/sculpt.js';
@@ -135,6 +136,10 @@ export function buildBuildingModel(buildingTypeId, teamColor = 0x2a6fdb) {
 
 /** Ground pickup for an ITEM_VISUALS id (~0.5 m, sits on y = 0). */
 export function buildItemModel(itemId) { return buildItem(itemId); }
+/** Arena landmarks: human_core | orc_core | undead_core | fountain | shop. userData.update(dt) animates, setProgress(t) grows/collapses. */
+export function buildArenaModel(id, teamColor = 0x2a6fdb) { return buildArena(id, teamColor); }
+/** Small cloth pouch with a rarity-coloured tie (ground marker for gold stacks). */
+export function buildLootBag(rarity = 'common') { return buildLoot(rarity); }
 export function buildPropModel(propId, seed = 0) { return buildProp(propId, seed); }
 export function buildProjectileModel(kind) { return buildProjectile(kind); }
 
