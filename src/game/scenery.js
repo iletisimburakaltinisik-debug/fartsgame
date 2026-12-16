@@ -177,7 +177,14 @@ export class StaticProps {
       const insts = meshes.map((m) => {
         const inst = new THREE.InstancedMesh(m.geometry, this.world.fog?.enabled ? this.world.fog.applyTo(m.material.clone()) : m.material, list.length);
         inst.castShadow = true; inst.receiveShadow = false; inst.frustumCulled = false;
-        const mc = m.material.color; inst.userData.tint = !!(leafCols && mc && mc.g > mc.r * 1.05 && mc.g >= mc.b);
+        // leaf sub-meshes: modeler flag (userData.leaf), or fallback when the material/vertex colour is green
+        // (the leaf material is white, so the green test also averages the vertex colours)
+        const mc = m.material.color, vc = m.geometry.attributes.color;
+        let vr = 0, vg = 0, vb = 0;
+        if (vc) { for (let i = 0; i < vc.count; i++) { vr += vc.getX(i); vg += vc.getY(i); vb += vc.getZ(i); } }
+        const isGreen = (r, g, b) => g > r * 1.05 && g >= b;
+        const greenMat = !!(mc && isGreen(mc.r, mc.g, mc.b)) || (vc && isGreen(vr, vg, vb));
+        inst.userData.tint = !!(leafCols && (m.userData.leaf || greenMat));
         if (inst.userData.tint) {   // leaves: big flat clumps, no fur-like texture detail
           if (inst.material === m.material) inst.material = m.material.clone();
           const lm = inst.material; lm.map = null; lm.normalMap = null; lm.bumpMap = null; lm.roughnessMap = null; if ('roughness' in lm) lm.roughness = 0.8; lm.needsUpdate = true;
@@ -191,8 +198,8 @@ export class StaticProps {
         dummy.position.set(it.x, this.world.heightAt(it.x, it.z), it.z); dummy.rotation.set(0, ry, 0); dummy.scale.set(s, s * (0.9 + ((it.seed || 0) % 5) * 0.04), s); dummy.updateMatrix();
         for (const { inst, local } of insts) { m4.multiplyMatrices(dummy.matrix, local); inst.setMatrixAt(k, m4); }
         if (leafCols) {
-          const base = leafCols[(it.seed || k) % leafCols.length], j = 0.95 + (((it.seed || k) * 7) % 11) / 110;
-          tint.copy(white).lerp(base, 0.8).multiplyScalar(j);
+          const base = leafCols[(it.seed || k) % leafCols.length], j = 0.92 + (((it.seed || k) * 7) % 17) / 100;
+          tint.copy(base).multiplyScalar(j);
           for (const { inst } of insts) if (inst.userData.tint) inst.setColorAt(k, tint);
         }
         it.instIdx = k; it.instGroup = insts;
