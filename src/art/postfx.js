@@ -80,11 +80,11 @@ GRADES.dusk = {   // deep orange-magenta: hot highlights, plum shadows, a touch 
   contrast: 1.14, pivot: 0.18, saturation: 1.10, vibrance: 0.28,
   vignette: 0.36, vignetteSoftness: 0.6, vignetteTint: [0.90, 0.74, 0.90], exposure: 1.0,
 };
-GRADES.night = {  // cool moonlight: blue lift so shadows never go black, desaturated warm colours, exposure up for RTS readability
-  lift: [0.010, 0.018, 0.046], gamma: [0.96, 1.02, 1.10], gain: [0.84, 0.97, 1.22],
-  shadowTint: [0.82, 0.96, 1.34], highlightTint: [0.92, 1.02, 1.22], splitBalance: -0.15,
-  contrast: 1.10, pivot: 0.18, saturation: 0.92, vibrance: 0.22,
-  vignette: 0.50, vignetteSoftness: 0.55, vignetteTint: [0.46, 0.56, 0.96], exposure: 1.30,
+GRADES.night = {  // cool moonlight, less cyan-saturated, more contrast; warm-ish highlights so lamps/units pop against the blue
+  lift: [0.012, 0.018, 0.036], gamma: [0.98, 1.02, 1.05], gain: [0.90, 0.97, 1.12],
+  shadowTint: [0.86, 0.96, 1.26], highlightTint: [1.02, 1.02, 1.14], splitBalance: -0.05,
+  contrast: 1.20, pivot: 0.18, saturation: 0.80, vibrance: 0.10,
+  vignette: 0.50, vignetteSoftness: 0.55, vignetteTint: [0.50, 0.58, 0.92], exposure: 1.28,
 };
 export const GRADE = GRADES.default;   // legacy name (kept for older callers)
 
@@ -172,6 +172,22 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
   const renderPass = new RenderPass(scene, camera);
   const ao = new GTAOPass(scene, camera, w, h);
   ao.output = GTAOPass.OUTPUT.Default;
+  // GTAO re-renders the scene with an override MeshNormalMaterial; sprites/Points/transparent or depthWrite:false
+  // objects (VFX text, particles, soft glows) would become solid black/opaque quads there. Hide them for the AO pass.
+  const aoHidden = [];
+  const aoExcluded = (o) => {
+    if (o.isSprite || o.isPoints || o.isLine) return true;
+    const m = o.material;
+    if (!m) return false;
+    if (Array.isArray(m)) return m.some((x) => x.transparent || x.depthWrite === false);
+    return m.transparent || m.depthWrite === false;
+  };
+  const aoRender = ao.render.bind(ao);
+  ao.render = function (r, wb, rb, dt, ma) {
+    scene.traverseVisible((o) => { if (o !== scene && (o.isMesh || o.isSprite || o.isPoints || o.isLine) && aoExcluded(o)) { o.visible = false; aoHidden.push(o); } });
+    try { aoRender(r, wb, rb, dt, ma); }
+    finally { for (let i = 0; i < aoHidden.length; i++) aoHidden[i].visible = true; aoHidden.length = 0; }
+  };
   ao.blendIntensity = 1.0;
   ao.updateGtaoMaterial({ radius: 1.3, distanceExponent: 1.4, thickness: 1.5, scale: 2.4, samples: 16, distanceFallOff: 1.0, screenSpaceRadius: false });
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });

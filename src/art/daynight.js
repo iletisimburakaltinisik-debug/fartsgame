@@ -48,7 +48,7 @@ export const DAYNIGHT_KEYS = {
   },
   night: { // cool moonlight, readable
     skyTop: 0x0b1440, skyMid: 0x18306e, skyHorizon: 0x2e4c8e, skyGround: 0x1a2a54, fog: 0x1e305e,
-    hemiSky: 0x6a88e0, hemiGround: 0x2c4078, hemiI: 1.15, sun: 0xff7a30, sunI: 2.4, fill: 0x4a5cb0, fillI: 0.5,
+    hemiSky: 0x7e92d0, hemiGround: 0x34406c, hemiI: 1.05, sun: 0xff7a30, sunI: 2.4, fill: 0x7088d8, fillI: 1.0,   // fill = cool rim light from behind the moon: separates silhouettes at night
     glow: 0x3a5aa0, glowAmt: 0.0, scatter: 0.30, sunTint: [0.78, 0.98, 1.55], lowTint: [0.82, 0.95, 1.25], density: 0.030, near: 50, far: 235,
   },
 };
@@ -292,7 +292,7 @@ export function createDayNight(stage, opts = {}) {
     const fs = sstep(-3 * DEG, 10 * DEG, eSun);
     const fm = sstep(3 * DEG, 22 * DEG, eMoon);
     dn.sunElevation = eSun / DEG;
-    dn.nightGlow = 1 - sstep(-6 * DEG, 10 * DEG, eSun);
+    dn.nightGlow = 1 - sstep(-8 * DEG, 18 * DEG, eSun);   // ~0.4 at the dusk peak (8 deg): windows start lighting at dusk
     dn.starAlpha = 1 - sstep(-10 * DEG, 2 * DEG, eSun);
     dn.isNight = t >= DAY_CYCLE.nightStart || t < DAY_CYCLE.nightEnd;
     dn.phase = dn.isNight ? 'night' : t < 0.31 ? 'dawn' : t < 0.69 ? 'day' : 'dusk';
