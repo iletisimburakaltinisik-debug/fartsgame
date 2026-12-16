@@ -66,6 +66,26 @@ export const GRADES = {
     exposure: 1.02,
   },
 };
+// Phase 8 time-of-day presets. DayNight blends default <-> dawn / dusk / night along the clock and layers
+// the result over whatever situational grade is active (setGradeMod below), so they are rarely set directly.
+GRADES.dawn = {   // pink-gold: warm gold highlights, lavender shadows, slightly soft contrast
+  lift: [0.010, 0.008, 0.018], gamma: [1.02, 0.99, 1.0], gain: [1.10, 1.0, 0.90],
+  shadowTint: [1.00, 0.90, 1.20], highlightTint: [1.24, 1.04, 0.80], splitBalance: 0.10,
+  contrast: 1.12, pivot: 0.18, saturation: 1.18, vibrance: 0.32,
+  vignette: 0.34, vignetteSoftness: 0.65, vignetteTint: [0.92, 0.74, 0.90], exposure: 1.0,
+};
+GRADES.dusk = {   // deep orange-magenta: hot highlights, plum shadows, a touch more contrast
+  lift: [0.010, 0.008, 0.020], gamma: [1.02, 0.99, 1.0], gain: [1.08, 0.98, 0.92],
+  shadowTint: [1.00, 0.88, 1.18], highlightTint: [1.22, 1.0, 0.80], splitBalance: 0.10,
+  contrast: 1.14, pivot: 0.18, saturation: 1.10, vibrance: 0.28,
+  vignette: 0.36, vignetteSoftness: 0.6, vignetteTint: [0.90, 0.74, 0.90], exposure: 1.0,
+};
+GRADES.night = {  // cool moonlight: blue lift so shadows never go black, desaturated warm colours, exposure up for RTS readability
+  lift: [0.010, 0.018, 0.046], gamma: [0.96, 1.02, 1.10], gain: [0.84, 0.97, 1.22],
+  shadowTint: [0.82, 0.96, 1.34], highlightTint: [0.92, 1.02, 1.22], splitBalance: -0.15,
+  contrast: 1.10, pivot: 0.18, saturation: 0.92, vibrance: 0.22,
+  vignette: 0.50, vignetteSoftness: 0.55, vignetteTint: [0.46, 0.56, 0.96], exposure: 1.30,
+};
 export const GRADE = GRADES.default;   // legacy name (kept for older callers)
 
 const GRADE_KEYS = Object.keys(GRADES.default);
@@ -78,6 +98,11 @@ const resolveGrade = (g) => {
   }
   return out;
 };
+// Time-of-day layer (setGradeMod): the difference between a grade and GRADES.default, applied on top of the
+// situational grade: multiplicative for colour multipliers, additive for offsets.
+const MOD_MULT = ['gamma', 'gain', 'shadowTint', 'highlightTint', 'vignetteTint', 'saturation', 'exposure'];
+const MOD_ADD = ['lift', 'splitBalance', 'contrast', 'vibrance', 'vignette'];
+const newMod = () => { const m = { on: false, mult: {}, add: {} }; for (const k of MOD_MULT) m.mult[k] = Array.isArray(GRADES.default[k]) ? [1, 1, 1] : [1]; for (const k of MOD_ADD) m.add[k] = Array.isArray(GRADES.default[k]) ? [0, 0, 0] : [0]; return m; };
 const lerpGrade = (a, b, t, out) => {
   for (const k of GRADE_KEYS) {
     const x = a[k], y = b[k];
@@ -156,13 +181,16 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
   // grade state: current values are blended from -> to over time (setGrade)
   let gradeCur = resolveGrade('default'), gradeFrom = resolveGrade('default'), gradeTo = resolveGrade('default');
   let gradeT = 1, gradeDur = 0;
+  const mod = newMod();   // time-of-day layer (see setGradeMod)
   const pushGrade = () => {
-    const u = grade.uniforms, g = gradeCur;
-    u.lift.value.set(...g.lift); u.gamma.value.set(...g.gamma); u.gain.value.set(...g.gain);
-    u.shadowTint.value.set(...g.shadowTint); u.highlightTint.value.set(...g.highlightTint); u.vignetteTint.value.set(...g.vignetteTint);
-    u.splitBalance.value = g.splitBalance; u.contrast.value = g.contrast; u.pivot.value = g.pivot;
-    u.saturation.value = g.saturation; u.vibrance.value = g.vibrance; u.vignette.value = g.vignette;
-    u.vignetteSoftness.value = g.vignetteSoftness; u.exposure.value = g.exposure;
+    const u = grade.uniforms, g = gradeCur, mm = mod.mult, ma = mod.add, on = mod.on;
+    const v3 = (vec, k) => { const a = g[k]; if (on && mm[k]) vec.set(a[0] * mm[k][0], a[1] * mm[k][1], a[2] * mm[k][2]); else if (on && ma[k]) vec.set(a[0] + ma[k][0], a[1] + ma[k][1], a[2] + ma[k][2]); else vec.set(a[0], a[1], a[2]); };
+    const f1 = (k) => on ? (mm[k] ? g[k] * mm[k][0] : ma[k] ? g[k] + ma[k][0] : g[k]) : g[k];
+    v3(u.lift.value, 'lift'); v3(u.gamma.value, 'gamma'); v3(u.gain.value, 'gain');
+    v3(u.shadowTint.value, 'shadowTint'); v3(u.highlightTint.value, 'highlightTint'); v3(u.vignetteTint.value, 'vignetteTint');
+    u.splitBalance.value = f1('splitBalance'); u.contrast.value = Math.max(0.5, f1('contrast')); u.pivot.value = g.pivot;
+    u.saturation.value = Math.max(0, f1('saturation')); u.vibrance.value = f1('vibrance'); u.vignette.value = Math.max(0, f1('vignette'));
+    u.vignetteSoftness.value = g.vignetteSoftness; u.exposure.value = f1('exposure');
   };
   pushGrade();
   const output = new OutputPass();
@@ -203,6 +231,21 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
       if (blendSeconds > 0) { gradeFrom = resolveGrade(gradeCur); gradeT = 0; gradeDur = blendSeconds; }
       else { gradeCur = resolveGrade(gradeTo); gradeT = 1; pushGrade(); }
     },
+    /**
+     * Time-of-day layer (Phase 8, used by createDayNight). setGradeMod(grade | name | null): the layer is the
+     * difference between `grade` and GRADES.default, multiplied/added on top of the situational grade set with
+     * setGrade, so 'battle' / 'undead_dusk' still work at night (they blend independently, no fighting).
+     * Pass null to remove it. No allocation when `grade` is a full grade object.
+     */
+    setGradeMod(g) {
+      if (!g) { mod.on = false; pushGrade(); return; }
+      const src = typeof g === 'string' ? resolveGrade(g) : g, d = GRADES.default;
+      for (const k of MOD_MULT) { const a = src[k] ?? d[k], b = d[k], m = mod.mult[k]; if (Array.isArray(b)) for (let i = 0; i < 3; i++) m[i] = a[i] / b[i]; else m[0] = a / b; }
+      for (const k of MOD_ADD) { const a = src[k] ?? d[k], b = d[k], m = mod.add[k]; if (Array.isArray(b)) for (let i = 0; i < 3; i++) m[i] = a[i] - b[i]; else m[0] = a - b; }
+      mod.on = true; pushGrade();
+    },
+    /** The presets table, so other art modules (daynight.js) need not import this heavy file. */
+    gradePresets: GRADES,
     get grade() { return gradeCur; },
     setSize(nw, nh) { w = nw; h = nh; composer.setSize(nw, nh); },
     setQuality(q) { if (POSTFX[q]) { quality = q; apply(); } },

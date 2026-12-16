@@ -152,3 +152,20 @@ Use: 'default' always; 'undead_dusk' inside undead blight zones (blend 2 s); 'ba
 ## Phase 7b addendum
 - Canopy: `TERRAIN.treeLeaf` = jewel emerald, jade, teal-blue-green; autumn gold only as a rare accent (1 in 8). Canopy must read darker and bluer than the grass. The shipped lime comes from `src/models/props.js` GREENS and the scenery tint gate; see the requests in `docs/TEAM_NOTES.md`.
 - `undead_dusk` grade: violet-teal shadows (shadowTint blue 1.36), sickly mids, saturation 0.80, vignette 0.72. Units stay readable at exposure 0.94.
+
+## 10. Phase 8: day / night cycle (`createDayNight`, src/art/daynight.js)
+Clock `t`: 0 midnight, 0.25 dawn, 0.5 noon, 0.75 dusk. `DAY_CYCLE` = 480 s, night 0.79 .. 0.21. Keys at t = 0, 0.17 night; 0.25 dawn; 0.34 .. 0.66 day; 0.75 dusk; 0.84, 1.0 night. Segments are smoothstep-eased; everything is a continuous function of t (no popping).
+
+| key | sky top / mid / horizon | fog | hemi sky / ground x I | key light x I | look |
+|---|---|---|---|---|---|
+| day (= Phase 7) | 3a76cc / 82b0de / c6d6de | c6d6de | 86acea / c09a68 x 1.2 | sun ffe0aa x 2.7 | unchanged golden |
+| dawn | 4a5ca8 / d890a8 / ffc088 | e8b4a0 | b4a8e0 / e0a47c x 1.15 | sun ffa860 x 3.2 | pink-gold, lavender shadows, low sun |
+| dusk | 2c2a78 / a8407c / ff7a3a | c8786c | 8c80cc / b07044 x 1.1 | sun ff8438 x 3.4 | deep orange-magenta, plum shadows |
+| night | 0b1440 / 18306e / 2e4c8e | 1e305e | 6a88e0 / 2c4078 x 1.15 | moon b8d0ff x 1.7 | cool blue, readable (about 35 % of day brightness) |
+
+- **Sun path**: elevation = 8 deg + 47 deg * sin(2 pi (t - 0.25)) (noon 55 deg = the Phase 7 sun, dawn/dusk 8 deg, long shadows); azimuth turns 360 deg per cycle. Moon = antipode of the sun (rises as the sun sets, peak 39 deg at midnight). One DirectionalLight does both: the swap happens at sun elevation -3 deg where both intensities are exactly 0. Shadow light elevation is clamped to >= 11 deg (sun) / 16 deg (moon) so shadows stay inside the shadow camera. Moon shadows are softer (radius 3 -> 6, intensity 0.82).
+- **Sky**: shader gradient (same as Phase 7 at noon), a sunrise/sunset band toward the sun (dawn ff a0 70, dusk ff5a30), HDR sun disc (r 1.6 deg, blooms), moon disc (r 2.6 deg, pale e6eeff with maria), stars = Points (1400 high, 700 medium, none on low), fade in below sun elevation +2 deg, full at -10 deg, twinkle.
+- **Fog / atmosphere**: fog colour follows the key's `fog`; height-fog density 0.026 day, 0.028 dawn, 0.026 dusk, 0.030 night; the sun in-scatter tint is gold at dawn, deep orange at dusk, cool blue at night (the moon is the scatter source).
+- **Grades** (`GRADES.dawn / dusk / night` in postfx.js): night = lift (0.010,0.018,0.046), gain (0.84,0.97,1.22), shadow tint blue 1.34, saturation 0.92, exposure 1.30, vignette 0.50. They are blended with the clock and applied as a LAYER (`postfx.setGradeMod`) on top of the situational grade, so `battle` and `undead_dusk` still work at night.
+- **nightGlow** (0 by day, 1 at night): `1 - smoothstep(-6 deg, 10 deg, sun elevation)`, about 0.04 at the dusk peak, 0.75 at sunset. Windows, lanterns and braziers raise `emissiveIntensity` day -> night (x1.6 default, bloom threshold 1.35 makes them halo).
+- **Do**: keep night readable (units and terrain separate at RTS zoom), keep shadows tinted (never black), keep team colours distinguishable under blue light. **Don't**: pitch black corners, pure-magenta terrain at dusk, grass shifting to grey at dawn.

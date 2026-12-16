@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { getTexture } from './textures.js';
 export { getTexture, TEXTURE_KINDS } from './textures.js';
 export { createAtmosphere, ATMOSPHERE } from './atmosphere.js';
+export { createDayNight, registerNightGlow, applyNightGlow, DAYNIGHT_KEYS } from './daynight.js';
 
 // ---------------------------------------------------------------------------
 // Palettes (vivid). All colours are 0xRRGGBB numbers.
@@ -328,5 +329,6 @@ export function setupScene(scene, renderer, opts = {}) {
     sky.position.set(target.x, 0, target.z);
   }
   update({ x: 0, y: 0, z: 0 });
-  return { sun, hemi, fill, sky, update };
+  // `dir` (unit vector target -> light) and `dist` are shared with createDayNight, which rewrites `dir` every frame.
+  return { sun, hemi, fill, sky, update, dir, dist, quality };
 }
