@@ -263,5 +263,22 @@ else if (vfxMod) {
   }
 }
 
+// Phase 8: audio engine (Node-safe no-op, covers every AUDIO_EVENTS id)
+if (C.AUDIO_EVENTS) {
+  const audioMod = await load('../src/audio/index.js');
+  if (audioMod === null) warn('src/audio/index.js not written yet');
+  else if (audioMod) {
+    if (typeof audioMod.createAudio !== 'function') bad('audio missing createAudio');
+    else {
+      const a = tryRun('createAudio in Node', () => audioMod.createAudio());
+      if (a && tryRun('audio API no-ops in Node', () => { a.unlock?.(); a.play('sword_hit', { position: { x: 1, y: 0, z: 1 } }); a.setAmbience({ timeOfDay: 0.5, zone: 'forest', battle: 0 }); a.setMusic('peace'); a.setVolume('master', 0.5); a.update(0.016); return true; })) ok('audio API safe in Node');
+      if (audioMod.SFX_IDS) {
+        const ids = new Set(audioMod.SFX_IDS), missing = C.AUDIO_EVENTS.filter((id) => !ids.has(id));
+        missing.length ? bad(`audio events without a sound: ${missing.join(', ')}`) : ok(`audio covers all ${C.AUDIO_EVENTS.length} events`);
+      }
+    }
+  }
+}
+
 console.log(`\n${pass} pass, ${fail} fail, ${skip} skip, ${warnN} warn`);
 process.exit(fail ? 1 : 0);

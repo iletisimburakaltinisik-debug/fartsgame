@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bannerfall Audio Lab</title>
+<style>
+  html, body { margin: 0; background: #14171f; color: #dde3f0; font: 12px/1.35 sans-serif; }
+  #wrap { display: grid; grid-template-columns: 330px 1fr; gap: 12px; padding: 10px; height: calc(100vh - 20px); box-sizing: border-box; }
+  .col { overflow-y: auto; }
+  h2 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8fa3d8; }
+  h2:first-child { margin-top: 0; }
+  .btns { display: flex; flex-wrap: wrap; gap: 3px; }
+  button { background: #2a3350; color: #dde3f0; border: 1px solid #4a5780; border-radius: 3px; padding: 3px 6px; font-size: 11px; cursor: pointer; }
+  button:hover { background: #3a4670; } button.on { background: #5a74c0; border-color: #9ab; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 3px 0; } .row label { width: 78px; color: #aab; } .row input[type=range] { flex: 1; }
+  .row span { width: 38px; text-align: right; font-family: monospace; }
+  canvas { background: #0d1017; border: 1px solid #2c3550; border-radius: 6px; display: block; }
+  #stats, #log { font-family: monospace; font-size: 11px; color: #9fb0d8; white-space: pre-wrap; }
+  table { border-collapse: collapse; font: 11px monospace; } td, th { padding: 1px 7px; border-bottom: 1px solid #222a40; text-align: right; }
+  th { color: #8fa3d8; position: sticky; top: 0; background: #14171f; } td:first-child, th:first-child { text-align: left; }
+  .bad { color: #ff7a7a; } .good { color: #7ad98a; }
+  #unlock { background: #3a8a50; border-color: #6c9; font-size: 13px; padding: 6px 14px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="col">
+    <button id="unlock">Click to unlock audio</button>
+    <div id="stats"></div>
+    <h2>Volumes</h2><div id="vols"></div>
+    <h2>Ambience</h2><div id="amb"></div>
+    <h2>Music</h2><div class="btns" id="music"></div>
+    <h2>Positional demo</h2>
+    <div class="row"><label>event</label><select id="posEvent"></select></div>
+    <div class="row"><label>orbit radius</label><input type="range" id="posR" min="2" max="150" value="12"><span id="posRv">12</span></div>
+    <div class="row"><button id="posGo">start orbit</button><span id="posInfo" style="width:auto"></span></div>
+    <canvas id="circle" width="300" height="300"></canvas>
+  </div>
+  <div class="col">
+    <h2>Events</h2><div id="events"></div>
+    <h2>Level report (offline render through the mixer + limiter)</h2>
+    <div class="row"><button id="report">Run report</button><span id="reportInfo" style="width:auto"></span></div>
+    <div id="log"></div>
+    <div id="table"></div>
+  </div>
+</div>
+<script type="module" src="/src/audio/demo.js"></script>
+</body>
+</html>
