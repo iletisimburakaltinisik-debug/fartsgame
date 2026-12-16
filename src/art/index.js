@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { getTexture } from './textures.js';
 export { getTexture, TEXTURE_KINDS } from './textures.js';
+export { createAtmosphere, ATMOSPHERE } from './atmosphere.js';
 
 // ---------------------------------------------------------------------------
 // Palettes (vivid). All colours are 0xRRGGBB numbers.
@@ -10,24 +11,24 @@ export { getTexture, TEXTURE_KINDS } from './textures.js';
 export const PALETTES = {
   human: {
     primary: 0xe8eef8,   // white-silver tabards / stone
-    secondary: 0x2f6fe0, // royal blue cloth
-    accent: 0xffc83a,    // gold trim
+    secondary: 0x2c66d4, // royal blue cloth
+    accent: 0xf5be34,    // gold trim
     skin: 0xf2b88a,
     metal: 0xc9d4e6,     // bright steel
     wood: 0x9a6a3a,
-    cloth: 0x3a78e8,
+    cloth: 0x346fdc,
     glow: 0xffa030,      // fire magic orange
     leather: 0x9b5f2c,
-    roof: 0x2b6fd8,      // blue slate roofs
-    stone: 0xdcd6c8,
-    hair: 0xe0a030,
+    roof: 0x2860c4,      // blue slate roofs
+    stone: 0xd8d0be,
+    hair: 0xdc9a2c,
   },
   orc: {
-    primary: 0xc8421f,   // war-paint red-orange
+    primary: 0xc03c1c,   // war-paint red-orange
     secondary: 0x6a4126, // leather brown
     accent: 0xffd23a,    // yellow bone/teeth/gold
-    skin: 0x5fc02a,      // bright orc green
-    skinDark: 0x3f8f1c,
+    skin: 0x58b030,      // orc green (a touch deeper, less neon)
+    skinDark: 0x3a8222,
     metal: 0x8e8a96,     // dull iron
     wood: 0x8a5528,
     cloth: 0xd2552a,
@@ -41,7 +42,7 @@ export const PALETTES = {
   undead: {
     primary: 0x7a2fd0,   // deep vivid purple
     secondary: 0x2a1850, // midnight violet
-    accent: 0x58ffb0,    // ghost green
+    accent: 0x4cf0b0,    // ghost green
     skin: 0xf2eed6,      // bone ivory
     metal: 0x7d8296,
     wood: 0x4a3a52,
@@ -65,7 +66,7 @@ export const PALETTES = {
     leather: 0x6a4020,
     roof: 0x7a4a2a,
     stone: 0x8a8f86,
-    moss: 0x62b83a,
+    moss: 0x4a9a3a,
     hair: 0x3a2412,
   },
 };
@@ -77,33 +78,34 @@ export const TEAM_COLORS_VIVID = [0x1f6bff, 0xff2a2a, 0x22d040, 0xffd014, 0xb040
 // Terrain: colours per elevation band. Level 0 low, 1 mid plateau, 2 high.
 // ---------------------------------------------------------------------------
 export const TERRAIN = {
-  grassLow: 0x4fc23a,     // level 0 lush green
-  grassMid: 0x7ad838,     // level 1 bright lime
-  grassHigh: 0x90dc3c,    // level 2 sunlit spring green (never beige)
-  grassDark: 0x2f9a30,    // patches / shaded low areas
+  // Phase 7: deep jewel-tone foliage (hue 120-100 deg, lightness 0.25-0.40), never neon lime.
+  grassLow: 0x1a6642,     // level 0 emerald meadow
+  grassMid: 0x288042,     // level 1 warm leaf green
+  grassHigh: 0x3e8c40,    // level 2 sunlit olive-gold green (never beige, never lime)
+  grassDark: 0x124c38,    // patches / shaded low areas (teal-leaning)
   levels: [
-    { grass: 0x3fb83a, grassAlt: 0x2fa034, cliff: 0x70483a, rim: 0x9cdc5a },
-    { grass: 0x7ad838, grassAlt: 0x62c434, cliff: 0x6a4432, rim: 0xc8f070 },
-    { grass: 0x90dc3c, grassAlt: 0x8ed036, cliff: 0x5e3c30, rim: 0xd4f878 },
+    { grass: 0x1a6642, grassAlt: 0x145440, cliff: 0x7a4a36, rim: 0xd2b46c },
+    { grass: 0x288042, grassAlt: 0x20703c, cliff: 0x74432f, rim: 0xe0c47a },
+    { grass: 0x3e8c40, grassAlt: 0x347c3c, cliff: 0x683e2e, rim: 0xecd28a },
   ],
-  dirt: 0x8fa23a,         // trampled meadow yard (olive-lime), NOT tan: bases stay green
-  dirtDark: 0x6a7a28,
-  road: 0xd2a45a,
-  sand: 0xf0d080,
-  cliff: 0x5a3a30,        // dark warm rock face
-  cliffDark: 0x3f2a28,    // base of cliff (shadowed)
-  cliffTop: 0xa88a60,     // lighter rim stone
-  ramp: 0x7a3e1e,         // worn earthy path: warm brown; the 25% grass lerp adds the green, sun warms it (was c8944a pale sand)
-  water: 0x22a8ff,
-  waterDeep: 0x1560c8,
+  dirt: 0x9a7038,         // trampled yard: earthy saturated ochre-brown, bases read as worn ground
+  dirtDark: 0x6e4a24,
+  road: 0xc89050,
+  sand: 0xf0d08a,
+  cliff: 0x6a4030,        // saturated warm rock face
+  cliffDark: 0x3c2430,    // base of cliff (violet-leaning shadow)
+  cliffTop: 0xc09a62,     // lighter golden rim stone
+  ramp: 0x8a4c24,         // worn earthy path
+  water: 0x1fa4c8,
+  waterDeep: 0x14609e,
   waterFoam: 0xd8f4ff,
   snow: 0xf4faff,
-  forestFloor: 0x24742c,
-  treeLeaf: [0x2faa3a, 0x1f8a38, 0x6ac83a, 0x3a9a50],
-  treeTrunk: 0x7a4a24,
-  rock: 0x9a96a8,
+  forestFloor: 0x1a5a32,
+  treeLeaf: [0x2a8a4a, 0x1a6e46, 0x44a050, 0x2c8a5e],
+  treeTrunk: 0x7a4426,
+  rock: 0x9c94a4,
   goldOre: 0xffcc20,
-  blight: 0x6a3a9a,       // undead corrupted ground
+  blight: 0x5c3490,       // undead corrupted ground
   heightTint: 0.04,       // vertex-colour lightening per metre of height (0..1 scale per 2 m)
   rimWidth: 0.35,         // metres of light rim along cliff top edge
 };
@@ -227,11 +229,12 @@ export const MATERIAL_KINDS = Object.keys(KINDS);
 // ---------------------------------------------------------------------------
 export const LIGHTING = {
   exposure: 1.0,
-  sun: { color: 0xffe2a8, intensity: 2.8, dir: [-0.55, 1.0, 0.45] },  // warm, from front-left
-  hemi: { sky: 0x8cc8ff, ground: 0xd8a860, intensity: 1.15 },
-  fog: { color: 0xbfe2ff, near: 90, far: 330 },
-  shadowTint: 0x5a50a0,
-  sky: { top: 0x2f86ee, mid: 0x7cc4ff, horizon: 0xdff2ff, ground: 0xb8d8a0 },
+  sun: { color: 0xffe0aa, intensity: 2.7, dir: [-0.55, 1.0, 0.45] },  // warm golden key, from front-left
+  hemi: { sky: 0x86acea, ground: 0xc09a68, intensity: 1.2 },          // cool sky fill, warm earth bounce
+  fog: { color: 0xc6d6de, near: 110, far: 360 },                      // pale teal haze (matches sky horizon)
+  shadowTint: 0x5a5ab8,                                                // violet-teal fill: shadows are never black
+  fillIntensity: 0.7,
+  sky: { top: 0x3a76cc, mid: 0x82b0de, horizon: 0xc6d6de, ground: 0xa8b8a0 },
 };
 
 function makeSky(radius) {
@@ -295,7 +298,7 @@ export function setupScene(scene, renderer, opts = {}) {
   scene.add(sun); scene.add(sun.target);
 
   // Warm bounce from the opposite side, no shadows: lifts shaded faces towards purple-blue.
-  const fill = new THREE.DirectionalLight(L.shadowTint, 0.55);
+  const fill = new THREE.DirectionalLight(L.shadowTint, L.fillIntensity);
   fill.name = 'fill'; fill.position.set(-dir.x, 0.4, -dir.z).multiplyScalar(60);
   scene.add(fill);
 

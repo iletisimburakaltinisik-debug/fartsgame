@@ -1,6 +1,6 @@
-# Bannerfall Art Bible v2 (art director)
+# Bannerfall Art Bible v3 (art director)
 
-> v2 (Phase 6) replaces the low-poly rules: see section 0. Sections 1-8 (palettes, proportions, animation, terrain, lighting, UI) remain valid except where section 0 overrides them (flat shading, no textures, polygon budgets).
+> v3 (Phase 7) adds section 9 (painterly colour, fog, grade) which OVERRIDES the colours in sections 2, 5 and 6 and the grade/fog numbers anywhere else. v2 (Phase 6) replaces the low-poly rules: see section 0. Sections 1-8 (palettes, proportions, animation, terrain, lighting, UI) remain valid except where section 0 overrides them (flat shading, no textures, polygon budgets).
 
 Code lives in `src/art/index.js` (PALETTES, TEAM_COLORS_VIVID, TERRAIN, UI_THEME, LIGHTING, setupScene, makeMaterial, applyUITheme). Hex values below match the code; import them, do not retype.
 
@@ -113,3 +113,38 @@ Carved warm wood panels (5a3f24 to 2c1d10) with gold (ffd54a, edge d8982a) borde
 ## 8. Do / Don't
 Do: use makeMaterial + PALETTES; saturated mid-tones; strong value contrast between unit and terrain (units lighter or more saturated than grass); big team-colour areas; exaggerate hands, heads, weapons; rim-light via emissive on bone/glow; vary colour per instance by +/-5%.
 Don't: pure black or grey (min value 0x201830 violet-black); desaturated browns for everything; thin weapons (min 0.06 m); team colour identical to grass green on a green orc (use red/blue/yellow first for orcs); copy any existing game's designs; textures; point-light spam; scale units non-uniformly at runtime.
+
+
+## 9. Phase 7: painterly colour, atmosphere, grade (v3)
+
+Look reference: a big painterly fantasy MOBA (warm golden key, cool teal/violet shadows, jewel-tone foliage, earthy saturated dirt, soft highlights, gentle sky-to-horizon haze). Everything original. Rule of thumb: warm light removes blue, so albedos are authored BLUER than they should look (grass hue 140-150 deg renders as hue ~125).
+
+**Terrain colours (TERRAIN, hex sRGB)**: grass L0 `1a6642` / alt `145440`, L1 `288042` / `20703c`, L2 `3e8c40` / `347c3c`, grassDark `124c38` (was lime `4fc23a`/`7ad838`/`90dc3c`: forbidden now; never hue < 110 deg on grass). Cliff face L0 `7a4a36`, L1 `74432f`, L2 `683e2e`; cliff rim (golden stone) `d2b46c` / `e0c47a` / `ecd28a`; cliffDark `3c2430` (violet shadow), cliffTop `c09a62`. dirt `9a7038`, dirtDark `6e4a24`, road `c89050`, ramp `8a4c24`, forestFloor `1a5a32`, water `1fa4c8` / deep `14609e`, blight `5c3490`. treeLeaf `2a8a4a 1a6e46 44a050 2c8a5e` (teal-leaning; the engine mixes 45 % white into the normalised tint, so keep them saturated), trunk `7a4426`.
+
+**Faction tweaks** (identity unchanged): human blue `2c66d4` / gold `f5be34` / roof `2860c4`; orc skin `58b030` (was neon `5fc02a`), skinDark `3a8222`, primary `c03c1c`; undead accent `4cf0b0`; neutral moss `4a9a3a`. Team colours (TEAM_COLORS_VIVID) unchanged so readability holds.
+
+**Lighting (LIGHTING)**: sun `ffe0aa` x2.7 from (-0.55, 1.0, 0.45); hemisphere sky `86acea` / ground `c09a68` x1.2; violet-teal fill `5a5ab8` x0.7 (no shadows); exposure 1.0, ACES. Sky: top `3a76cc`, mid `82b0de`, horizon `c6d6de` (= fog colour), ground `a8b8a0`. scene.fog `c6d6de`, near 110 / far 360 (replaced by the atmosphere chunk when active).
+
+**Atmosphere (createAtmosphere, src/art/atmosphere.js)**: a shared GLSL block replaces `fog_fragment` in every lit mesh material (Standard/Physical/Lambert/Phong/Toon, fog:true) through a chained `onBeforeCompile`; one set of shared uniforms, nothing global in THREE. Three terms:
+1. distance fog: smoothstep(60 m, 280 m), eased, max opacity 0.88;
+2. exponential height fog: density 0.026 /m at the base (10th percentile terrain height - 0.3 m), falls off with k = 4/12 m (about 2 % at 12 m above the base), integrated analytically along the view ray, opacity cap 0.48, +/-8 % slow breathing; low ground haze is multiplied by (0.86, 0.96, 1.10) = teal;
+3. sun in-scatter: fog colour x (1.55, 1.12, 0.62) weighted by pow(dot(viewDir, sunDir), 5) * sunScatter 0.75 (golden glow toward the sun).
+'low' quality = no patch (plain scene.fog). dispose() restores every material.
+
+**Colour grade (postfx GRADES, linear HDR before tone mapping)**, order: exposure, gain/lift, gamma, split toning, contrast curve (pow around 0.18), saturation x vibrance, tinted vignette.
+| key | default | undead_dusk | battle |
+|---|---|---|---|
+| lift (rgb) | .004 .008 .016 | .010 .010 .028 | .003 .005 .012 |
+| gamma | 1 1 1.02 | .96 1 1.06 | 1 .99 1 |
+| gain | 1.04 1 .95 | .92 .98 1.06 | 1.07 1 .92 |
+| shadowTint | .90 1 1.14 | .86 .94 1.22 | .92 .98 1.10 |
+| highlightTint | 1.10 1.03 .90 | .96 1.06 1.02 | 1.14 1.02 .84 |
+| splitBalance | 0 | -0.2 | +0.15 |
+| contrast (pivot .18) | 1.12 | 1.18 | 1.22 |
+| saturation / vibrance | 1.10 / .30 | .92 / .25 | 1.18 / .35 |
+| vignette (softness) | .30 (.65) | .48 (.60) | .40 (.60) |
+| vignetteTint | .80 .86 1 | .70 .70 .95 | .82 .78 .92 |
+| exposure | 1.0 | 0.92 | 1.02 |
+Use: 'default' always; 'undead_dusk' inside undead blight zones (blend 2 s); 'battle' while a fight is on screen (blend 1.5 s in, 3 s out).
+
+**Do (v3)**: keep grass jewel green and slightly darker than the buildings' stone so structures pop; warm only the highlights; let valleys and the map edge go teal. **Don't**: lime/yellow grass, black shadows, fog thicker than 0.5 on the play area at RTS zoom, additive VFX under heavy height fog without bloom headroom.
