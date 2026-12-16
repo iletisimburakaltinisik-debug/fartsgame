@@ -38,18 +38,19 @@ export const GRADES = {
     vignette: 0.30, vignetteSoftness: 0.65, vignetteTint: [0.80, 0.86, 1.0],
     exposure: 1.0,
   },
-  // Undead dusk: cold, desaturated greens, violet shadows, heavy vignette.
+  // Undead dusk (Phase 7b, stronger): violet-teal shadows, sickly desaturated greens in the
+  // mids, darker vignette. Readable: exposure and contrast kept so units and terrain still separate.
   undead_dusk: {
-    lift: [0.010, 0.010, 0.028],
-    gamma: [0.96, 1.0, 1.06],
-    gain: [0.92, 0.98, 1.06],
-    shadowTint: [0.86, 0.94, 1.22],
-    highlightTint: [0.96, 1.06, 1.02],
-    splitBalance: -0.2,
-    contrast: 1.18, pivot: 0.18,
-    saturation: 0.92, vibrance: 0.25,
-    vignette: 0.48, vignetteSoftness: 0.6, vignetteTint: [0.70, 0.70, 0.95],
-    exposure: 0.92,
+    lift: [0.014, 0.018, 0.042],      // violet-teal lift in the darks (never black)
+    gamma: [0.94, 1.03, 1.08],        // mids: red down, sickly green up, blue up
+    gain: [0.88, 0.97, 1.06],
+    shadowTint: [0.80, 0.94, 1.36],   // strong violet-teal shadows
+    highlightTint: [0.92, 1.04, 0.96],// highlights leaning sickly green, not golden
+    splitBalance: -0.35,
+    contrast: 1.20, pivot: 0.18,
+    saturation: 0.80, vibrance: 0.12, // desaturated overall; vibrance low so greens stay grey-green
+    vignette: 0.72, vignetteSoftness: 0.5, vignetteTint: [0.52, 0.58, 0.92],
+    exposure: 0.94,
   },
   // Battle: punchier, hotter highlights, more contrast and vignette focus.
   battle: {

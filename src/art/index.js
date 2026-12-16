@@ -101,7 +101,20 @@ export const TERRAIN = {
   waterFoam: 0xd8f4ff,
   snow: 0xf4faff,
   forestFloor: 0x1a5a32,
-  treeLeaf: [0x2a8a4a, 0x1a6e46, 0x44a050, 0x2c8a5e],
+  // Phase 7b canopy: jewel greens + teal-blue-greens, a few autumn-gold accents (<= 1 in 8).
+  // scenery.js normalises each entry to max channel 1 and lerps 0.8 to white, so red stays >= 0.2:
+  // the entries below are chosen with R near 0 to keep the canopy saturated, not mint.
+  treeLeaf: [
+    0x0e7a46, // emerald jewel
+    0x0a7060, // deep teal-jade
+    0x12843e, // jewel green
+    0x0b6e78, // teal-blue-green
+    0x178a52, // bright emerald
+    0x0d6a5a, // dark spruce teal
+    0xc8962a, // autumn-gold accent (rare)
+    0x16783c, // forest emerald
+  ],
+  treeLeafShadow: 0x0a3a34,   // canopy underside / inner shade (deep teal, for art-side material tints)
   treeTrunk: 0x7a4426,
   rock: 0x9c94a4,
   goldOre: 0xffcc20,

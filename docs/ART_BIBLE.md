@@ -148,3 +148,7 @@ Look reference: a big painterly fantasy MOBA (warm golden key, cool teal/violet 
 Use: 'default' always; 'undead_dusk' inside undead blight zones (blend 2 s); 'battle' while a fight is on screen (blend 1.5 s in, 3 s out).
 
 **Do (v3)**: keep grass jewel green and slightly darker than the buildings' stone so structures pop; warm only the highlights; let valleys and the map edge go teal. **Don't**: lime/yellow grass, black shadows, fog thicker than 0.5 on the play area at RTS zoom, additive VFX under heavy height fog without bloom headroom.
+
+## Phase 7b addendum
+- Canopy: `TERRAIN.treeLeaf` = jewel emerald, jade, teal-blue-green; autumn gold only as a rare accent (1 in 8). Canopy must read darker and bluer than the grass. The shipped lime comes from `src/models/props.js` GREENS and the scenery tint gate; see the requests in `docs/TEAM_NOTES.md`.
+- `undead_dusk` grade: violet-teal shadows (shadowTint blue 1.36), sickly mids, saturation 0.80, vignette 0.72. Units stay readable at exposure 0.94.
