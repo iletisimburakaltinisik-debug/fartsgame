@@ -389,3 +389,116 @@ export const VFX_EFFECTS = [
 //   Ambient.setDensity(0..1)   .dispose()
 // Engineer integrates both: quality levels, graphics menu toggle
 //   "Atmosphere", fog-of-war masking, undead zones around undead bases.
+
+// ---------------------------------------------------------------------------
+// Phase 8 — Day/night cycle, audio engine, loot, Arena (MOBA) mode.
+// Everything ORIGINAL (names, maps, sounds). New ids live in *_P8 tables
+// until their owners deliver; the lead merges them into the main tables.
+// ---------------------------------------------------------------------------
+// Day/night (ART DIRECTOR, src/art/):
+//   createDayNight(stage, { quality, atmosphere?, postfx? }) -> DayNight
+//     DayNight.setTime(t01)   0 = midnight, 0.25 dawn, 0.5 noon, 0.75 dusk
+//     DayNight.update(dt, camera)   // advances only if .speed > 0 (engineer sets speed)
+//     DayNight.time  .phase ('dawn'|'day'|'dusk'|'night')  .isNight  .nightGlow 0..1
+//     drives sun/moon light (cool moonlight with shadows), hemi, sky (stars,
+//     moon disc, sunset gradient), fog + atmosphere tints, postfx 'night' grade.
+//   DAY_CYCLE: full cycle 8 game minutes (day 5, night 3, with ~30 s transitions)
+export const DAY_CYCLE = { seconds: 480, nightStart: 0.79, nightEnd: 0.21 };
+// Day/night gameplay (ENGINEER): night sight x0.7 (undead x1.0), neutral camps
+//   sleep at night until attacked, HUD clock (sun/moon), torch_flame VFX on
+//   buildings at night, emissive windows follow DayNight.nightGlow.
+
+// Audio (AUDIO DESIGNER, src/audio/) — all sounds synthesised in WebAudio,
+// no external files. Node-safe import; every call is a no-op without AudioContext.
+//   createAudio(opts?) -> Audio
+//   Audio.unlock()                       // call on first user input
+//   Audio.play(id, { position?: {x,y,z}, volume?, pitch? }) -> handle
+//       positional (HRTF/equal-power panner, distance falloff), per-id voice
+//       limit + cooldown, random pitch/timbre variation per call
+//   Audio.stop(handle)   Audio.setListener(camera, target?)   Audio.update(dt)
+//   Audio.setVolume(bus, 0..1)  bus: 'master'|'music'|'sfx'|'ambient'|'ui'
+//   Audio.setAmbience({ timeOfDay: 0..1, zone: 'meadow'|'forest'|'undead', battle: 0..1 })
+//       day birds/wind/leaves, night crickets/owls, undead whispers/drones
+//   Audio.setMusic('menu'|'peace'|'battle'|'night'|'victory'|'defeat'|null)
+//       generative procedural score (modal fantasy, drums for battle), crossfades
+export const AUDIO_EVENTS = [
+  // UI
+  'ui_click', 'ui_hover', 'ui_error', 'ui_place', 'ui_gold', 'ui_alert',
+  // acknowledgements (short faction motifs, not voices)
+  'ack_human', 'ack_orc', 'ack_undead',
+  // combat
+  'sword_hit', 'axe_hit', 'blunt_hit', 'bite', 'bow_fire', 'arrow_hit', 'throw',
+  'cast', 'fireball', 'explosion', 'lightning', 'shadow', 'heal', 'mana',
+  'death_human', 'death_orc', 'death_undead', 'death_beast',
+  // economy / buildings
+  'chop', 'tree_fall', 'mine', 'hammer', 'building_done', 'collapse', 'fire_loop',
+  // heroes / loot
+  'levelup', 'item_drop', 'item_pickup', 'item_rare', 'potion', 'respawn', 'gold_pop',
+  'ability_rally', 'ability_slam', 'ability_drain', 'ability_aegis', 'ability_roar',
+  'ability_chill', 'ult_sunlance', 'ult_rampage', 'ult_requiem',
+  // arena / match
+  'horn_wave', 'tower_shot', 'core_hit', 'victory', 'defeat',
+];
+
+// Loot (MODELER models, ENGINEER stats): rarity colours for labels/beams.
+export const RARITY = {
+  common:    { color: 0xe8e8e8, beam: false },
+  magic:     { color: 0x40e060, beam: true },
+  rare:      { color: 0x4a8cff, beam: true },
+  legendary: { color: 0xff9a20, beam: true },
+};
+export const ITEM_RARITY = {
+  potion_heal: 'common', potion_mana: 'common', scroll_return: 'common',
+  boots_haste: 'magic', ring_might: 'magic', amulet_ward: 'magic', tome_wisdom: 'rare', blade_ember: 'rare',
+  shield_oak: 'common', gauntlets_ogre: 'magic', cloak_dusk: 'magic', staff_sapphire: 'rare',
+  lantern_moon: 'rare', charm_bloodroot: 'rare', orb_storm: 'legendary', crown_dawn: 'legendary',
+};
+export const ITEM_VISUALS_P8 = {
+  shield_oak:      { name: 'Oakheart Buckler',        color: 0xb07a40, glyph: '⛨', desc: 'round oak shield with an iron rim and a carved leaf' },
+  gauntlets_ogre:  { name: 'Ogrehide Gauntlets',      color: 0xc05030, glyph: '✊', desc: 'pair of heavy studded leather gauntlets' },
+  cloak_dusk:      { name: 'Duskweave Cloak',         color: 0x6a50c0, glyph: '☾', desc: 'folded violet cloak with silver star stitching' },
+  staff_sapphire:  { name: 'Sapphire Staff',          color: 0x3090ff, glyph: '⚚', desc: 'short wooden staff topped with a glowing blue crystal' },
+  lantern_moon:    { name: 'Moonlit Lantern',         color: 0xbfe8ff, glyph: '☼', desc: 'brass lantern holding a pale blue moon-flame (better sight at night)' },
+  charm_bloodroot: { name: 'Bloodroot Charm',         color: 0xe0203a, glyph: '❦', desc: 'knotted red root charm on a cord (lifesteal)' },
+  orb_storm:       { name: 'Stormglass Orb',          color: 0x70e0ff, glyph: '◉', desc: 'glass orb with crackling lightning inside' },
+  crown_dawn:      { name: 'Crown of the First Dawn', color: 0xffd040, glyph: '♛', desc: 'golden crown with sunburst spikes and a warm glow' },
+};
+
+// Arena (MOBA) mode (ENGINEER gameplay, MODELER models):
+//   Menu mode 'arena': 2 teams on a square map, 3 lanes (top/mid/bot) + a
+//   diagonal river, jungle neutral camps between lanes. Each team: a core,
+//   3 towers per lane (tiers 1-3, faction tower models, scaled), 2 core
+//   towers, a fountain (heals/restores mana, damages enemies) and a shop.
+//   Creep waves every 30 s per lane: 3 melee + 1 ranged of the team's faction
+//   (every 3rd wave +1 caster); creeps follow lane waypoints and fight what
+//   they meet. Player controls ONE hero; team size 1-3, bots fill both sides.
+//   Hero: levels 1-12, abilities Q W E R (R at 6), gold from last hits /
+//   kills / towers + passive gold, XP shared in radius, respawn at fountain
+//   after 4 + 2*level s. Shop buys ITEM_VISUALS(+_P8) items near the fountain.
+//   Win = destroy the enemy core. Camera lock to hero (Y), select hero (F1).
+export const ARENA_VISUALS = {
+  human_core:  { faction: 'human',  name: 'Sunspire Heart',     footprint: [6, 6], desc: 'tall white-and-gold crystal spire on a stepped stone dais, slowly rotating golden rings' },
+  orc_core:    { faction: 'orc',    name: 'Warbrand Totem',     footprint: [6, 6], desc: 'giant carved totem of stacked beast faces on a hide-and-bone platform, burning braziers, red war paint' },
+  undead_core: { faction: 'undead', name: 'Reliquary of Ash',   footprint: [6, 6], desc: 'black-stone reliquary with bone ribs arching over a floating green soul-flame' },
+  fountain:    { faction: 'neutral', name: 'Wellspring',        footprint: [5, 5], desc: 'circular marble basin with glowing team-coloured water and a carved spout; tinted by team' },
+  shop:        { faction: 'neutral', name: 'Wandering Merchant', footprint: [3, 3], desc: 'canvas-roofed merchant stall with crates, hanging lanterns, potions and weapons on display' },
+};
+export const HERO_ABILITIES = {
+  human_hero:  { Q: 'Rallying Strike',   W: 'Aegis Ward',  E: 'aura', R: 'Sunlance' },
+  orc_hero:    { Q: 'Earthshaker Slam',  W: 'Blood Roar',  E: 'aura', R: 'Rampage' },
+  undead_hero: { Q: 'Soul Drain',        W: 'Grave Chill', E: 'aura', R: 'Requiem of Bones' },
+};
+// New VFX for Phase 8 (VFX ARTIST); merged into VFX_EFFECTS by the lead when delivered.
+export const VFX_EFFECTS_P8 = [
+  'loot_beam',        // vertical light pillar over a dropped item, params.color = rarity colour
+  'gold_pop',         // coin burst + "+N" text, params.amount
+  'respawn',          // column of light at the fountain
+  'torch_flame',      // small persistent flame + flicker light (follow), for night torches
+  'fountain_aura',    // persistent shimmer/motes over the fountain water, params.color
+  'aegis_ward',       // golden hex shield bubble around a unit (follow, duration)
+  'blood_roar',       // red shockwave + rage motes from the caster
+  'rampage',          // persistent red-orange aura + embers on a growing hero (follow, duration)
+  'sunlance',         // warning circle then a blazing beam from the sky + scorch decal
+  'grave_chill',      // icy green-blue nova ring + frost decal, slowed units get frost motes
+  'bone_storm',       // swirling bone shards around the caster (follow, duration)
+];

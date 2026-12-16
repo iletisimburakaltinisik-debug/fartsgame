@@ -52,6 +52,7 @@ game spawns unit -> models.buildUnitModel(typeId, teamColor)
 | Rigger (skeleton) | `rts-rigger` (haiku) | `src/rig/`, `src/viewer/`, `viewer.html` | `rts-rigging` |
 | Modeler | `rts-modeler` (sonnet) | `src/models/` | `rts-modeling` |
 | Animator | `rts-animator` (sonnet) | `src/anim/` | `rts-animation` |
+| Audio designer | `rts-audio-designer` (sonnet) | `src/audio/`, `audio.html` | `rts-audio` |
 
 Everyone also loads `rts-team-workflow` (file ownership, contract, testing).
 
@@ -129,3 +130,16 @@ particles, full colour correction. No audio. Contract: `src/contracts.js` Phase 
 | A | VFX artist | createAmbient env particles (motes, pollen, fireflies, leaves, mist, undead motes) |
 | B | engineer | integrate atmosphere + ambient, fog-of-war masking, undead zones, graphics menu toggle |
 | C | art director | review screenshots, per-owner fixes |
+
+## Phase 8 — Day/night, audio engine, loot, Arena (MOBA) mode
+Contract: `src/contracts.js` Phase 8 (DAY_CYCLE, AUDIO_EVENTS, RARITY, ITEM_VISUALS_P8,
+ARENA_VISUALS, HERO_ABILITIES, VFX_EFFECTS_P8). Audio is now in scope.
+| Wave | Who | What |
+|---|---|---|
+| A | art director | createDayNight: sun/moon, stars, sunset sky, night grade, nightGlow |
+| A | audio designer (new) | src/audio engine: buses, positional SFX for all AUDIO_EVENTS, ambience, generative music, audio.html |
+| A | engineer | Arena mode: lane map, towers, cores, fountain, shop, creep waves, hero QWER kit to level 12, bots, win/lose |
+| A | modeler | ARENA_VISUALS models (3 cores, fountain, shop) + 8 ITEM_VISUALS_P8 item models |
+| B | VFX artist | VFX_EFFECTS_P8 (loot beams, gold pop, torches, new hero abilities) |
+| B | engineer | integrate day/night gameplay, audio events everywhere, loot (rarity labels/beams, new items, drag-drop) |
+| C | art director | review; lead merges *_P8 tables |
