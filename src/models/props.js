@@ -2,11 +2,14 @@
 import * as THREE from 'three';
 import { mulberry32 } from './materials.js';
 import * as D from './buildings/detail.js';
+import { registerNightGlow } from '../art/index.js';
 
 const BARK = D.S(0xffffff, 'bark', { repeat: 1 }), LEAF = D.S(0xffffff, 'grass', { repeat: 1.5 });
 const ROCK = D.S(0xffffff, 'rock', { repeat: 1 }), WOOD = D.S(0x6a4426, 'wood', { repeat: 1.5 }), DIRT = D.S(0x6a4a2c, 'dirt', { repeat: 1 });
 const GOLD = D.M(0xffc83a, 'metal', { roughness: 0.3, metalness: 0.6, emissive: { color: 0x9a6a00, intensity: 0.5 } });
 const IRON = D.S(0x4c4c58, 'metal', { roughness: 0.4, metalness: 0.5 });
+// Lantern glow (night: art director Phase 8). Same cached material as before, now registered for night.
+const LANTERN_GLOW = registerNightGlow(D.M(0xffc866, 'matte', { emissive: { color: 0xffb040, intensity: 1.1 }, textured: false }), { night: 2.3 });
 const DARK = D.S(0x120e0a, 'matte', { repeat: 1 });
 // Jewel greens / teal-blue greens (art director, Phase 7b) with one autumn-gold canopy in eight.
 const GREENS = [
@@ -122,7 +125,7 @@ function goldmine(seed) {
     K.add(D.blob(rr, { detail: 1, amp: 0.3, seed: i + 2, uvs: 2 }), GOLD, { x, y, z, ry: rnd() * 6, wear: 0 });
   }
   for (const [x, z, r] of [[0.7, 1.35, 0.15], [-0.6, 1.3, 0.12], [0.35, 1.0, 0.1]]) K.add(D.blob(r, { detail: 1, amp: 0.3, seed: 8, uvs: 2 }), GOLD, { x, y: 0.05, z, wear: 0 });
-  K.at({ x: -0.9, y: 0.9, z: 0.85 }, () => { D.lantern(K, IRON, D.M(0xffc866, 'matte', { emissive: { color: 0xffb040, intensity: 1.1 }, textured: false }), 0, 0.0, 0, 1.4); });
+  K.at({ x: -0.9, y: 0.9, z: 0.85 }, () => { D.lantern(K, IRON, LANTERN_GLOW, 0, 0.0, 0, 1.4); });
   const g = new THREE.Group(); finishGroup(K, g);
   g.userData = { footprint: [3, 3], height: 2.4, tris: K.tris };
   return g;

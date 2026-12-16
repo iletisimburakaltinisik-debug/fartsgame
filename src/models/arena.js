@@ -6,11 +6,12 @@ import { ARENA_VISUALS } from '../contracts.js';
 import * as D from './buildings/detail.js';
 import { H, O, U } from './buildings/common.js';
 import { getMat } from './materials.js';
+import { registerNightGlow } from '../art/index.js';
 
 const { rbox, lathe, TEAM } = D;
 const BM = (gold, wood) => ({ team: TEAM, gold, wood, goldM: gold });
 const torus = (R, r, a = 10, b = 48) => new THREE.TorusGeometry(R, r, a, b);
-const glowM = (c, i = 1.5) => D.M(c, 'glow', { emissive: i });
+const glowM = (c, i = 1.5, night = 0) => { const m = D.M(c, 'glow', { emissive: i }); return night ? registerNightGlow(m, { night }) : m; };
 
 const slotCache = new Map();
 /** Builds (once per id+name) a merged Kit layer and instantiates it for the team colour into a new Group. */
@@ -239,6 +240,9 @@ function fountain(tc) {
   const bright = new THREE.Color(col).lerp(new THREE.Color(0xffffff), 0.25).getHex();
   const waterMat = getMat(bright, { emissive: col, emissiveIntensity: 1.2, opacity: 0.72, roughness: 0.15 });
   const jetMat = getMat(bright, { emissive: col, emissiveIntensity: 1.6, opacity: 0.6, roughness: 0.15 });
+  // Night glow (art director, Phase 8): fountain water and jets brighten after dusk; the ripple and orb stay as they are.
+  registerNightGlow(waterMat, { night: 2.0 });
+  registerNightGlow(jetMat, { night: 2.2 });
   const shared = (g) => { g.userData.shared = true; return g; };
   const water = new THREE.Mesh(shared(new THREE.CircleGeometry(2.0, 48).rotateX(-Math.PI / 2)), waterMat);
   water.position.y = 0.88; water.name = 'water'; water.renderOrder = 1;
@@ -285,7 +289,7 @@ function shop(tc) {
     K.add(rbox(2.0, 0.07, 0.35, { r: 0.02, uvs: 0.9 }), wood, { y: 0.8, z: -0.95 });
     [0xe03a4a, 0x3a7aff, 0x5ae06a, 0xb060ff, 0xffc83a].forEach((c, i) => {
       const x = -0.85 + i * 0.4;
-      K.add(lathe([[0, 0], [0.06, 0.005], [0.1, 0.06], [0.08, 0.14], [0.04, 0.2], [0.04, 0.27], [0, 0.27]], 14, { uvs: 2 }), glowM(c, 0.9), { x, y: 1.12, z: 0.7, wear: 0 });
+      K.add(lathe([[0, 0], [0.06, 0.005], [0.1, 0.06], [0.08, 0.14], [0.04, 0.2], [0.04, 0.27], [0, 0.27]], 14, { uvs: 2 }), glowM(c, 0.9, 2.0), { x, y: 1.12, z: 0.7, wear: 0 });
       K.add(lathe([[0, 0], [0.045, 0], [0.045, 0.05], [0, 0.05]], 8, { uvs: 2 }), wood, { x, y: 1.37, z: 0.7, wear: 0 });
     });
     K.at({ x: -0.65, y: 1.8, z: -1.05 }, () => {

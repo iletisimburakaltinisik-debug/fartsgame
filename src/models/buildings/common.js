@@ -1,6 +1,6 @@
 // Shared building surfaces. S() = tinted shared base material (colour in vertex colours -> few draw calls),
 // M() = unique material (emissive glows, gems).
-import { PALETTES } from '../../art/index.js';
+import { PALETTES, registerNightGlow } from '../../art/index.js';
 import { M, S } from './detail.js';
 
 const PH = PALETTES.human, PO = PALETTES.orc, PU = PALETTES.undead;
@@ -32,3 +32,14 @@ export const U = {
   iron: metal(0x4a4658), rust: metal(0x7a4a30), ground: dirt(0x3a2a52), soil: dirt(0x4a3a30), wood: wood(0x4a3a52),
   green: glow(0x5dffa8), purpleG: glow(0xb060ff), runeG: M(0x7a30d0, 'glow', { emissive: 0.8 }), gem: M(0x5dffa8, 'glow', { emissive: 1.4 }),
 };
+
+// Night glow (art director, Phase 8): windows, lanterns and braziers brighten after dusk. `day` is each material's
+// current emissiveIntensity, so the daytime look is unchanged. Always-on eyes and magic glows are NOT registered.
+registerNightGlow(H.glow, { night: 2.3 });
+registerNightGlow(H.blueGlow, { night: 2.2 });
+registerNightGlow(O.fire, { night: 2.6 });
+registerNightGlow(O.fireHot, { night: 2.6 });
+registerNightGlow(O.blue, { night: 2.2 });
+registerNightGlow(U.green, { night: 2.0 });
+registerNightGlow(U.purpleG, { night: 2.0 });
+registerNightGlow(U.gem, { night: 2.2 });
