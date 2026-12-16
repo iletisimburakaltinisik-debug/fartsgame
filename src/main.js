@@ -26,8 +26,9 @@ async function begin(cfg) {
   const physics = q.get('physics') !== '0' && (await loadPhysics());
   try { getArt()?.applyUITheme?.(document.documentElement); } catch { /* optional */ }
   await new Promise((r) => setTimeout(r, 30));
+  const arena = cfg.mode === 'arena' ? { hero: cfg.hero, size: Math.max(1, Math.min(3, +String(cfg.teams || '1v1')[0] || 1)), enemy: cfg.enemy, aivsai: q.get('aivsai') === '1' } : null;
   const opts = {
-    playerFaction: cfg.playerFaction, aiFaction: cfg.aiFaction,
+    arena, playerFaction: cfg.playerFaction, aiFaction: cfg.aiFaction,
     seed: +(q.get('seed') || 1), aivsai: q.get('aivsai') === '1', speed: +(q.get('speed') || 1), fog: q.get('fog') !== '0', physics, mods, quality: ['high', 'medium', 'low'].includes(q.get('quality')) ? q.get('quality') : savedQ,
     atmo: q.get('atmo') ? q.get('atmo') !== '0' : savedAtmo, ambient: q.get('ambient') !== '0', grade: q.get('grade') || null,
     cam: q.get('cam') ? q.get('cam').split(',').map(Number) : null,
@@ -43,7 +44,12 @@ async function begin(cfg) {
 }
 
 const auto = q.get('auto');
-if (auto) {
+if (q.get('arena') === '1') {
+  // debug / direct start: ?arena=1&hero=orc_hero&teams=1v1&enemy=human&aivsai=1&seconds=N
+  const hero = ['human_hero', 'orc_hero', 'undead_hero'].includes(q.get('hero')) ? q.get('hero') : 'human_hero';
+  const enemy = ['human', 'orc', 'undead'].includes(q.get('enemy')) ? q.get('enemy') : hero === 'orc_hero' ? 'human' : 'orc';
+  begin({ mode: 'arena', hero, teams: q.get('teams') || '1v1', enemy, playerFaction: hero.split('_')[0], aiFaction: enemy });
+} else if (auto) {
   const [p, a] = auto.split(',');
   begin({ playerFaction: p || 'human', aiFaction: a || 'orc' });
 } else {

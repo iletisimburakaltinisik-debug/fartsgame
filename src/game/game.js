@@ -13,6 +13,8 @@ import { FACTIONS } from '../contracts.js';
 import { getArt } from './art.js';
 import { Fog } from './fog.js';
 import { Physics } from './physics.js';
+import { ArenaHUD } from './arena/hud.js';
+import { createWater } from './arena/scene.js';
 
 export class Game {
   constructor(canvas, opts, overlay) {
@@ -37,10 +39,13 @@ export class Game {
     this.quality = opts.quality || 'high';
     this.world = new World(this.scene, opts);
     this.fog = this.world.fog = new Fog(this.world, this.me, opts.fog !== false);
+    this.arena = this.world.arena || null; this.camLock = !!this.arena;
+    if (this.arena && this.fog.enabled) { this.fog.state.fill(1); this.fog.scan(); }   // the arena layout is known from the start (dimmed), only vision is hidden
     this.world.fx.vis = this.fog.enabled ? (x, z) => this.fog.vis(x, z) : null;
     for (const m of this.world.mines) this.fog.patchObject(m.mesh);
     this.terrain = createTerrain(this.scene, this.world.map, art?.TERRAIN, this.fog, art);
     this.props = new StaticProps(this.scene, this.world);
+    if (this.arena) this.water = createWater(this.scene, this.world.map, this.fog);
     this.cam = new RTSCamera(innerWidth / innerHeight, this.world.W, this.world.H);
     this.cam.heightAt = (x, z) => this.world.heightAt(x, z);
     this.visuals = new Visuals(this);
@@ -59,13 +64,16 @@ export class Game {
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this.input = new Input(this);
-    this.hud = new HUD(this);
+    this.hud = this.arena ? new ArenaHUD(this) : new HUD(this);
     this.minimap = new Minimap(this);
-    this.world.players[1].ai = new AI(this.world, 1);
-    if (opts.aivsai) this.world.players[0].ai = new AI(this.world, 0);
+    if (!this.arena) {
+      this.world.players[1].ai = new AI(this.world, 1);
+      if (opts.aivsai) this.world.players[0].ai = new AI(this.world, 0);
+    }
     this.world.on((t, d) => this.onWorld(t, d));
     this.jumpToBase();
-    if (opts.cam) this.cam.jump(opts.cam[0], opts.cam[1] - 4), opts.cam[2] && (this.cam.dist = opts.cam[2]);
+    if (this.arena) this.selectHero(false);
+    if (opts.cam) { this.camLock = false; this.cam.jump(opts.cam[0], opts.cam[1] - 4); if (opts.cam[2]) this.cam.dist = opts.cam[2]; }
     if (opts.physics) { try { this.physics = this.world.physics = new Physics(this.world); } catch (e) { console.warn('[physics] disabled', e); this.physics = null; } }
     this.fog.settle();
     this.last = performance.now();
@@ -132,7 +140,8 @@ export class Game {
     if (type === 'sound' && (d.name === 'hit' || d.name === 'death') && !this.world.quiet && Math.hypot(d.x - this.cam.tx, d.z - this.cam.tz) < 40) this.combatT = this.world.time;
     if (type === 'msg' && d.owner === this.me) this.hud.toast(d.text);
     else if (type === 'sound') { if (d.owner === undefined || d.owner === this.me) { if (this.nearCamera(d.x, d.z)) this.sfx.play(d.name); } }
-    else if (type === 'underattack' && d.owner === this.me) { this.hud.toast('Your forces are under attack!', true); this.sfx.play('alert'); this.minimap.ping(d.x, d.z); }
+    else if (type === 'arena') this.onArena(d);
+    else if (type === 'underattack' && d.owner === this.me && !this.arena) { this.hud.toast('Your forces are under attack!', true); this.sfx.play('alert'); this.minimap.ping(d.x, d.z); }
     else if (type === 'built') { /* hud refresh */ this.hud.refreshCard(true); }
     else if (type === 'trained' && d.b.owner === this.me) { this.sfx.play('train'); this.hud.refreshCard(true); }
     else if (type === 'gameover') {
@@ -141,10 +150,23 @@ export class Game {
       this.overlay.showEnd(win, this.world);
     }
   }
+  onArena(d) {
+    if (d.type === 'spawn' && d.slot.isPlayer) { this.selectHero(!!this.camLock || d.unit.dead === false); }
+    else if (d.type === 'levelup' && d.slot.isPlayer) this.hud.toast(`Level ${d.slot.level}! ${d.slot.points > 0 ? 'Skill point available (Ctrl+Q/W/E/R)' : ''}`);
+    else if (d.type === 'death' && d.slot.isPlayer) this.sfx.play('defeat');
+  }
+  // arena: Y toggles the camera lock to the hero, F1 selects the hero (and centres the camera)
+  toggleCamLock() { this.camLock = !this.camLock; this.hud.toast(this.camLock ? 'Camera locked to hero (Y)' : 'Camera free (Y)'); }
+  selectHero(jump) {
+    const u = this.arena?.playerUnit(); if (!u) return;
+    this.setSel([u]);
+    if (jump) this.cam.jump(u.x, u.z);
+  }
   nearCamera(x, z) { return Math.hypot(x - this.cam.tx, z - this.cam.tz) < 45; }
 
   msg(t) { this.hud.toast(t); }
   jumpToBase() {
+    if (this.arena) { const u = this.arena.playerUnit(); if (u) { this.cam.jump(u.x, u.z); return; } }
     const b = this.world.buildings.find((b) => b.owner === this.me && !b.dead && b.def.dropoff) || this.world.buildings.find((b) => b.owner === this.me && !b.dead);
     if (b) this.cam.jump(b.x, b.z);
   }
@@ -169,6 +191,7 @@ export class Game {
   // ----- selection -----
   setSel(list) {
     for (const e of this.sel) e.selected = false;
+    if (this.arena) list = list.map((e) => (e.kind === 'unit' && e.owner === this.me && !e.isHero ? this.arena.playerUnit() : e)).filter(Boolean);   // arena: you only command your hero
     this.sel = list.filter((e) => !e.dead);
     // a mixed selection keeps units only (own buildings alone)
     if (this.sel.length > 1 && this.sel.some((e) => e.kind !== 'unit')) this.sel = this.sel.filter((e) => e.kind === 'unit');
@@ -205,6 +228,10 @@ export class Game {
       while (sdt > 1e-4) { const s = Math.min(0.05, sdt); if (!this.world.over || true) this.world.step(s); sdt -= s; }
     }
     this.cam.update(this.paused ? 0 : dt, (l) => !this.hud.hasHotkey(l));
+    if (this.camLock && this.arena && !this.paused) {
+      const h = this.arena.playerUnit();
+      if (h) { const k = Math.min(1, dt * 9); this.cam.tx += (h.x - this.cam.tx) * k; this.cam.tz += (h.z + 4 - this.cam.tz) * k; this.cam.clamp(); this.cam.apply(false, dt); }
+    }
     // shadow light follows the camera target
     const t = this.cam;
     if (this.stage) this.stage.update({ x: t.tx, y: t.ty, z: t.tz });

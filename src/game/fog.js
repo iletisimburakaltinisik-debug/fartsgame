@@ -118,6 +118,7 @@ export class Fog {
     const w = this.w;
     for (const b of w.buildings) {
       if (b.owner === this.owner) continue;
+      if (w.arena) { b.fogVis = true; b.mesh.visible = !b.dead || b.dieT < 3; continue; }   // arena structures are always known
       const v = this.rectVisible(b.rect);
       if (v) {
         b.fogSeen = true; this.dropGhost(b.id);

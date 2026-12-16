@@ -74,6 +74,41 @@ export function makeBuildingVisual(id, teamColor) {
   return g;
 }
 
+// Arena structures (core, fountain, shop). The modeler's `buildArenaModel(id, teamColor)` when present, else
+// a clearly labelled FALLBACK: tall faction-coloured obelisk (core), ring basin (fountain), box stall (shop).
+export function makeArenaVisual(id, teamColor, size = 4) {
+  if (Models?.buildArenaModel) {
+    try { const m = Models.buildArenaModel(id, teamColor); if (m) return m; }
+    catch (e) { console.warn('[assets] buildArenaModel failed', id, e); }
+  }
+  const g = new THREE.Group();
+  const emis = (c, k) => { const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: k, roughness: 0.4 }); return m; };
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  let height = 4;
+  if (id.endsWith('_core')) {            // FALLBACK core: obelisk on a stepped dais
+    add(new THREE.CylinderGeometry(3.0, 3.3, 0.5, 8), mat(0x6e6a64), 0, 0.25, 0);
+    add(new THREE.CylinderGeometry(2.2, 2.5, 0.5, 8), mat(0x85807a), 0, 0.75, 0);
+    add(new THREE.CylinderGeometry(0.55, 1.35, 8.5, 4), mat(teamColor ?? 0x888888), 0, 5.0, 0).rotation.y = Math.PI / 4;
+    add(new THREE.OctahedronGeometry(0.9), emis(teamColor ?? 0xffffff, 1.6), 0, 9.8, 0).scale.y = 1.6;
+    height = 11;
+  } else if (id === 'fountain') {       // FALLBACK fountain: ring basin with glowing water
+    add(new THREE.TorusGeometry(2.1, 0.38, 8, 20), mat(0x8a867e), 0, 0.5, 0).rotation.x = Math.PI / 2;
+    add(new THREE.CylinderGeometry(2.0, 2.0, 0.6, 20), mat(0x6e6a64), 0, 0.2, 0);
+    const water = add(new THREE.CylinderGeometry(1.85, 1.85, 0.1, 20), emis(teamColor ?? 0x40a0ff, 1.1), 0, 0.55, 0); water.castShadow = false;
+    add(new THREE.CylinderGeometry(0.22, 0.32, 1.7, 8), mat(0x9a968e), 0, 1.3, 0);
+    height = 2.4;
+  } else {                                // FALLBACK shop: box stall with a striped roof
+    add(new THREE.BoxGeometry(2.4, 1.0, 1.7), mat(0x7a5a38), 0, 0.5, 0);
+    for (const sx of [-1.1, 1.1]) for (const sz of [-0.75, 0.75]) add(new THREE.CylinderGeometry(0.08, 0.08, 2.3, 5), mat(0x5a3d22), sx, 1.15, sz);
+    add(new THREE.BoxGeometry(2.8, 0.14, 2.1), mat(teamColor ?? 0xc8a050), 0, 2.35, 0).rotation.z = 0.06;
+    add(new THREE.BoxGeometry(0.5, 0.45, 0.5), mat(0x8a6a40), 1.4, 0.22, 0.6);
+    add(new THREE.SphereGeometry(0.16, 8, 6), emis(0xffd070, 1.4), -1.05, 1.9, 0.78);
+    height = 2.6;
+  }
+  g.userData = { footprint: [size, size], height, fallback: true, arenaId: id };
+  return g;
+}
+
 export function makePropVisual(id, seed) {
   if (Models) {
     try { return Models.buildPropModel(id, seed); }

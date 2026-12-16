@@ -53,6 +53,13 @@ export class Input {
     return best;
   }
 
+  // units the player commands: the selection (RTS) or the one hero (arena)
+  ownUnits() {
+    const g = this.g;
+    if (g.arena) { const u = g.arena.playerUnit(); return u && !u.dead ? [u] : []; }
+    return g.sel.filter((s) => s.kind === 'unit' && s.owner === g.me);
+  }
+
   groundPoint(nx, ny) { const p = this.g.cam.ground(nx, ny, new THREE.Vector3()); return p || new THREE.Vector3(this.g.cam.tx, 0, this.g.cam.tz); }
 
   setMode(m) {
@@ -146,7 +153,7 @@ export class Input {
   modeClick(nx, ny, e) {
     const g = this.g, m = this.mode, w = g.world;
     const p = this.groundPoint(nx, ny);
-    const own = g.sel.filter((s) => s.kind === 'unit' && s.owner === g.me);
+    const own = this.ownUnits();
     if (m.type === 'move') { w.orderMove(own, p.x, p.z); this.mark(p, 0x40ff60); g.sfx.play('order'); }
     else if (m.type === 'attackmove') {
       const ent = this.pick(nx, ny);
@@ -161,6 +168,8 @@ export class Input {
       g.hud?.refreshCard(true);
     } else if (m.type === 'spell') {
       this.castAt(m.spell, nx, ny, p);
+    } else if (m.type === 'abil') {
+      g.hud.castAt(m.key, p, this.pick(nx, ny)); this.setMode(null);
     }
     if (m.type !== 'build' && m.type !== 'spell') this.setMode(null);
   }
@@ -194,7 +203,7 @@ export class Input {
     const g = this.g, w = g.world;
     const p = this.groundPoint(nx, ny);
     const ent = this.pick(nx, ny);
-    const units = g.sel.filter((s) => s.kind === 'unit' && s.owner === g.me);
+    const units = this.ownUnits();
     if (units.length) {
       const kind = w.smartOrder(units, p.x, p.z, ent);
       this.mark(p, kind === 'attack' ? 0xff4040 : kind === 'gather' ? 0xffd040 : 0x40ff60);
@@ -209,14 +218,26 @@ export class Input {
     }
   }
 
+  arenaKey(e, k) {
+    const g = this.g;
+    if (k === 'Tab') { e.preventDefault(); g.hud.setScore(true); return true; }
+    if (k === 'F1') { e.preventDefault(); g.selectHero(true); return true; }
+    if ((k === 'y' || k === 'Y') && !e.ctrlKey && !e.metaKey) { g.toggleCamLock(); return true; }
+    if ((e.ctrlKey || e.metaKey) && /^[qwerQWER]$/.test(k)) { e.preventDefault(); g.hud.learn(k.toUpperCase()); return true; }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-6]$/.test(k)) { g.hud.useSlot(+k - 1); return true; }
+    return false;
+  }
+
   onKey(e, down) {
     const g = this.g;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     const k = e.key;
     const cam = g.cam;
+    if (!down && k === 'Tab' && g.arena) { g.hud.setScore(false); return; }
     if (!down) { cam.keys.delete(k.length === 1 ? k.toLowerCase() : k); return; }
     if (g.menuOpen) return;
     if (k.startsWith('Arrow') || k === ' ') e.preventDefault();
+    if (g.arena && this.arenaKey(e, k)) return;
     if (k === 'Escape') { if (this.mode) this.setMode(null); else if (g.hud?.menu) g.hud.setMenu(null); else g.togglePause(); return; }
     if (k === ' ') { g.jumpToBase(); return; }
     if (e.altKey && /^Digit[1-6]$/.test(e.code)) {

@@ -51,6 +51,7 @@ export function paintTerrain(map, T = FALLBACK_TERRAIN) {
     if (rampVert[k] > 0) { const rv = rampVert[k] * rampVert[k] * (3 - 2 * rampVert[k]); tmp.lerp(rampC, rv * (0.4 + 0.3 * map.nB[k])); }
     colors[k * 3] = tmp.r; colors[k * 3 + 1] = tmp.g; colors[k * 3 + 2] = tmp.b;
   }
+  if (map.postPaint) map.postPaint(map, colors, T);   // arena: roads, base yards, river bed
   map.colors = colors;
   // minimap: band colour per cell, dark rock for cliffs
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
@@ -148,7 +149,7 @@ export function createTerrain(scene, map, T, fog, art) {
   const suv = sg.attributes.uv, spos = sg.attributes.position;
   for (let q = 0; q < suv.count; q++) suv.setXY(q, (spos.getX(q) + W / 2) / TEX_M, (spos.getZ(q) + H / 2) / TEX_M);
   const skirt = new THREE.Mesh(sg, sm);
-  skirt.position.set(W / 2, -0.05, H / 2); skirt.receiveShadow = true; scene.add(skirt);
+  skirt.position.set(W / 2, map.arena ? -1.5 : -0.05, H / 2);   // arena: sits below the river bed skirt.receiveShadow = true; scene.add(skirt);
   return mesh;
 }
 

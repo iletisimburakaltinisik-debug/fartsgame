@@ -26,7 +26,7 @@ export class Minimap {
   click(e, order) {
     const g = this.g, [x, z] = this.toWorld(e);
     if (!order) { g.cam.tx = x; g.cam.tz = z; g.cam.clamp(); g.cam.apply(); return; }
-    const units = g.sel.filter((s) => s.kind === 'unit' && s.owner === g.me);
+    const units = g.input.ownUnits();
     if (units.length) { g.world.smartOrder(units, x, z, null); g.sfx.play('order'); }
   }
   ping(x, z) { this.pings.push({ x, z, t: 3 }); }
@@ -46,6 +46,11 @@ export class Minimap {
       for (const t of w.treeGrid) if (t) lx.fillRect(t.i * s, t.j * s, Math.max(1.5, s), Math.max(1.5, s));
     }
     ctx.drawImage(this.layer, 0, 0);
+    if (w.arena) {   // lane roads
+      ctx.save(); ctx.strokeStyle = 'rgba(255,226,150,0.5)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+      for (const poly of Object.values(w.map.arenaInfo.lanes)) { ctx.beginPath(); poly.forEach(([x, z], i) => (i ? ctx.lineTo(x * s, z * s) : ctx.moveTo(x * s, z * s))); ctx.stroke(); }
+      ctx.restore();
+    }
     const fg = g.fog, fogOn = fg?.enabled;
     ctx.fillStyle = '#ffd24a';
     for (const m of w.mines) if (!m.dead && (!fogOn || fg.explored(m.x, m.z))) ctx.fillRect(m.gx * s, m.gz * s, 3 * s, 3 * s);

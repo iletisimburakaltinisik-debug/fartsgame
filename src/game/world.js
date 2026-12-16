@@ -5,6 +5,8 @@ import { Grid, distToRect } from './grid.js';
 import { UNITS, BUILDINGS, FACTION_TECH, START_RESOURCES, TREE_LUMBER, MINE_GOLD, SUPPLY_MAX, AGGRO_RANGE } from './data.js';
 import { FACTIONS, TEAM_COLORS } from '../contracts.js';
 import { generateMap, MAP_W, MAP_H } from './mapgen.js';
+import { generateArenaMap } from './arena/mapgen.js';
+import { Arena } from './arena/arena.js';
 import { sampleHeight, LEVEL_H } from './terrain.js';
 import { TEAM_COLORS_VIVID } from './art.js';
 import { makeUnitVisual, makeBuildingVisual, makePropVisual, makeProjectileVisual, disposeVisual } from './assets.js';
@@ -20,7 +22,7 @@ export class World {
   constructor(scene, opts) {
     this.scene = scene; this.opts = opts;
     this.W = MAP_W; this.H = MAP_H;
-    this.map = generateMap(opts.seed || 1);
+    this.map = opts.arena ? generateArenaMap(opts.seed || 1) : generateMap(opts.seed || 1);
     this.grid = new Grid(this.W, this.H);
     this.terrain = this.map.terrain;
     this.floaters = [];
@@ -81,6 +83,12 @@ export class World {
       mine.mesh = makePropVisual('goldmine', 1); mine.gy = this.heightAt(mine.x, mine.z); mine.mesh.position.set(mine.x, mine.gy, mine.z); this.scene.add(mine.mesh);
       mine.rect = { x0: mine.gx, z0: mine.gz, w: 3, d: 3 };
       this.grid.occupy(mine.gx, mine.gz, 3, 3, mine); this.mines.push(mine);
+    }
+    if (this.opts.arena) {      // Arena (MOBA) mode: structures, heroes, creeps and camps are set up by the Arena system
+      for (const k of m.blockedCells) this.grid.blocked[k] = 1;
+      new Arena(this, this.opts.arena);
+      this.recalcSupply();
+      return;
     }
     for (const p of this.players.slice(0, 2)) {
       const base = m.bases[p.id], tech = FACTION_TECH[p.faction];
@@ -165,6 +173,20 @@ export class World {
     // push units out of the footprint
     for (const u of this.units) if (!u.dead && u.x > gx - 0.3 && u.x < gx + w + 0.3 && u.z > gz - 0.3 && u.z < gz + d + 0.3) this.nudgeOut(u);
     if (built) this.recalcSupply();
+    return b;
+  }
+  // Arena structures: a building with its own def and mesh (core, scaled towers)
+  placeCustom(owner, def, gx, gz, mesh) {
+    const [w, d] = def.footprint;
+    const b = {
+      kind: 'building', id: NEXT_ID++, type: def.id, def, owner, gx, gz, w, d, x: gx + w / 2, z: gz + d / 2, rect: { x0: gx, z0: gz, w, d },
+      hp: def.hp, maxHp: def.hp, built: true, progress: 1, queue: [], trainT: 0, rally: null, atkCd: 0, mesh, dead: false, dieT: 0,
+      height: mesh.userData?.height || 4, selected: false, visProgress: 1, hitFlash: 0, radius: Math.max(w, d) / 2, gy: this.heightAt(gx + w / 2, gz + d / 2),
+    };
+    mesh.position.set(b.x, b.gy, b.z); this.scene.add(mesh);
+    this.grid.occupy(gx, gz, w, d, b);
+    this.buildings.push(b);
+    for (const u of this.units) if (!u.dead && u.x > gx - 0.3 && u.x < gx + w + 0.3 && u.z > gz - 0.3 && u.z < gz + d + 0.3) this.nudgeOut(u);
     return b;
   }
   nudgeOut(u) {
@@ -385,7 +407,7 @@ export class World {
     }
     if (best) return best;
     for (const b of this.buildings) {
-      if (b.owner === u.owner || b.dead) continue;
+      if (b.owner === u.owner || b.dead || b.invuln || (u.camp && this.arena)) continue;   // arena camps leave structures alone
       const d = distToRect(u.x, u.z, b.rect);
       if (d > range) continue;
       const s = d + (b.def.attack ? 0 : 3);
@@ -409,8 +431,12 @@ export class World {
   // ---------------- combat ----------------
   damage(t, amount, attacker, raw = false) {
     if (t.dead) return;
-    const dmg = raw ? amount : Math.max(1, amount - (t.def.armor || 0) - (t.auraArmor || 0));
+    if (t.invuln) { if (attacker && (this.time - (t.invT || -9)) > 3) { t.invT = this.time; this.floatText(t.x, (t.gy || 0) + (t.height || 2) + 0.6, t.z, 'Invulnerable', '#ffe9a0'); } return; }
+    let dmg = raw ? amount : Math.max(1, amount - (t.def.armor || 0) - (t.auraArmor || 0));
+    if (this.arena && t.arena && attacker && !raw) dmg *= attacker.isHero ? 2.4 : attacker.kind === 'unit' ? 1.25 + 3.5 * Math.max(0, Math.min(1, (this.time - 300) / 480)) : 1;   // heroes siege faster; creeps get a siege bonus after 5 minutes
+    if (t.shield > 0) { const ab = Math.min(t.shield, dmg); t.shield -= ab; dmg -= ab; t.hitFlash = 0.12; if (dmg <= 0) return; }
     t.hp -= dmg; t.hitFlash = 0.12;
+    if (attacker && attacker.lifesteal > 0 && attacker.kind === 'unit' && !attacker.dead && attacker.hp < attacker.maxHp && !raw) attacker.hp = Math.min(attacker.maxHp, attacker.hp + dmg * attacker.lifesteal);
     if (attacker && t.kind === 'unit') { t.hitFrom = attacker; t.hitSerial = (t.hitSerial || 0) + 1; }
     const a = this.alerts[t.owner];
     if (t.hp > 0 && attacker && attacker.owner !== t.owner) {
@@ -426,7 +452,7 @@ export class World {
     const p = this.players[t.owner];
     p.stats.lost++;
     if (killer) this.players[killer.owner].stats.kills++;
-    onKill(this, t, killer);
+    if (this.arena) this.arena.onKill(t, killer); else onKill(this, t, killer);
     if (t.kind === 'unit') {
       t.order = { type: 'idle' }; t.path = null; t.atk = null; t.selected = false;
       if (!t.summoned) this.corpses.push({ x: t.x, z: t.z, t: 0 });
@@ -448,7 +474,7 @@ export class World {
     this.checkVictory();
   }
   checkVictory() {
-    if (this.over) return;
+    if (this.over || this.arena) return;
     const alive = [0, 1].map((o) => this.buildings.some((b) => b.owner === o && !b.dead));
     if (!alive[0] || !alive[1]) { this.over = { winner: alive[0] ? 0 : alive[1] ? 1 : -1 }; this.emit('gameover', this.over); }
   }
@@ -504,13 +530,14 @@ export class World {
     this.time += dt;
     this.rebuildHash();
     for (const p of this.players) p.ai?.update(dt);
+    this.arena?.update(dt);
     for (let i = 0; i < this.units.length; i++) updateUnit(this, this.units[i], dt);
     processPaths(this, 5);
     separateUnits(this, dt);
     // buildings
     for (const b of this.buildings) this.updateBuilding(b, dt);
     this.updateProjectiles(dt);
-    this._au = (this._au || 0) + dt; if (this._au > 0.5) { this._au = 0; updateAuras(this); }
+    this._au = (this._au || 0) + dt; if (this._au > 0.5 && !this.arena) { this._au = 0; updateAuras(this); }
     for (const it of this.items) it.t += dt;
     for (const c of this.corpses) c.t += dt;
     for (let i = this.floaters.length - 1; i >= 0; i--) { this.floaters[i].t += dt; if (this.floaters[i].t > 1) this.floaters.splice(i, 1); }
@@ -531,6 +558,7 @@ export class World {
   updateBuilding(b, dt) {
     if (b.hitFlash > 0) b.hitFlash -= dt;
     if (b.dead) return;
+    if (b.arena) { this.arena.updateBuilding(b, dt); return; }
     if (!b.built) {
       if (b.progress >= 1) {
         b.built = true; b.hp = Math.max(b.hp, b.maxHp * 0.9); this.recalcSupply();

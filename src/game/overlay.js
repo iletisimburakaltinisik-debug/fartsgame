@@ -1,11 +1,17 @@
 // Title menu, pause menu and victory / defeat screens.
-import { FACTIONS } from '../contracts.js';
+import { FACTIONS, UNIT_VISUALS } from '../contracts.js';
 
 const BLURB = {
   human: 'Disciplined knights, longbowmen and battle mages. Sturdy armour and stone keeps.',
   orc: 'Brutal axemen, spear throwers and storm shamans. Fast wolf riders and raw strength.',
   undead: 'Cheap skeleton hordes, bone archers and necromancers who raise the fallen.',
 };
+const HERO_BLURB = {
+  human_hero: 'Q Rallying Strike, W Aegis Ward (absorb shield), R Sunlance (delayed beam). Steady and protective.',
+  orc_hero: 'Q Earthshaker Slam, W Blood Roar (haste allies, slow foes), R Rampage (grow, hit hard, heal).',
+  undead_hero: 'Q Soul Drain, W Grave Chill (frost nova), R Requiem of Bones (bone storm).',
+};
+const ARENA_HELP = `<b>Arena</b>: right-click to move or attack, Q W E R cast (Ctrl+Q/W/E/R or the + buttons learn skills), 1-6 use items, B opens the shop at your fountain, Y locks the camera to your hero, F1 selects it, Tab shows the scoreboard, A attack-move.`;
 const HELP = `<b>Mouse</b>: left-click / drag to select, double-click selects the same type, right-click to move, attack, gather or build.<br>
 <b>Camera</b>: arrow keys, screen edges, mouse wheel to zoom, Space jumps to your base. WASD also pans when the key is not a command hotkey.<br>
 <b>Commands</b>: M move, S stop, A attack-move, B build, F cast spell, hotkeys shown on each button. Ctrl+1..9 sets control groups.<br>
@@ -15,17 +21,30 @@ export class Overlay {
   constructor() { this.root = document.getElementById('overlay'); }
   hide() { this.root.className = ''; this.root.innerHTML = ''; }
   showTitle(onStart) {
-    const cfg = { playerFaction: 'human', aiFaction: 'orc' };
+    const cfg = { mode: 'rts', playerFaction: 'human', aiFaction: 'orc', hero: 'human_hero', teams: '1v1', enemy: 'orc' };
     const r = this.root; r.className = 'show';
     const card = (kind, f) => `<div class="fcard" data-k="${kind}" data-f="${f}"><b><span class="swatch" style="background:#${FACTIONS[f].palette.primary.toString(16).padStart(6, '0')}"></span>${FACTIONS[f].name}</b><small>${BLURB[f]}</small></div>`;
+    const heroCard = (id) => { const f = id.split('_')[0]; return `<div class="fcard" data-k="h" data-f="${id}"><b><span class="swatch" style="background:#${FACTIONS[f].palette.primary.toString(16).padStart(6, '0')}"></span>${UNIT_VISUALS[id].name}</b><small>${HERO_BLURB[id]}</small></div>`; };
     r.innerHTML = `<div class="dialog"><h1>Bannerfall</h1><h2>Wars of the Three Realms</h2>
-      <h3>Your Realm</h3><div class="cards">${['human', 'orc', 'undead'].map((f) => card('p', f)).join('')}</div>
-      <h3>Your Enemy</h3><div class="cards">${['human', 'orc', 'undead'].map((f) => card('a', f)).join('')}</div>
+      <div class="modes"><button class="modebtn" data-m="rts">Skirmish</button><button class="modebtn" data-m="arena">Arena</button></div>
+      <div id="m-arena"><div class="mode-desc">Arena: one hero, three lanes, towers and creep waves. Destroy the enemy core.</div>
+      <h3>Your Hero</h3><div class="cards">${['human_hero', 'orc_hero', 'undead_hero'].map(heroCard).join('')}</div>
+      <h3>Team Size</h3><div class="cards sizes">${['1v1', '2v2', '3v3'].map((t) => `<div class="fcard" data-k="t" data-f="${t}"><b>${t}</b><small>${t === '1v1' ? 'Duel in the mid lane.' : t === '2v2' ? 'Two lanes, one bot ally.' : 'All three lanes, two bot allies.'}</small></div>`).join('')}</div>
+      <h3>Enemy Realm</h3><div class="cards">${['human', 'orc', 'undead'].map((f) => card('e', f)).join('')}</div><div class="help" style="columns:1">${ARENA_HELP}</div></div>
+      <div id="m-rts"><h3>Your Realm</h3><div class="cards">${['human', 'orc', 'undead'].map((f) => card('p', f)).join('')}</div>
+      <h3>Your Enemy</h3><div class="cards">${['human', 'orc', 'undead'].map((f) => card('a', f)).join('')}</div></div>
       <button class="bigbtn" id="start">Begin the War</button><div class="help">${HELP}</div></div>`;
-    const sync = () => r.querySelectorAll('.fcard').forEach((c) => c.classList.toggle('on', cfg[c.dataset.k === 'p' ? 'playerFaction' : 'aiFaction'] === c.dataset.f));
-    r.querySelectorAll('.fcard').forEach((c) => { c.onclick = () => { cfg[c.dataset.k === 'p' ? 'playerFaction' : 'aiFaction'] = c.dataset.f; sync(); }; });
+    const KEY = { p: 'playerFaction', a: 'aiFaction', h: 'hero', t: 'teams', e: 'enemy' };
+    const sync = () => {
+      r.querySelectorAll('.fcard').forEach((c) => c.classList.toggle('on', cfg[KEY[c.dataset.k]] === c.dataset.f));
+      r.querySelectorAll('.modebtn').forEach((b) => b.classList.toggle('on', b.dataset.m === cfg.mode));
+      r.querySelector('#m-arena').style.display = cfg.mode === 'arena' ? '' : 'none'; r.querySelector('#m-rts').style.display = cfg.mode === 'rts' ? '' : 'none';
+      r.querySelector('#start').textContent = cfg.mode === 'arena' ? 'Enter the Arena' : 'Begin the War';
+    };
+    r.querySelectorAll('.fcard').forEach((c) => { c.onclick = () => { cfg[KEY[c.dataset.k]] = c.dataset.f; sync(); }; });
+    r.querySelectorAll('.modebtn').forEach((b) => { b.onclick = () => { cfg.mode = b.dataset.m; sync(); }; });
     sync();
-    r.querySelector('#start').onclick = () => { this.hide(); onStart({ ...cfg }); };
+    r.querySelector('#start').onclick = () => { this.hide(); onStart({ ...cfg, playerFaction: cfg.mode === 'arena' ? cfg.hero.split('_')[0] : cfg.playerFaction, aiFaction: cfg.mode === 'arena' ? cfg.enemy : cfg.aiFaction }); };
   }
   showPause(on, resume, game) {
     if (!on) { this.hide(); return; }
@@ -41,13 +60,19 @@ export class Overlay {
   }
   showEnd(win, world) {
     const r = this.root; r.className = 'show clear';
-    const p = world.players[0], s = Math.floor(world.time);
+    const p = world.players[0], s = Math.floor(world.time), arena = world.arena;
+    const me = arena?.player;
     r.innerHTML = `<div class="dialog" style="width:560px"><h1 class="endtitle ${win ? 'victory' : 'defeat'}">${win ? 'Victory' : 'Defeat'}</h1>
       <h2>${win ? 'The enemy strongholds lie in ruin.' : 'Your kingdom has fallen.'}</h2>
       <table class="stats-table" style="margin:auto"><tr><td>Time</td><td>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</td></tr>
-      <tr><td>Enemies slain</td><td>${p.stats.kills}</td></tr><tr><td>Units and buildings lost</td><td>${p.stats.lost}</td></tr><tr><td>Structures built</td><td>${p.stats.built}</td></tr></table>
+      ${arena ? `<tr><td>Hero level</td><td>${me.level}</td></tr><tr><td>Kills / deaths / last hits</td><td>${me.kills} / ${me.deaths} / ${me.lastHits}</td></tr><tr><td>Team hero kills</td><td>${arena.teamKills[0]} : ${arena.teamKills[1]}</td></tr>` : `<tr><td>Enemies slain</td><td>${p.stats.kills}</td></tr><tr><td>Units and buildings lost</td><td>${p.stats.lost}</td></tr><tr><td>Structures built</td><td>${p.stats.built}</td></tr>`}</table>
       <button class="bigbtn" id="again">Fight Again</button><br><button class="bigbtn" id="menu" style="font-size:16px;padding:5px 20px">Main Menu</button></div>`;
-    r.querySelector('#again').onclick = () => { const q = new URLSearchParams(location.search); q.set('auto', `${world.players[0].faction},${world.players[1].faction}`); q.delete('seconds'); location.search = q.toString(); };
+    r.querySelector('#again').onclick = () => {
+      const q = new URLSearchParams(location.search);
+      if (arena) { q.set('arena', '1'); q.set('hero', arena.player.type); q.set('teams', `${arena.size}v${arena.size}`); q.set('enemy', world.players[1].faction); }
+      else q.set('auto', `${world.players[0].faction},${world.players[1].faction}`);
+      q.delete('seconds'); location.search = q.toString();
+    };
     r.querySelector('#menu').onclick = () => { location.href = location.pathname; };
   }
 }

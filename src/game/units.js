@@ -34,7 +34,8 @@ function stepMove(w, u, dt) {
     if (u.pi >= u.path.length) { u.path = null; return 'arrived'; }
     wp = u.path[u.pi]; dx = wp[0] - u.x; dz = wp[1] - u.z; d = Math.hypot(dx, dz);
   }
-  const speed = u.speedCap ? Math.min(u.speedCap, u.def.speed) : u.def.speed;
+  let speed = u.speedCap ? Math.min(u.speedCap, u.def.speed) : u.def.speed;
+  if (u.slowT > 0) speed *= u.slowF || 0.6;       // arena slows (Blood Roar, Grave Chill)
   // acceleration / deceleration; slow down while the body is still turning towards the waypoint
   let vt = speed;
   if (last) vt = Math.min(vt, Math.max(0.9, Math.sqrt(2 * DECEL * d)));
@@ -65,7 +66,7 @@ function stepMove(w, u, dt) {
 }
 
 function startSwing(w, u, target, spellOrder) {
-  const dur = spellOrder ? 1.1 : u.def.cooldown / (1 + (u.auraAS || 0));
+  const dur = spellOrder ? 1.1 : u.def.cooldown / (1 + (u.auraAS || 0) + (u.xAS || 0) + (u.buffAS || 0));
   const hit = u.animator?.hitTime ? u.animator.hitTime('attack') : 0.5;
   u.atk = { t: 0, dur, hitAt: Math.max(0.05, hit * dur), fired: false, target, spell: spellOrder || null };
   u.atkSerial++;
@@ -130,6 +131,9 @@ export function updateUnit(w, u, dt) {
   if (u.isHero && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + dt);
   if (u.auraRegen && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + u.auraRegen * dt);
   if (u.levelupT > 0) u.levelupT -= dt;
+  if (u.slowT > 0) { u.slowT -= dt; if (u.slowT <= 0) u.slowF = 1; }
+  if (u.buffT > 0) { u.buffT -= dt; if (u.buffT <= 0) u.buffAS = 0; }
+  if (u.shieldT > 0) { u.shieldT -= dt; if (u.shieldT <= 0) u.shield = 0; }
   if (u.burnT > 0) {
     u.burnT -= dt; u.burnAcc = (u.burnAcc || 0) + dt;
     if (Math.random() < 0.5) w.fx.emit(u.x + (Math.random() - 0.5) * 0.5, u.gy + 0.5 + Math.random() * u.height * 0.6, u.z + (Math.random() - 0.5) * 0.5, 0, 1.2, 0, 0.5, 1, 0.45, 0.1, 0);
