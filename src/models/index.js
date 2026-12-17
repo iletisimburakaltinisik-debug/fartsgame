@@ -153,3 +153,6 @@ export function disposeModel(object3D) {
     }
   });
 }
+
+// External CC0 (KayKit-derived) characters. Browser-only builders; nothing loads at import time.
+export { loadKayKit, buildOrcWarrior, makeOrcTexture, KAYKIT_NAMES } from './external.js';

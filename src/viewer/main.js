@@ -324,6 +324,37 @@ async function makeItemItem(id) {
   return { obj: o, height: 0.6, width: 0.6, label: id };
 }
 
+// ---- External (KayKit-derived) characters: ?external=orc[&clip=Walking_A][&only=orc|barbarian]
+let extClips = [];
+async function makeExternalItems(list) {
+  if (!models?.buildOrcWarrior) throw new Error('src/models has no buildOrcWarrior');
+  const clipName = P('clip', '2H_Melee_Idle');
+  const only = P('only');
+  const orc = await models.buildOrcWarrior({ teamColor, hat: P('hat') === '1' });
+  const bar = await models.loadKayKit('Barbarian');
+  extClips = Object.keys(orc.clips).sort();
+  const mk = (obj, clips, label, height, width) => {
+    const it = { obj, height, width, label };
+    const clip = clips.find((c) => c.name === clipName) || clips.find((c) => c.name === '2H_Melee_Idle');
+    if (clip) {
+      const mixer = new THREE.AnimationMixer(obj);
+      mixer.clipAction(clip).play();
+      it.update = (dt) => mixer.update(dt);
+    }
+    return it;
+  };
+  const items = [];
+  if (only !== 'barbarian') items.push(mk(orc.root, orc.animations, 'Orc Warrior (KayKit-derived)', orc.height, 2.4));
+  if (only !== 'orc') {
+    const g = new THREE.Group(); g.add(bar.scene);
+    bar.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    items.push(mk(g, bar.animations, 'Barbarian (original)', 1.9, 2.4));
+  }
+  window.__orcInfo = { triangles: orc.triangles, clips: extClips.length };
+  list.push(...items);
+  return null;
+}
+
 async function setupAnim(it, model, rig) {
   it.play = null;
   if (!animName) return;
@@ -370,7 +401,9 @@ async function build() {
   const list = [];
   let spacing = 3, gridSize = 20;
   const tryAdd = async (fn) => { try { const it = await fn(); if (it) list.push(it); } catch (e) { showError('item', e); } };
-  if (gallery === 'rigs') {
+  if (P('external')) {
+    await tryAdd(() => makeExternalItems(list));
+  } else if (gallery === 'rigs') {
     for (const b of Object.values(HUMANOID_BUILDS)) await tryAdd(() => makeRigItem('humanoid', { build: b }));
     for (const s of scaledRigs) await tryAdd(() => makeRigItem('humanoid', s));
     for (const m of Object.values(MOUNT_KINDS)) await tryAdd(() => makeRigItem('mounted', { mount: m, riderBuild: 'normal' }));
@@ -514,7 +547,9 @@ function buildPanel() {
     s.onchange = () => onchange(s.value); l.appendChild(s); panel.appendChild(l);
   };
   const go = (k, v) => { const u = new URLSearchParams(location.search); if (v === '' || v == null) u.delete(k); else u.set(k, v); location.search = u.toString(); };
-  const goMode = (k, v) => { const u = new URLSearchParams(location.search); for (const x of ['unit', 'building', 'prop', 'item', 'rig', 'gallery']) u.delete(x); u.set(k, v); location.search = u.toString(); };
+  const goMode = (k, v) => { const u = new URLSearchParams(location.search); for (const x of ['unit', 'building', 'prop', 'item', 'rig', 'gallery', 'external']) u.delete(x); u.set(k, v); location.search = u.toString(); };
+  sel('external', ['', 'orc'], P('external') || '', (v) => (v ? goMode('external', v) : go('external', '')));
+  if (extClips.length) sel('clip', extClips, P('clip', '2H_Melee_Idle'), (v) => go('clip', v));
   sel('gallery', ['', 'units', 'buildings', 'props', 'rigs', 'items'], P('gallery') || '', (v) => (v ? goMode('gallery', v) : go('gallery', '')));
   sel('unit', ['', ...unitIds], P('unit') || '', (v) => v && goMode('unit', v));
   sel('building', ['', ...buildingIds], P('building') || '', (v) => v && goMode('building', v));
@@ -555,6 +590,6 @@ function tick() {
 }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
-buildPanel();
 await settle(build);
+buildPanel();
 tick();
