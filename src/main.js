@@ -1,5 +1,5 @@
 // Entry point: title menu -> load assets -> start the game.
-import { loadAssets, assetStatus } from './game/assets.js';
+import { loadAssets, assetStatus, setupModels, savedModelSource, reportGlbFallbacks } from './game/assets.js';
 import { loadArt, getArt } from './game/art.js';
 import { Overlay } from './game/overlay.js';
 import { Game } from './game/game.js';
@@ -23,6 +23,11 @@ const loading = document.getElementById('loading');
 async function begin(cfg) {
   loading.style.display = 'flex';
   await loadAssets();
+  const qm = q.get('models');
+  const src = qm === 'procedural' || qm === 'glb' ? qm : savedModelSource();
+  const progress = (t) => { loading.textContent = t; };
+  progress('Raising the banners...');
+  await setupModels(src, progress);
   await loadArt();
   const mods = q.get('vfx') === '0' ? {} : { vfx: await optional(vfxGlob, './vfx/index.js', 'vfx') };
   if (q.get('postfx') !== '0') mods.postfx = await optional(fxGlob, './art/postfx.js', 'postfx');
@@ -43,6 +48,7 @@ async function begin(cfg) {
   if (secs > 0) game.fastForward(secs);
   document.getElementById('hud').style.display = '';
   loading.style.display = 'none';
+  reportGlbFallbacks();
   game.start();
   if (!window.__gameReady) { /* set by the loop after the first frames */ }
 }

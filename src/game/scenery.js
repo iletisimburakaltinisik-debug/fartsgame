@@ -153,6 +153,7 @@ export function createTerrain(scene, map, T, fog, art) {
   return mesh;
 }
 
+const TILE = 14;
 // Instanced forest / rocks. Each variant's template model is flattened into
 // one InstancedMesh per sub-mesh, so a thousand trees cost a handful of draws.
 export class StaticProps {
@@ -174,11 +175,18 @@ export class StaticProps {
       tpl.traverse((o) => { if (o.isMesh) meshes.push(o); });
       // leaf-like (green) sub-meshes get a per-instance tint from TERRAIN.treeLeaf
       const leaf = kind === 'tree' ? (getArt()?.TERRAIN?.treeLeaf || null) : null;
-      const LEAF_VALUE = 0.62;   // jewel-green canopy: max channel 0.62 instead of neon 1.0 (tune 0.55-0.7)
+      const LEAF_VALUE = 0.62, GLB_LIFT = 0.4, GLB_BLEND = 0.55;   // jewel-green canopy: max channel 0.62 instead of neon 1.0 (tune 0.55-0.7)
       const leafCols = leaf ? leaf.map((c) => { const k = new THREE.Color(c); const m = Math.max(k.r, k.g, k.b) || 1; return k.multiplyScalar(LEAF_VALUE / m); }) : null;
+      const isGlb = !!tpl.userData.glb;
+      const glbTint = new THREE.Color(), lift = (t, a, bl) => Math.min(5, Math.pow(Math.max(0.05, t * GLB_LIFT * (bl > 0.8 ? 1.7 : 1)) / a, bl));
+      // spatial tiles: each tile gets its own InstancedMeshes with a real bounding sphere, so off-screen forest is frustum-culled
+      const tiles = new Map();
+      for (const it of list) { const key = Math.floor(it.x / TILE) + ',' + Math.floor(it.z / TILE); if (!tiles.has(key)) tiles.set(key, []); tiles.get(key).push(it); }
+      for (const tl of tiles.values()) {
+      const tileInsts = [];
       const insts = meshes.map((m) => {
-        const inst = new THREE.InstancedMesh(m.geometry, this.world.fog?.enabled ? this.world.fog.applyTo(m.material.clone()) : m.material, list.length);
-        inst.castShadow = true; inst.receiveShadow = false; inst.frustumCulled = false;
+        const inst = new THREE.InstancedMesh(m.geometry, this.world.fog?.enabled ? this.world.fog.applyTo(m.material.clone()) : m.material, tl.length);
+        inst.castShadow = true; inst.receiveShadow = false; inst.frustumCulled = false;   // enabled per tile below
         // leaf sub-meshes: modeler flag (userData.leaf), or fallback when the material/vertex colour is green
         // (the leaf material is white, so the green test also averages the vertex colours)
         const mc = m.material.color, vc = m.geometry.attributes.color;
@@ -187,26 +195,38 @@ export class StaticProps {
         const isGreen = (r, g, b) => g > r * 1.05 && g >= b;
         const greenMat = !!(mc && isGreen(mc.r, mc.g, mc.b)) || (vc && isGreen(vr, vg, vb));
         inst.userData.tint = !!(leafCols && (m.userData.leaf || greenMat));
+        if (vc && vc.count) inst.userData.avg = [Math.max(vr / vc.count, 0.01), Math.max(vg / vc.count, 0.01), Math.max(vb / vc.count, 0.01)];
         if (inst.userData.tint) {   // leaves: big flat clumps, no fur-like texture detail
           if (inst.material === m.material) inst.material = m.material.clone();
           const lm = inst.material; lm.map = null; lm.normalMap = null; lm.bumpMap = null; lm.roughnessMap = null; if ('roughness' in lm) lm.roughness = 0.8; lm.needsUpdate = true;
         }
-        this.scene.add(inst);
+        this.scene.add(inst); tileInsts.push(inst);
         return { inst, local: m.matrixWorld.clone() };
       });
       const m4 = new THREE.Matrix4();
-      list.forEach((it, k) => {
+      tl.forEach((it, k) => {
         const s = 0.85 + ((it.seed || k) % 7) * 0.05, ry = ((it.seed || k) * 2.399) % (Math.PI * 2);
         dummy.position.set(it.x, this.world.heightAt(it.x, it.z), it.z); dummy.rotation.set(0, ry, 0); dummy.scale.set(s, s * (0.9 + ((it.seed || 0) % 5) * 0.04), s); dummy.updateMatrix();
         for (const { inst, local } of insts) { m4.multiplyMatrices(dummy.matrix, local); inst.setMatrixAt(k, m4); }
         if (leafCols) {
           const base = leafCols[(it.seed || k) % leafCols.length], j = 0.92 + (((it.seed || k) * 7) % 17) / 100;
           tint.copy(base).multiplyScalar(j);
-          for (const { inst } of insts) if (inst.userData.tint) inst.setColorAt(k, tint);
+          for (const { inst } of insts) {
+            if (!inst.userData.tint) continue;
+            if (isGlb && inst.userData.avg) {
+              // GLB canopies carry baked (dark, linear) leaf colour: lift it towards the palette colour instead of multiplying it down
+              const a = inst.userData.avg;
+              const bl = Math.max(a[0], a[1], a[2]) < 0.15 ? 0.92 : GLB_BLEND;   // dark conifers get lifted almost fully, bright broadleaf only nudged
+              glbTint.setRGB(lift(base.r, a[0], bl), lift(base.g, a[1], bl), lift(base.b, a[2], bl)).multiplyScalar(j);
+              inst.setColorAt(k, glbTint);
+            } else inst.setColorAt(k, tint);
+          }
         }
         it.instIdx = k; it.instGroup = insts;
       });
       for (const { inst } of insts) { inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true; }
+      for (const inst of tileInsts) { inst.frustumCulled = true; inst.computeBoundingSphere(); }
+      }
     });
   }
   remove(t) {

@@ -20,6 +20,7 @@ let NEXT_ID = 1;
 
 import { LATE } from './arena/data.js';
 const PROJ_SND = { fireball: 'explosion', spirit: 'cast', shadow: 'shadow' };
+const GLB_VISUAL_SCALE = { undead_rider: 0.75 };
 export class World {
   constructor(scene, opts) {
     this.scene = scene; this.opts = opts;
@@ -84,7 +85,7 @@ export class World {
     for (const r of m.rocks) this.grid.occupy(r.i, r.j, 1, 1, { kind: 'rock' });
     for (const mm of m.mines) {
       const mine = { kind: 'mine', gx: mm.gx, gz: mm.gz, w: 3, d: 3, x: mm.gx + 1.5, z: mm.gz + 1.5, amount: MINE_GOLD, dead: false };
-      mine.mesh = makePropVisual('goldmine', 1); mine.gy = this.heightAt(mine.x, mine.z); mine.mesh.position.set(mine.x, mine.gy, mine.z); this.scene.add(mine.mesh);
+      mine.mesh = makePropVisual('goldmine', 1); mine.gy = this.mineBaseY(mine); mine.mesh.position.set(mine.x, mine.gy, mine.z); this.scene.add(mine.mesh);
       mine.rect = { x0: mine.gx, z0: mine.gz, w: 3, d: 3 };
       this.grid.occupy(mine.gx, mine.gz, 3, 3, mine); this.mines.push(mine);
     }
@@ -137,11 +138,17 @@ export class World {
     this.treeVis?.remove(t); this.mapVersion = (this.mapVersion || 0) + 1;
   }
 
+  // GLB goldmine reaches 2 m below its origin: seat it on the highest terrain under its 3x3 footprint so the buried part never shows
+  mineBaseY(m) { let y = this.heightAt(m.x, m.z); for (let a = -1.5; a <= 1.5; a += 0.75) for (let c = -1.5; c <= 1.5; c += 0.75) y = Math.max(y, this.heightAt(m.x + a, m.z + c)); return y; }
+
   // ---------------- spawning ----------------
   spawnUnit(type, owner, x, z, opts = {}) {
     const def = UNITS[type], p = this.players[owner];
     const vis = makeUnitVisual(type, p.teamColor);
     const model = vis.model;
+    // GLB visual scale (gameplay radius untouched): the grave worm of the Dread Rider is ~4.9 m long
+    const vs = model.root.userData.source === 'glb' ? GLB_VISUAL_SCALE[type] : 0;
+    if (vs) { model.root.scale.setScalar(vs); model.radius = (model.radius || 0.45) * vs; model.height = (model.height || 1.8) * vs; }
     this.scene.add(model.root);
     const u = {
       kind: 'unit', id: NEXT_ID++, type, def, owner, x, z, facing: opts.facing ?? Math.PI, hp: def.hp, maxHp: def.hp,

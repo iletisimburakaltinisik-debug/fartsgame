@@ -1,6 +1,10 @@
 // Title menu, pause menu and victory / defeat screens.
 import { FACTIONS, UNIT_VISUALS } from '../contracts.js';
 import { VOL_LABELS } from './audio.js';
+import { savedModelSource, saveModelSource } from './assets.js';
+
+const modelsSelect = (note) => `<label style="margin-left:18px">Models: <select id="models" style="font:inherit;padding:2px 8px"><option value="glb">Artist (GLB)</option><option value="procedural">Procedural</option></select></label> <small style="color:#9a8a6a">${note}</small>`;
+function bindModels(root, cur) { const m = root.querySelector('#models'); if (!m) return; m.value = cur; m.onchange = () => saveModelSource(m.value); }
 
 const BLURB = {
   human: 'Disciplined knights, longbowmen and battle mages. Sturdy armour and stone keeps.',
@@ -49,8 +53,8 @@ export class Overlay {
       <h3>Enemy Realm</h3><div class="cards">${['human', 'orc', 'undead'].map((f) => card('e', f)).join('')}</div><div class="help" style="columns:1">${ARENA_HELP}</div></div>
       <div id="m-rts"><h3>Your Realm</h3><div class="cards">${['human', 'orc', 'undead'].map((f) => card('p', f)).join('')}</div>
       <h3>Your Enemy</h3><div class="cards">${['human', 'orc', 'undead'].map((f) => card('a', f)).join('')}</div></div>
-      <button class="bigbtn" id="start">Begin the War</button><h3>Sound</h3>${this.volumesHtml()}<div class="help">${HELP}</div></div>`;
-    this.bindVolumes(r);
+      <button class="bigbtn" id="start">Begin the War</button><h3>Graphics</h3><div style="margin:6px 0">${modelsSelect('applies to the next match')}</div><h3>Sound</h3>${this.volumesHtml()}<div class="help">${HELP}</div></div>`;
+    this.bindVolumes(r); bindModels(r, savedModelSource());
     const KEY = { p: 'playerFaction', a: 'aiFaction', h: 'hero', t: 'teams', e: 'enemy' };
     const sync = () => {
       r.querySelectorAll('.fcard').forEach((c) => c.classList.toggle('on', cfg[KEY[c.dataset.k]] === c.dataset.f));
@@ -68,10 +72,10 @@ export class Overlay {
     const r = this.root; r.className = 'show clear';
     r.innerHTML = `<div class="dialog" style="width:520px"><h1 style="font-size:40px">Paused</h1><div class="help" style="columns:1">${HELP}</div>
       <div style="margin:10px 0"><label>Graphics: <select id="gfx" style="font:inherit;padding:2px 8px"><option value="high">High (AO, bloom, large shadow map)</option><option value="medium">Medium (smaller shadow map)</option><option value="low">Low (fastest, shadows stay on)</option></select></label>
-      <label style="margin-left:18px"><input type="checkbox" id="atmo"> Atmosphere (fog, particles)</label></div>
+      <label style="margin-left:18px"><input type="checkbox" id="atmo"> Atmosphere (fog, particles)</label>${modelsSelect('applies from the next match')}</div>
       <h3 style="margin:6px 0 0">Sound</h3>${this.volumesHtml()}
       <button class="bigbtn" id="resume">Resume</button><br><button class="bigbtn" id="quit" style="font-size:16px;padding:5px 20px">Main Menu</button></div>`;
-    this.bindVolumes(r);
+    this.bindVolumes(r); bindModels(r, savedModelSource());
     const gfx = r.querySelector('#gfx'); gfx.value = game?.quality || 'high'; gfx.onchange = () => game?.setQuality(gfx.value);
     const at = r.querySelector('#atmo'); at.checked = game?.atmoOn !== false; at.onchange = () => game?.setAtmosphere(at.checked);
     r.querySelector('#resume').onclick = resume;

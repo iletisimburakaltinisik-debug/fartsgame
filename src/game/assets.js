@@ -17,6 +17,33 @@ export async function loadAssets() {
   if (a) { try { Anim = await a(); assetStatus.anim = 'ok'; } catch (e) { assetStatus.errors.push('anim: ' + e.message); console.warn('[assets] anim unavailable', e); } }
 }
 
+// Model source: 'glb' (the artist's Blender models, default) or 'procedural'. Set once per match before any model is built.
+export const modelInfo = { source: 'procedural', loaded: 0, failed: 0, ms: 0, fallbacks: {} };
+export function savedModelSource() { try { return localStorage.getItem('bannerfall.models') === 'procedural' ? 'procedural' : 'glb'; } catch { return 'glb'; } }
+export function saveModelSource(v) { try { localStorage.setItem('bannerfall.models', v === 'procedural' ? 'procedural' : 'glb'); } catch { /* ignore */ } }
+export async function setupModels(src, onProgress) {
+  modelInfo.source = 'procedural';
+  if (!Models?.setModelSource) return modelInfo;
+  Models.setModelSource(src);
+  if (src !== 'glb') return modelInfo;
+  modelInfo.source = 'glb';
+  try {
+    onProgress?.('Loading artist models...');
+    const t0 = performance.now();
+    const r = await Models.preloadGlbModels();
+    modelInfo.loaded = r?.loaded ?? 0; modelInfo.failed = r?.failed ?? 0; modelInfo.ms = Math.round(performance.now() - t0);
+    onProgress?.(`Artist models ready (${modelInfo.loaded} files, ${modelInfo.ms} ms)`);
+  } catch (e) { console.warn('[assets] GLB preload failed, using procedural models', e); modelInfo.source = 'procedural'; Models.setModelSource('procedural'); }
+  return modelInfo;
+}
+// call after the first models were built: warns once about ids that fell back to procedural
+let warnedFallbacks = false;
+export function reportGlbFallbacks() {
+  if (warnedFallbacks || !Models?.glbFallbacks) return;
+  const f = Models.glbFallbacks(); modelInfo.fallbacks = f;
+  if (Object.keys(f).length) { warnedFallbacks = true; console.warn('[models] GLB fell back to procedural for:', f); }
+}
+
 const matCache = new Map();
 function mat(color) {
   if (!matCache.has(color)) {
