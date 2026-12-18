@@ -28,11 +28,18 @@ export async function setupModels(src, onProgress) {
   if (src !== 'glb') return modelInfo;
   modelInfo.source = 'glb';
   try {
-    onProgress?.('Loading artist models...');
+    onProgress?.('Loading artist models...', 0);
     const t0 = performance.now();
-    const r = await Models.preloadGlbModels();
-    modelInfo.loaded = r?.loaded ?? 0; modelInfo.failed = r?.failed ?? 0; modelInfo.ms = Math.round(performance.now() - t0);
-    onProgress?.(`Artist models ready (${modelInfo.loaded} files, ${modelInfo.ms} ms)`);
+    // one preload per asset kind, in parallel: the loading bar advances as each group finishes (real progress, no fake timer)
+    const kinds = ['unit', 'building', 'prop', 'item', 'arena', 'projectile'];
+    let done = 0, loaded = 0; const failed = {};
+    const part = (filter, label) => Models.preloadGlbModels(filter).then((r) => {
+      loaded += r?.loaded ?? 0; Object.assign(failed, r?.failed || {}); done++;
+      onProgress?.(`Loading models: ${label}`, done / (kinds.length + 1));
+    });
+    await Promise.all([...kinds.map((k) => part((e) => e.kind === k, k + 's')), part((e) => !kinds.includes(e.kind), 'other')]);
+    modelInfo.loaded = loaded; modelInfo.failed = failed; modelInfo.ms = Math.round(performance.now() - t0);
+    onProgress?.(`Artist models ready (${modelInfo.loaded} files, ${modelInfo.ms} ms)`, 1);
   } catch (e) { console.warn('[assets] GLB preload failed, using procedural models', e); modelInfo.source = 'procedural'; Models.setModelSource('procedural'); }
   return modelInfo;
 }

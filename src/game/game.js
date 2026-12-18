@@ -22,7 +22,7 @@ const AO_TEXT_BUG = false;
 
 export class Game {
   constructor(canvas, opts, overlay) {
-    this.canvas = canvas; this.opts = opts; this.physics = null; this.overlay = overlay;
+    this.canvas = canvas; this.opts = opts; this.physics = null; this.overlay = overlay; overlay.game = this; this.postfxOn = true;
     this.me = 0; this.sel = []; this.groups = {}; this.paused = false; this.menuOpen = false; this.speed = opts.speed || 1; this.lastAlert = null; this.alertToggle = false;
     this.sfx = opts.sfx || new Sfx(); this.sfx.attach(this); this.torches = []; this.torchOn = false; this.torchT = 0; this.goldPopT = 0;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -325,7 +325,7 @@ export class Game {
       this.atmoMs += (a1 - a0 - this.atmoMs) * 0.05; this.ambMs += (a2 - a1 - this.ambMs) * 0.05; }
     this.vfx?.update(this.paused ? 0 : dt * this.speed, this.cam.cam);
     if (this.input.ghost && !this.input.ghost.group.visible) this.input.ghost.group.visible = false;
-    if (this.postfx) this.postfx.render(dt); else this.renderer.render(this.scene, this.cam.cam);
+    if (this.postfx && this.postfxOn !== false) this.postfx.render(dt); else this.renderer.render(this.scene, this.cam.cam);
     this.visuals.drawBars(this.barsCtx, this.bars.width, this.bars.height);
     this.sfx.update(dt, this);
     this.hud.update(dt);

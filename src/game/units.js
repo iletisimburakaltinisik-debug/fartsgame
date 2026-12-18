@@ -294,7 +294,7 @@ function gatherStep(w, u, o, dt) {
     const hall = w.nearestDropoff(u);
     if (!hall) { w.setOrder(u, { type: 'idle' }); return; }
     if (approach(w, u, o, hall.rect, hall.x, hall.z, 1.3, dt)) {
-      if (u.carry) { w.players[u.owner][u.carry.type] += u.carry.n; w.emit('income', { owner: u.owner, type: u.carry.type, n: u.carry.n, x: u.x, z: u.z }); u.carry = null; }
+      if (u.carry) { w.players[u.owner][u.carry.type] += u.carry.n; { const st = w.players[u.owner].stats; st.gathered = st.gathered || { gold: 0, lumber: 0 }; st.gathered[u.carry.type] = (st.gathered[u.carry.type] || 0) + u.carry.n; } w.emit('income', { owner: u.owner, type: u.carry.type, n: u.carry.n, x: u.x, z: u.z }); u.carry = null; }
       o.phase = 'goto'; o.retry = 0;
     }
   }

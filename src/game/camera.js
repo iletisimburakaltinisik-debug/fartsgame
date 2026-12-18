@@ -6,7 +6,7 @@ export class RTSCamera {
     this.cam = new THREE.PerspectiveCamera(42, aspect, 1, 800);
     this.tx = W / 2; this.tz = H / 2; this.ty = 0; this.heightAt = () => 0; this.dist = 34; this.distT = 34; this.W = W; this.H = H;
     this.pitch = (55 * Math.PI) / 180;
-    this.keys = new Set(); this.mouse = { x: 0, y: 0, inside: false }; this.edgePan = true;
+    this.keys = new Set(); this.mouse = { x: 0, y: 0, inside: false }; this.edgePan = true; this.edgeSpeed = 1; this.panSpeed = 1;
     this.ray = new THREE.Raycaster(); this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.apply();
   }
@@ -16,19 +16,20 @@ export class RTSCamera {
   zoom(dir) { this.distT = Math.min(62, Math.max(14, this.distT * (dir > 0 ? 1.14 : 1 / 1.14))); }
   panBy(dx, dz) { this.tx += dx; this.tz += dz; this.clamp(); }
   update(dt, panWASD) {
-    let dx = 0, dz = 0;
+    let dx = 0, dz = 0, mul = this.panSpeed;
     const k = this.keys;
     if (k.has('ArrowLeft') || (panWASD('A') && k.has('a'))) dx -= 1;
     if (k.has('ArrowRight') || (panWASD('D') && k.has('d'))) dx += 1;
     if (k.has('ArrowUp') || (panWASD('W') && k.has('w'))) dz -= 1;
     if (k.has('ArrowDown') || (panWASD('S') && k.has('s'))) dz += 1;
     const m = this.mouse;
-    if (this.edgePan && m.inside) {
+    if (!dx && !dz && this.edgePan && m.inside) {   // edge scrolling has its own speed multiplier (Settings > Gameplay)
       const e = 8;
       if (m.x < e) dx -= 1; if (m.x > innerWidth - e) dx += 1; if (m.y < e) dz -= 1; if (m.y > innerHeight - e && m.y < innerHeight) dz += 1;
+      mul *= this.edgeSpeed;
     }
     if (dx || dz) {
-      const l = Math.hypot(dx, dz), sp = this.dist * 0.95 * 1.6;   // feel pass: 1.6x pan speed
+      const l = Math.hypot(dx, dz), sp = this.dist * 0.95 * 1.6 * mul;   // feel pass: 1.6x pan speed
       this.tx += (dx / l) * sp * dt; this.tz += (dz / l) * sp * dt; this.clamp();
     }
     if (Math.abs(this.distT - this.dist) > 0.01) this.dist += (this.distT - this.dist) * Math.min(1, dt * 16); else this.dist = this.distT;

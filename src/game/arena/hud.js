@@ -18,7 +18,7 @@ export class ArenaHUD {
     document.body.classList.add('arena');
     // top bar: resources of the RTS are replaced by gold / level / score
     for (const id of ['r-lumber', 'r-supply']) $(id).parentElement.style.display = 'none';
-    $('r-gold').parentElement.title = 'Gold';
+    $('r-gold').parentElement.dataset.tip = 'Gold|Earned from last hits, kills and passive income. Spend it at the shop (B).';
     this.elGold = $('r-gold'); this.elFaction = $('r-faction'); this.elClock = $('r-clock');
     const stats = document.createElement('div'); stats.className = 'res'; stats.id = 'a-stats'; stats.style.gap = '18px';
     this.el.top.insertBefore(stats, this.el.top.querySelector('.spacer')); this.elStats = stats;
