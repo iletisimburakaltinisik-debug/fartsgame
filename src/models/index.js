@@ -16,6 +16,8 @@ import { buildArena } from './arena.js';
 import { auraDisc } from './units/parts.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { setDetail } from './units/sculpt.js';
+import { makeUnitRig } from './unitrig.js';
+import * as GLB from './glb.js';
 
 const UNIT_BUILDERS = { ...HUMAN_UNITS, ...ORC_UNITS, ...UNDEAD_UNITS, ...NEUTRAL_UNITS };
 
@@ -25,9 +27,6 @@ const FALLBACK_STRIDE = {
   'humanoid:normal': 1.68, 'humanoid:bulky': 1.72, 'humanoid:thin': 1.66,
   'mounted:horse': 5.9, 'mounted:wolf': 4.25,
 };
-
-// Art bible heights for non-hero orcs (the stocky bulky rig defaults to 1.8 m).
-const ORC_HEIGHT = { orc_worker: 1.7, orc_thrower: 1.85, orc_brute: 2.0, orc_shaman: 2.0 };
 
 function strideFor(rig, v) {
   try {
@@ -43,18 +42,7 @@ function buildTemplate(unitTypeId, teamColor) {
   const v = UNIT_VISUALS[unitTypeId];
   const fn = UNIT_BUILDERS[unitTypeId];
   if (!v || !fn) throw new Error(`buildUnitModel: unknown unit "${unitTypeId}"`);
-  const opts = { build: v.build };
-  if (ORC_HEIGHT[unitTypeId]) opts.height = ORC_HEIGHT[unitTypeId];
-  if (v.heightScale) {
-    const base = typeof RIG.baseHeight === 'function' ? RIG.baseHeight(v.build) : 1.8;
-    opts.height = base * v.heightScale;
-  }
-  const rig = v.rig === 'mounted'
-    ? createRig('mounted', {
-      mount: v.mount, riderBuild: v.riderBuild,
-      ...(unitTypeId === 'undead_rider' ? { riderHeight: RIG.baseHeight(v.riderBuild) * 1.1 } : {}),
-    })
-    : createRig('humanoid', opts);
+  const rig = makeUnitRig(unitTypeId);
   const extra = fn(rig, v.faction === 'neutral' ? null : teamColor) || {};
   const root = new THREE.Group();
   root.name = unitTypeId;
@@ -102,6 +90,31 @@ function attachLodApi(model) {
   model.lodLevel = 'near';
 }
 
+// ---- GLB source: the user's Blender models bound to OUR rig (see glb.js) ----------------------------------
+function buildGlbTemplate(unitTypeId, teamColor) {
+  const v = UNIT_VISUALS[unitTypeId];
+  const g = GLB.fillRigFromGlb(unitTypeId, teamColor);
+  const { rig } = g;
+  const root = new THREE.Group();
+  root.name = unitTypeId;
+  root.add(rig.root);
+  if (g.aura) root.add(g.aura);
+  const model = {
+    root, rig, unitTypeId, attackStyle: v.attackStyle,
+    height: g.extra.height ?? rig.dims.height,
+    radius: g.extra.radius ?? Math.max(0.4, (rig.dims.shoulderWidth || 0.8) * 0.6),
+    strideSpeed: strideFor(rig, v),
+  };
+  if (g.extra.projectileBone) model.projectileBone = g.extra.projectileBone;
+  else if (v.projectile) model.projectileBone = 'hand_R';
+  root.userData.unitTypeId = unitTypeId;
+  root.userData.source = 'glb';
+  root.userData.glbStats = g.stats;
+  if (g.farGroup.children.length) { root.add(g.farGroup); model.lod = { far: g.farGroup }; attachLodApi(model); }
+  root.traverse((o) => { if (o.geometry) o.geometry.userData.shared = true; });
+  return model;
+}
+
 const TEMPLATES = new Map();
 function instantiate(t) {
   const root = cloneSkinned(t.root);
@@ -120,28 +133,78 @@ function instantiate(t) {
   return model;
 }
 
-/** Cached per (unit type, team colour): the first call builds a template, every call returns a cheap skeleton clone. */
-export function buildUnitModel(unitTypeId, teamColor = 0x2a6fdb) {
-  const key = `${unitTypeId}|${teamColor}`;
-  let t = TEMPLATES.get(key);
-  if (!t) { t = buildTemplate(unitTypeId, teamColor); TEMPLATES.set(key, t); }
-  return instantiate(t);
+// ---- model source toggle ---------------------------------------------------------------------------------
+// 'procedural' (default) = the code-built models in this folder; 'glb' = the Blender GLBs in assets/models.
+// With 'glb', every builder falls back PER ID to procedural when the GLB is not preloaded or fails to build
+// (reason kept in glbFallbacks()). Every builder also accepts { source } in its last argument to force one.
+let SOURCE = 'procedural';
+const FALLBACKS = {};
+export function setModelSource(source) {
+  if (source !== 'glb' && source !== 'procedural') throw new Error(`setModelSource: "${source}" (use 'glb' or 'procedural')`);
+  SOURCE = source;
+}
+export function getModelSource() { return SOURCE; }
+/** { 'kind:id': reason } for every id that fell back to procedural while the source was 'glb'. */
+export function glbFallbacks() { return { ...FALLBACKS }; }
+/** Fetch + parse the GLBs (async, call once at start-up after setModelSource('glb')). Resolves { loaded, failed, ms }. */
+export function preloadGlbModels(filter) { return GLB.preloadGlbModels(filter); }
+export { loadGlbModel, glbStatus, glbStats, loadGlbManifest } from './glb.js';
+
+const useGlb = (o, kind, id) => {
+  if ((o?.source ?? SOURCE) !== 'glb') return false;
+  if (GLB.isGlbReady(kind, id)) return true;
+  FALLBACKS[`${kind}:${id}`] = GLB.glbStatus().failed[`${kind}:${id}`] || 'not preloaded or not in manifest';
+  return false;
+};
+function tryGlb(kind, id, fn) {
+  try { return fn(); } catch (e) { FALLBACKS[`${kind}:${id}`] = String(e && e.message || e); console.warn(`[models] GLB ${kind}:${id} failed, using procedural:`, e); return null; }
 }
 
-export function buildBuildingModel(buildingTypeId, teamColor = 0x2a6fdb) {
+/** Cached per (unit type, team colour): the first call builds a template, every call returns a cheap skeleton clone. */
+export function buildUnitModel(unitTypeId, teamColor = 0x2a6fdb, opts) {
+  const glb = useGlb(opts, 'unit', unitTypeId);
+  const key = `${glb ? 'glb:' : ''}${unitTypeId}|${teamColor}`;
+  let t = TEMPLATES.get(key);
+  if (!t && glb) { t = tryGlb('unit', unitTypeId, () => buildGlbTemplate(unitTypeId, teamColor)); if (t) TEMPLATES.set(key, t); }
+  if (!t) {
+    const pk = `${unitTypeId}|${teamColor}`;
+    t = TEMPLATES.get(pk);
+    if (!t) { t = buildTemplate(unitTypeId, teamColor); TEMPLATES.set(pk, t); }
+  }
+  return instantiate(t);
+}
+GLB.setGlbUnitBuilder((id, tc) => buildUnitModel(id, tc, { source: 'glb' }));
+
+export function buildBuildingModel(buildingTypeId, teamColor = 0x2a6fdb, opts) {
   const v = BUILDING_VISUALS[buildingTypeId];
   if (!v) throw new Error(`buildBuildingModel: unknown building "${buildingTypeId}"`);
+  if (useGlb(opts, 'building', buildingTypeId)) {
+    const m = tryGlb('building', buildingTypeId, () => GLB.buildGlbStatic('building', buildingTypeId, { teamColor }));
+    if (m) return m;
+  }
   return buildBuilding(buildingTypeId, teamColor, v);
 }
 
 /** Ground pickup for an ITEM_VISUALS id (~0.5 m, sits on y = 0). */
-export function buildItemModel(itemId) { return buildItem(itemId); }
+export function buildItemModel(itemId, opts) {
+  if (useGlb(opts, 'item', itemId)) { const m = tryGlb('item', itemId, () => GLB.buildGlbStatic('item', itemId)); if (m) return m; }
+  return buildItem(itemId);
+}
 /** Arena landmarks: human_core | orc_core | undead_core | fountain | shop. userData.update(dt) animates, setProgress(t) grows/collapses. */
-export function buildArenaModel(id, teamColor = 0x2a6fdb) { return buildArena(id, teamColor); }
+export function buildArenaModel(id, teamColor = 0x2a6fdb, opts) {
+  if (useGlb(opts, 'arena', id)) { const m = tryGlb('arena', id, () => GLB.buildGlbStatic('arena', id, { teamColor })); if (m) return m; }
+  return buildArena(id, teamColor);
+}
 /** Small cloth pouch with a rarity-coloured tie (ground marker for gold stacks). */
 export function buildLootBag(rarity = 'common') { return buildLoot(rarity); }
-export function buildPropModel(propId, seed = 0) { return buildProp(propId, seed); }
-export function buildProjectileModel(kind) { return buildProjectile(kind); }
+export function buildPropModel(propId, seed = 0, opts) {
+  if (useGlb(opts, 'prop', propId)) { const m = tryGlb('prop', propId, () => GLB.buildGlbStatic('prop', propId, { seed })); if (m) return m; }
+  return buildProp(propId, seed);
+}
+export function buildProjectileModel(kind, opts) {
+  if (useGlb(opts, 'projectile', kind)) { const m = tryGlb('projectile', kind, () => GLB.buildGlbStatic('projectile', kind)); if (m) return m; }
+  return buildProjectile(kind);
+}
 
 /** Frees only non-shared geometry/materials (cached ones carry userData.shared). */
 export function disposeModel(object3D) {

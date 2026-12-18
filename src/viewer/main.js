@@ -1,7 +1,7 @@
 // Asset viewer (rigger). Works even when src/models or src/anim are missing/broken.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { UNIT_VISUALS, BUILDING_VISUALS, PROP_VISUALS, ITEM_VISUALS, TEAM_COLORS, HUMANOID_BUILDS, MOUNT_KINDS } from '../contracts.js';
+import { UNIT_VISUALS, BUILDING_VISUALS, ARENA_VISUALS, PROP_VISUALS, ITEM_VISUALS, ITEM_VISUALS_P8, TEAM_COLORS, HUMANOID_BUILDS, MOUNT_KINDS } from '../contracts.js';
 import { createRig, createSkeletonHelper, baseHeight, skinGeometry, createTestBodyGeometry, solveTwoBoneIK, getSkinSegments } from '../rig/index.js';
 
 const q = new URLSearchParams(location.search);
@@ -21,6 +21,17 @@ try { anim = await import(/* @vite-ignore */ new URL('../anim/index.js', import.
 // src/art is optional (art director). Missing -> default lights and the old team colours.
 try { art = await import(/* @vite-ignore */ new URL('../art/index.js', import.meta.url).href); }
 catch (e) { console.info('[viewer] src/art not loaded, using default lights:', e && e.message); }
+// ?source=glb shows the user's Blender GLBs (bound to our rig) instead of the procedural models; &compare=1 shows both
+// side by side (procedural on the left / back row, GLB on the right / front row); &only=a,b filters unit ids.
+const SRC = P('source') === 'glb' ? 'glb' : 'procedural';
+const CMP = P('compare') === '1';
+const SRCS = CMP ? ['procedural', 'glb'] : [SRC];
+const ONLY = P('only') ? P('only').split(',') : null;
+window.__glbLoad = null;
+if ((SRC === 'glb' || CMP) && models?.preloadGlbModels) {
+  try { window.__glbLoad = await models.preloadGlbModels(); if (Object.keys(window.__glbLoad.failed).length) showError('glb', JSON.stringify(window.__glbLoad.failed)); }
+  catch (e) { showError('glb preload', e); }
+}
 const TEAM = (art && Array.isArray(art.TEAM_COLORS_VIVID) && art.TEAM_COLORS_VIVID.length) ? art.TEAM_COLORS_VIVID : TEAM_COLORS;
 
 // ---------------------------------------------------------------- scene
@@ -304,10 +315,10 @@ async function makeRigItem(type, opts, label) {
 // Neutral creeps have no team colour (null -> FACTIONS.neutral palette inside the models).
 function colorFor(id) { return UNIT_VISUALS[id]?.faction === 'neutral' ? null : teamColor; }
 
-async function makeUnitItem(id) {
+async function makeUnitItem(id, src = SRC) {
   if (!models) throw new Error('src/models not loaded');
-  const m = models.buildUnitModel(id, colorFor(id));
-  const it = { obj: m.root, height: m.height || m.rig.dims.height, width: m.rig.type === 'mounted' ? 2.4 : 1.4, rig: m.rig, model: m, label: id };
+  const m = models.buildUnitModel(id, colorFor(id), { source: src });
+  const it = { obj: m.root, height: m.height || m.rig.dims.height, width: m.rig.type === 'mounted' ? 2.4 : 1.4, rig: m.rig, model: m, label: CMP ? `${id} [${src === 'glb' ? 'GLB' : 'proc'}]` : (src === 'glb' ? `${id} [GLB]` : id), src };
   await setupAnim(it, m, m.rig);
   if (showSkel) scene.add(createSkeletonHelper(m.rig));
   if (showSkin) applySkinDebug(m.root, m.rig);
@@ -316,12 +327,12 @@ async function makeUnitItem(id) {
 }
 
 // Items need models.buildItemModel (modeler). Missing -> throws, shown in the error box.
-async function makeItemItem(id) {
+async function makeItemItem(id, src = SRC) {
   if (!models) throw new Error('src/models not loaded');
   if (typeof models.buildItemModel !== 'function') throw new Error('src/models/index.js has no buildItemModel yet');
-  const o = models.buildItemModel(id);
+  const o = models.buildItemModel(id, { source: src });
   o.traverse((c) => { if (c.isMesh) c.castShadow = true; });
-  return { obj: o, height: 0.6, width: 0.6, label: id };
+  return { obj: o, height: 0.6, width: 0.6, label: tag(id, src), update: o.userData?.update };
 }
 
 // ---- External (KayKit-derived) characters: ?external=orc[&clip=Walking_A][&only=orc|barbarian]
@@ -377,10 +388,13 @@ async function setupAnim(it, model, rig) {
   } catch (e) { showError('anim', e); }
 }
 
+function tag(id, src) { return CMP || src === 'glb' ? `${id} [${src === 'glb' ? 'GLB' : 'proc'}]` : id; }
+
 function layout(list, spacing) {
   const n = list.length;
   list.forEach((it, i) => {
-    it.obj.position.x = (i - (n - 1) / 2) * spacing;
+    // side camera looks along X, so a compare pair is spread along Z instead
+    if (P('cam') === 'side') it.obj.position.z = (i - (n - 1) / 2) * spacing; else it.obj.position.x = (i - (n - 1) / 2) * spacing;
     scene.add(it.obj);
     addLabel(it.label, it.obj, it.height + 0.25);
   });
@@ -389,7 +403,8 @@ function addAllShadows(o) { o.traverse((c) => { if (c.isMesh) c.castShadow = tru
 
 // ---------------------------------------------------------------- build
 const unitIds = Object.keys(UNIT_VISUALS), buildingIds = Object.keys(BUILDING_VISUALS), propIds = Object.keys(PROP_VISUALS);
-const itemIds = Object.keys(ITEM_VISUALS);
+const itemIds = [...Object.keys(ITEM_VISUALS), ...Object.keys(ITEM_VISUALS_P8 || {})];
+const arenaIds = Object.keys(ARENA_VISUALS);
 // Humanoid rig variants that heroes/creeps use: distinct (build, heightScale) pairs from UNIT_VISUALS.
 const scaledRigs = [...new Map(Object.values(UNIT_VISUALS).filter((v) => v.rig === 'humanoid' && v.heightScale)
   .map((v) => [`${v.build}x${v.heightScale}`, { build: v.build, heightScale: v.heightScale }])).values()];
@@ -409,10 +424,25 @@ async function build() {
     for (const m of Object.values(MOUNT_KINDS)) await tryAdd(() => makeRigItem('mounted', { mount: m, riderBuild: 'normal' }));
     spacing = 3;
   } else if (gallery === 'units') {
-    // all units: 3 factions + heroes + neutral creeps, two rows
-    for (const id of unitIds) await tryAdd(() => makeUnitItem(id));
+    // all units: 3 factions + heroes + neutral creeps, two rows (compare: procedural row behind, GLB row in front)
+    const ids = ONLY ? unitIds.filter((u) => ONLY.includes(u)) : unitIds;
+    spacing = CMP ? 3.6 : 3.2;
+    if (CMP) {
+      // pairs side by side: procedural on the left, GLB on the right of each unit
+      for (const id of ids) for (const src of SRCS) await tryAdd(() => makeUnitItem(id, src));
+      const n = ids.length, pair = 4.6;
+      list.forEach((it, i) => {
+        const u = Math.floor(i / 2), side = i % 2;
+        it.obj.position.set((u - (n - 1) / 2) * pair + (side ? 1.1 : -1.1) * (it.rig?.type === 'mounted' ? 1.15 : 1), 0, 0);
+        scene.add(it.obj);
+        addLabel(it.label, it.obj, it.height + 0.25 + (side ? 0.45 : 0));
+      });
+      current = list;
+      frame(list, n * pair + 1);
+      return;
+    }
+    for (const id of ids) await tryAdd(() => makeUnitItem(id));
     const perRow = Math.ceil(list.length / 2);
-    spacing = 3.2;
     const rowGap = 3.4;
     list.forEach((it, i) => {
       const r = Math.floor(i / perRow), c = i % perRow;
@@ -428,47 +458,89 @@ async function build() {
   } else if (gallery === 'items') {
     if (!models || typeof models.buildItemModel !== 'function') {
       showError('items', 'src/models/index.js has no buildItemModel yet (modeler), so the item gallery is empty');
+    } else if (CMP) {
+      for (const src of SRCS) for (const id of itemIds) await tryAdd(() => makeItemItem(id, src));
+      const n = itemIds.length;
+      list.forEach((it, i) => { const r = Math.floor(i / n), c = i % n; it.obj.position.set((c - (n - 1) / 2) * 1.6, 0, (r - 0.5) * 1.8); scene.add(it.obj); addLabel(it.label, it.obj, 1.0); });
+      current = list; frame(list, n * 1.6 + 1); return;
     } else for (const id of itemIds) await tryAdd(() => makeItemItem(id));
     spacing = 1.6;
-  } else if (gallery === 'buildings') {
+  } else if (gallery === 'buildings' || gallery === 'arena') {
+    const isArena = gallery === 'arena';
     if (!models) showError('buildings', 'src/models not loaded');
-    for (const id of buildingIds) await tryAdd(async () => {
-      const o = models.buildBuildingModel(id, teamColor);
-      o.traverse((c) => { if (c.isMesh) c.castShadow = true; });
-      const fp = BUILDING_VISUALS[id].footprint;
-      return { obj: o, height: o.userData?.height || 4, width: fp[0], label: id, fp };
+    const table = isArena ? ARENA_VISUALS : BUILDING_VISUALS;
+    const ids = (ONLY ? Object.keys(table).filter((u) => ONLY.includes(u)) : Object.keys(table));
+    const rows = [];
+    for (const src of SRCS) {
+      const row = [];
+      for (const id of ids) await tryAdd(async () => {
+        const o = isArena ? models.buildArenaModel(id, teamColor, { source: src }) : models.buildBuildingModel(id, teamColor, { source: src });
+        o.traverse((c) => { if (c.isMesh) c.castShadow = true; });
+        const fp = table[id].footprint;
+        const it = { obj: o, height: o.userData?.height || 4, width: fp[0], label: tag(id, src), fp, update: o.userData?.update ? (dt) => o.userData.update(dt) : null };
+        row.push(it); list.push(it); return null;
+      });
+      rows.push(row);
+    }
+    let total = 0;
+    rows.forEach((row, r) => {
+      let x = 0;
+      for (const it of row) { x += it.fp[0] / 2; it.obj.position.set(x, 0, (r - (rows.length - 1) / 2) * (isArena ? 10 : 8.5)); x += it.fp[0] / 2 + 1; }
+      total = Math.max(total, x);
+      row.forEach((it) => { it.obj.position.x -= x / 2; scene.add(it.obj); addLabel(it.label, it.obj, it.height + 0.3); });
     });
-    list.sort(() => 0);
-    // row layout by footprint
-    let x = 0;
-    for (const it of list) { x += it.fp[0] / 2; it.obj.position.x = x; x += it.fp[0] / 2 + 1; }
-    const total = x; list.forEach((it) => { it.obj.position.x -= total / 2; scene.add(it.obj); addLabel(it.label, it.obj, it.height + 0.3); });
     current = list; frame(list, total); return;
   } else if (gallery === 'props') {
     if (!models) showError('props', 'src/models not loaded');
     const seeds = [0, 1, 2, 3];
-    for (const id of propIds) for (const s of (id === 'goldmine' ? [0] : seeds)) await tryAdd(async () => {
-      const o = models.buildPropModel(id, s);
-      o.traverse((c) => { if (c.isMesh) c.castShadow = true; });
-      return { obj: o, height: o.userData?.height || 3, width: PROP_VISUALS[id].footprint[0], label: `${id} #${s}` };
-    });
+    const lists = [];
+    for (const src of SRCS) {
+      const row = [];
+      for (const id of propIds) for (const s of (id === 'goldmine' ? [0] : seeds)) await tryAdd(async () => {
+        const o = models.buildPropModel(id, s, { source: src });
+        o.traverse((c) => { if (c.isMesh) c.castShadow = true; });
+        const it = { obj: o, height: o.userData?.height || 3, width: PROP_VISUALS[id].footprint[0], label: tag(`${id} #${s}`, src) };
+        row.push(it); return CMP ? null : it;
+      });
+      lists.push(row);
+    }
+    if (CMP) {
+      lists.forEach((row, r) => row.forEach((it, i) => { it.obj.position.set((i - (row.length - 1) / 2) * 4.2, 0, (r - 0.5) * 6); scene.add(it.obj); addLabel(it.label, it.obj, it.height + 0.3); list.push(it); }));
+      current = list; frame(list, lists[0].length * 4.2); return;
+    }
     spacing = 4;
+  } else if (gallery === 'projectiles') {
+    const kinds = ['arrow', 'spear', 'bone', 'bolt', 'fireball', 'spirit', 'shadow'];
+    for (const src of SRCS) for (const k of kinds) await tryAdd(async () => {
+      const o = models.buildProjectileModel(k, { source: src });
+      o.rotation.y = -Math.PI / 2;   // +Z forward -> show side-on
+      const g = new THREE.Group(); g.add(o); g.position.y = 0.6;
+      return { obj: g, height: 1.2, width: 1.4, label: tag(k, src) };
+    });
+    if (CMP) {
+      const n = kinds.length;
+      list.forEach((it, i) => { const r = Math.floor(i / n), c = i % n; it.obj.position.set((c - (n - 1) / 2) * 1.8, 0.6, (r - 0.5) * 1.6); scene.add(it.obj); addLabel(it.label, it.obj, 0.8); });
+      current = list; frame(list, n * 1.8); return;
+    }
+    spacing = 1.8;
   } else if (P('item')) {
-    await tryAdd(() => makeItemItem(P('item')));
+    for (const src of SRCS) await tryAdd(() => makeItemItem(P('item'), src));
   } else if (P('unit')) {
-    await tryAdd(() => makeUnitItem(P('unit')));
-  } else if (P('building')) {
-    await tryAdd(async () => {
-      const o = models.buildBuildingModel(P('building'), teamColor);
+    for (const src of SRCS) await tryAdd(() => makeUnitItem(P('unit'), src));
+  } else if (P('building') || P('arena')) {
+    const aid = P('arena');
+    for (const src of SRCS) await tryAdd(async () => {
+      const o = aid ? models.buildArenaModel(aid, teamColor, { source: src }) : models.buildBuildingModel(P('building'), teamColor, { source: src });
       o.traverse((c) => { if (c.isMesh) c.castShadow = true; });
       if (P('progress') && o.userData.setProgress) o.userData.setProgress(parseFloat(P('progress')));
-      return { obj: o, height: o.userData?.height || 4, width: BUILDING_VISUALS[P('building')]?.footprint?.[0] || 4, label: P('building') };
+      const id = aid || P('building');
+      return { obj: o, height: o.userData?.height || 4, width: (aid ? ARENA_VISUALS : BUILDING_VISUALS)[id]?.footprint?.[0] || 4, label: tag(id, src), update: o.userData?.update ? (dt) => o.userData.update(dt) : null };
     });
   } else if (P('prop')) {
-    await tryAdd(async () => {
-      const o = models.buildPropModel(P('prop'), parseInt(P('seed', '0')) || 0);
+    for (const src of SRCS) await tryAdd(async () => {
+      const o = models.buildPropModel(P('prop'), parseInt(P('seed', '0')) || 0, { source: src });
       o.traverse((c) => { if (c.isMesh) c.castShadow = true; });
-      return { obj: o, height: o.userData?.height || 3, width: PROP_VISUALS[P('prop')]?.footprint?.[0] || 2, label: P('prop') };
+      return { obj: o, height: o.userData?.height || 3, width: PROP_VISUALS[P('prop')]?.footprint?.[0] || 2, label: tag(P('prop'), src) };
     });
   } else if (P('rig') === 'mounted') {
     await tryAdd(() => makeRigItem('mounted', { mount: P('mount', 'horse'), riderBuild: P('riderBuild', 'normal') }));
@@ -547,12 +619,15 @@ function buildPanel() {
     s.onchange = () => onchange(s.value); l.appendChild(s); panel.appendChild(l);
   };
   const go = (k, v) => { const u = new URLSearchParams(location.search); if (v === '' || v == null) u.delete(k); else u.set(k, v); location.search = u.toString(); };
-  const goMode = (k, v) => { const u = new URLSearchParams(location.search); for (const x of ['unit', 'building', 'prop', 'item', 'rig', 'gallery', 'external']) u.delete(x); u.set(k, v); location.search = u.toString(); };
+  const goMode = (k, v) => { const u = new URLSearchParams(location.search); for (const x of ['unit', 'building', 'arena', 'prop', 'item', 'rig', 'gallery', 'external']) u.delete(x); u.set(k, v); location.search = u.toString(); };
   sel('external', ['', 'orc'], P('external') || '', (v) => (v ? goMode('external', v) : go('external', '')));
   if (extClips.length) sel('clip', extClips, P('clip', '2H_Melee_Idle'), (v) => go('clip', v));
-  sel('gallery', ['', 'units', 'buildings', 'props', 'rigs', 'items'], P('gallery') || '', (v) => (v ? goMode('gallery', v) : go('gallery', '')));
+  sel('source', ['procedural', 'glb'], SRC, (v) => go('source', v === 'glb' ? 'glb' : ''));
+  sel('compare', ['0', '1'], CMP ? '1' : '0', (v) => go('compare', v === '1' ? '1' : ''));
+  sel('gallery', ['', 'units', 'buildings', 'arena', 'props', 'rigs', 'items', 'projectiles'], P('gallery') || '', (v) => (v ? goMode('gallery', v) : go('gallery', '')));
   sel('unit', ['', ...unitIds], P('unit') || '', (v) => v && goMode('unit', v));
   sel('building', ['', ...buildingIds], P('building') || '', (v) => v && goMode('building', v));
+  sel('arena', ['', ...arenaIds], P('arena') || '', (v) => v && goMode('arena', v));
   sel('prop', ['', ...propIds], P('prop') || '', (v) => v && goMode('prop', v));
   sel('item', ['', ...itemIds], P('item') || '', (v) => v && goMode('item', v));
   sel('anim', ['', 'idle', 'walk', 'run', 'attack', 'work', 'die', 'levelup'], animName || '', (v) => go('anim', v));
@@ -592,4 +667,5 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 
 await settle(build);
 buildPanel();
+if (P('panel') === '0') document.getElementById('panel').style.display = 'none';
 tick();
