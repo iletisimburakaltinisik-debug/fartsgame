@@ -1,0 +1,609 @@
+{
+ "v": 1,
+ "entries": [
+  {
+   "kind": "arena",
+   "id": "fountain",
+   "file": "arenas/fountain.glb",
+   "tris": 3100,
+   "v": 1797584005
+  },
+  {
+   "kind": "arena",
+   "id": "human_core",
+   "file": "arenas/human_core.glb",
+   "tris": 3736,
+   "v": 1797584004
+  },
+  {
+   "kind": "arena",
+   "id": "orc_core",
+   "file": "arenas/orc_core.glb",
+   "tris": 8816,
+   "v": 1797584004
+  },
+  {
+   "kind": "arena",
+   "id": "shop",
+   "file": "arenas/shop.glb",
+   "tris": 3568,
+   "v": 1797584146,
+   "footprint": [
+    3,
+    3
+   ]
+  },
+  {
+   "kind": "arena",
+   "id": "undead_core",
+   "file": "arenas/undead_core.glb",
+   "tris": 6228,
+   "v": 1797584005
+  },
+  {
+   "kind": "building",
+   "id": "human_barracks",
+   "file": "buildings/human_barracks.glb",
+   "tris": 4712,
+   "v": 1797583998
+  },
+  {
+   "kind": "building",
+   "id": "human_farm",
+   "file": "buildings/human_farm.glb",
+   "tris": 4632,
+   "v": 1797584062
+  },
+  {
+   "kind": "building",
+   "id": "human_hall",
+   "file": "buildings/human_hall.glb",
+   "tris": 14000,
+   "v": 1797583997
+  },
+  {
+   "kind": "building",
+   "id": "human_sanctum",
+   "file": "buildings/human_sanctum.glb",
+   "tris": 5944,
+   "v": 1797583999
+  },
+  {
+   "kind": "building",
+   "id": "human_tower",
+   "file": "buildings/human_tower.glb",
+   "tris": 3588,
+   "v": 1797583999
+  },
+  {
+   "kind": "building",
+   "id": "orc_barracks",
+   "file": "buildings/orc_barracks.glb",
+   "tris": 5482,
+   "v": 1797584000
+  },
+  {
+   "kind": "building",
+   "id": "orc_farm",
+   "file": "buildings/orc_farm.glb",
+   "tris": 2898,
+   "v": 1797584147
+  },
+  {
+   "kind": "building",
+   "id": "orc_hall",
+   "file": "buildings/orc_hall.glb",
+   "tris": 4760,
+   "v": 1797583999
+  },
+  {
+   "kind": "building",
+   "id": "orc_spiritlodge",
+   "file": "buildings/orc_spiritlodge.glb",
+   "tris": 4048,
+   "v": 1797584001
+  },
+  {
+   "kind": "building",
+   "id": "orc_tower",
+   "file": "buildings/orc_tower.glb",
+   "tris": 2568,
+   "v": 1797584001
+  },
+  {
+   "kind": "building",
+   "id": "undead_altar",
+   "file": "buildings/undead_altar.glb",
+   "tris": 11308,
+   "v": 1797584003
+  },
+  {
+   "kind": "building",
+   "id": "undead_barracks",
+   "file": "buildings/undead_barracks.glb",
+   "tris": 6752,
+   "v": 1797584002
+  },
+  {
+   "kind": "building",
+   "id": "undead_farm",
+   "file": "buildings/undead_farm.glb",
+   "tris": 5188,
+   "v": 1797584061
+  },
+  {
+   "kind": "building",
+   "id": "undead_hall",
+   "file": "buildings/undead_hall.glb",
+   "tris": 5608,
+   "v": 1797584001
+  },
+  {
+   "kind": "building",
+   "id": "undead_tower",
+   "file": "buildings/undead_tower.glb",
+   "tris": 988,
+   "v": 1797584003
+  },
+  {
+   "kind": "item",
+   "id": "amulet_ward",
+   "file": "items/amulet_ward.glb",
+   "tris": 444,
+   "v": 1797584008
+  },
+  {
+   "kind": "item",
+   "id": "blade_ember",
+   "file": "items/blade_ember.glb",
+   "tris": 360,
+   "v": 1797584009
+  },
+  {
+   "kind": "item",
+   "id": "boots_haste",
+   "file": "items/boots_haste.glb",
+   "tris": 1800,
+   "v": 1797584008
+  },
+  {
+   "kind": "item",
+   "id": "charm_bloodroot",
+   "file": "items/charm_bloodroot.glb",
+   "tris": 436,
+   "v": 1797584009
+  },
+  {
+   "kind": "item",
+   "id": "cloak_dusk",
+   "file": "items/cloak_dusk.glb",
+   "tris": 748,
+   "v": 1797584009
+  },
+  {
+   "kind": "item",
+   "id": "crown_dawn",
+   "file": "items/crown_dawn.glb",
+   "tris": 788,
+   "v": 1797584010
+  },
+  {
+   "kind": "item",
+   "id": "gauntlets_ogre",
+   "file": "items/gauntlets_ogre.glb",
+   "tris": 1798,
+   "v": 1797584009
+  },
+  {
+   "kind": "item",
+   "id": "lantern_moon",
+   "file": "items/lantern_moon.glb",
+   "tris": 336,
+   "v": 1797584099
+  },
+  {
+   "kind": "item",
+   "id": "orb_storm",
+   "file": "items/orb_storm.glb",
+   "tris": 616,
+   "v": 1797584145
+  },
+  {
+   "kind": "item",
+   "id": "potion_heal",
+   "file": "items/potion_heal.glb",
+   "tris": 548,
+   "v": 1797584145
+  },
+  {
+   "kind": "item",
+   "id": "potion_mana",
+   "file": "items/potion_mana.glb",
+   "tris": 548,
+   "v": 1797584145
+  },
+  {
+   "kind": "item",
+   "id": "ring_might",
+   "file": "items/ring_might.glb",
+   "tris": 616,
+   "v": 1797584008
+  },
+  {
+   "kind": "item",
+   "id": "scroll_return",
+   "file": "items/scroll_return.glb",
+   "tris": 384,
+   "v": 1797584009
+  },
+  {
+   "kind": "item",
+   "id": "shield_oak",
+   "file": "items/shield_oak.glb",
+   "tris": 408,
+   "v": 1797584009
+  },
+  {
+   "kind": "item",
+   "id": "staff_sapphire",
+   "file": "items/staff_sapphire.glb",
+   "tris": 242,
+   "v": 1797584009
+  },
+  {
+   "kind": "item",
+   "id": "tome_wisdom",
+   "file": "items/tome_wisdom.glb",
+   "tris": 760,
+   "v": 1797584009
+  },
+  {
+   "kind": "projectile",
+   "id": "arrow",
+   "file": "projectiles/arrow.glb",
+   "tris": 180,
+   "v": 1797584007
+  },
+  {
+   "kind": "projectile",
+   "id": "bolt",
+   "file": "projectiles/bolt.glb",
+   "tris": 376,
+   "v": 1797584008
+  },
+  {
+   "kind": "projectile",
+   "id": "bone",
+   "file": "projectiles/bone.glb",
+   "tris": 442,
+   "v": 1797584007
+  },
+  {
+   "kind": "projectile",
+   "id": "fireball",
+   "file": "projectiles/fireball.glb",
+   "tris": 576,
+   "v": 1797584008
+  },
+  {
+   "kind": "projectile",
+   "id": "shadow",
+   "file": "projectiles/shadow.glb",
+   "tris": 798,
+   "v": 1797584008
+  },
+  {
+   "kind": "projectile",
+   "id": "spear",
+   "file": "projectiles/spear.glb",
+   "tris": 140,
+   "v": 1797584007
+  },
+  {
+   "kind": "projectile",
+   "id": "spirit",
+   "file": "projectiles/spirit.glb",
+   "tris": 528,
+   "v": 1797584008
+  },
+  {
+   "kind": "prop",
+   "id": "goldmine",
+   "file": "props/goldmine.glb",
+   "tris": 9000,
+   "v": 1797584147,
+   "footprint": [
+    3,
+    3
+   ]
+  },
+  {
+   "kind": "prop",
+   "id": "rock",
+   "file": "props/rock_0.glb",
+   "tris": 288,
+   "v": 1797584146,
+   "variant": 0,
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "prop",
+   "id": "rock",
+   "file": "props/rock_1.glb",
+   "tris": 408,
+   "v": 1797584146,
+   "variant": 1,
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "prop",
+   "id": "rock",
+   "file": "props/rock_2.glb",
+   "tris": 528,
+   "v": 1797584146,
+   "variant": 2,
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "prop",
+   "id": "rock",
+   "file": "props/rock_3.glb",
+   "tris": 288,
+   "v": 1797584146,
+   "variant": 3,
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "prop",
+   "id": "tree",
+   "file": "props/tree_0.glb",
+   "tris": 336,
+   "v": 1797584006,
+   "variant": 0,
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "prop",
+   "id": "tree",
+   "file": "props/tree_1.glb",
+   "tris": 396,
+   "v": 1797584006,
+   "variant": 1,
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "prop",
+   "id": "tree",
+   "file": "props/tree_2.glb",
+   "tris": 2600,
+   "v": 1797584006,
+   "variant": 2,
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "prop",
+   "id": "tree",
+   "file": "props/tree_3.glb",
+   "tris": 2600,
+   "v": 1797584006,
+   "variant": 3,
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "prop",
+   "id": "tree",
+   "file": "props/tree_4.glb",
+   "tris": 336,
+   "v": 1797584006,
+   "variant": 4,
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "prop",
+   "id": "tree",
+   "file": "props/tree_5.glb",
+   "tris": 2600,
+   "v": 1797584006,
+   "variant": 5,
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "unit",
+   "id": "human_archer",
+   "file": "units/human_archer.glb",
+   "tris": 10972,
+   "v": 1797583400
+  },
+  {
+   "kind": "unit",
+   "id": "human_hero",
+   "file": "units/human_hero.glb",
+   "tris": 12964,
+   "v": 1797583408,
+   "aura": {
+    "color": 16764992,
+    "radius": 1.1
+   }
+  },
+  {
+   "kind": "unit",
+   "id": "human_knight",
+   "file": "units/human_knight.glb",
+   "tris": 15014,
+   "v": 1797583405,
+   "radius": 0.9
+  },
+  {
+   "kind": "unit",
+   "id": "human_mage",
+   "file": "units/human_mage.glb",
+   "tris": 10960,
+   "v": 1797583402
+  },
+  {
+   "kind": "unit",
+   "id": "human_swordsman",
+   "file": "units/human_swordsman.glb",
+   "tris": 10964,
+   "v": 1797583398
+  },
+  {
+   "kind": "unit",
+   "id": "human_worker",
+   "file": "units/human_worker.glb",
+   "tris": 10972,
+   "v": 1797583396
+  },
+  {
+   "kind": "unit",
+   "id": "neutral_bandit",
+   "file": "units/neutral_bandit.glb",
+   "tris": 10974,
+   "v": 1797583432
+  },
+  {
+   "kind": "unit",
+   "id": "neutral_golem",
+   "file": "units/neutral_golem.glb",
+   "tris": 10998,
+   "v": 1797584161
+  },
+  {
+   "kind": "unit",
+   "id": "neutral_ogre",
+   "file": "units/neutral_ogre.glb",
+   "tris": 10986,
+   "v": 1797583434
+  },
+  {
+   "kind": "unit",
+   "id": "orc_brute",
+   "file": "units/orc_brute.glb",
+   "tris": 10970,
+   "v": 1797583411
+  },
+  {
+   "kind": "unit",
+   "id": "orc_hero",
+   "file": "units/orc_hero.glb",
+   "tris": 12960,
+   "v": 1797583421,
+   "height": 2.2356,
+   "aura": {
+    "color": 4573439,
+    "radius": 1.1
+   }
+  },
+  {
+   "kind": "unit",
+   "id": "orc_shaman",
+   "file": "units/orc_shaman.glb",
+   "tris": 10970,
+   "v": 1797583415,
+   "projectileBone": "hand_R",
+   "height": 2.6
+  },
+  {
+   "kind": "unit",
+   "id": "orc_thrower",
+   "file": "units/orc_thrower.glb",
+   "tris": 10966,
+   "v": 1797583413,
+   "projectileBone": "hand_R"
+  },
+  {
+   "kind": "unit",
+   "id": "orc_wolfrider",
+   "file": "units/orc_wolfrider.glb",
+   "tris": 14943,
+   "v": 1797583418,
+   "projectileBone": "rider_hand_R",
+   "radius": 0.85
+  },
+  {
+   "kind": "unit",
+   "id": "orc_worker",
+   "file": "units/orc_worker.glb",
+   "tris": 10986,
+   "v": 1797583409
+  },
+  {
+   "kind": "unit",
+   "id": "undead_archer",
+   "file": "units/undead_archer.glb",
+   "tris": 10988,
+   "v": 1797583425
+  },
+  {
+   "kind": "unit",
+   "id": "undead_hero",
+   "file": "units/undead_hero.glb",
+   "tris": 12988,
+   "v": 1797583430,
+   "aura": {
+    "color": 6160296,
+    "radius": 1.1
+   }
+  },
+  {
+   "kind": "unit",
+   "id": "undead_necromancer",
+   "file": "units/undead_necromancer.glb",
+   "tris": 10984,
+   "v": 1797583426,
+   "projectileBone": "hand_R"
+  },
+  {
+   "kind": "unit",
+   "id": "undead_rider",
+   "file": "units/undead_rider.glb",
+   "tris": 14969,
+   "v": 1797584853,
+   "radius": 0.9
+  },
+  {
+   "kind": "unit",
+   "id": "undead_skeleton",
+   "file": "units/undead_skeleton.glb",
+   "tris": 11018,
+   "v": 1797583423
+  },
+  {
+   "kind": "unit",
+   "id": "undead_worker",
+   "file": "units/undead_worker.glb",
+   "tris": 10982,
+   "v": 1797583422
+  }
+ ]
+}
