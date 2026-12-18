@@ -1,5 +1,6 @@
 // Scene dressing: lights, terrain mesh and instanced static props (trees, rocks).
 import * as THREE from 'three';
+import { simplifyGeometry } from './lod.js';
 import { makePropVisual } from './assets.js';
 import { getArt } from './art.js';
 
@@ -158,7 +159,7 @@ const TILE = 14;
 // one InstancedMesh per sub-mesh, so a thousand trees cost a handful of draws.
 export class StaticProps {
   constructor(scene, world) {
-    this.scene = scene; this.world = world; this.groups = new Map(); // key -> {meshes:[{inst, count}], ...}
+    this.scene = scene; this.world = world; this.groups = new Map(); this.tiles = []; this.farCache = new Map(); this.lodOn = true; // key -> {meshes:[{inst, count}], ...}
     this.build('tree', world.treeList, 6, (t) => t.variant);
     this.build('rock', world.rocks.map((r) => ({ x: r.i + 0.5, z: r.j + 0.5, seed: r.seed, variant: r.seed % 3, rock: true })), 3, (t) => t.variant);
     world.treeVis = this;
@@ -226,12 +227,36 @@ export class StaticProps {
       });
       for (const { inst } of insts) { inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true; }
       for (const inst of tileInsts) { inst.frustumCulled = true; inst.computeBoundingSphere(); }
+      if (kind === 'tree') {   // far LOD twin (clustered, ~10 % of the triangles, no shadow casting); toggled per tile by distance in update()
+        const far = [];
+        for (const e of insts) {
+          const src = e.inst, tc = src.geometry.index ? src.geometry.index.count / 3 : src.geometry.attributes.position.count / 3;
+          let fg = this.farCache.get(src.geometry.uuid);
+          if (!fg) { fg = simplifyGeometry(src.geometry, Math.max(40, Math.round(tc * 0.1))); this.farCache.set(src.geometry.uuid, fg); }
+          const f = new THREE.InstancedMesh(fg, src.material, tl.length);
+          f.instanceMatrix.array.set(src.instanceMatrix.array); if (src.instanceColor) { f.instanceColor = src.instanceColor.clone(); }
+          f.castShadow = false; f.receiveShadow = false; f.visible = false; f.computeBoundingSphere(); this.scene.add(f); far.push(f); e.far = f;
+        }
+        let cx = 0, cz = 0; for (const it of tl) { cx += it.x; cz += it.z; }
+        this.tiles.push({ x: cx / tl.length, z: cz / tl.length, near: tileInsts, far, isFar: false });
+      }
       }
     });
   }
   remove(t) {
     if (!t.instGroup) return;
     const z = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (const { inst } of t.instGroup) { inst.setMatrixAt(t.instIdx, z); inst.instanceMatrix.needsUpdate = true; }
+    for (const { inst, far } of t.instGroup) { inst.setMatrixAt(t.instIdx, z); inst.instanceMatrix.needsUpdate = true; if (far) { far.setMatrixAt(t.instIdx, z); far.instanceMatrix.needsUpdate = true; } }
+  }
+  /** swap tiles beyond `r` metres of (x, z) to the far LOD (camera target distance); returns triangle-free stats for the debug overlay */
+  update(x, z, r) {
+    const hyst = 3;
+    for (const t of this.tiles) {
+      const d = Math.hypot(t.x - x, t.z - z), far = this.lodOn && (t.isFar ? d > r - hyst : d > r + hyst);
+      if (far === t.isFar) continue;
+      t.isFar = far;
+      for (const m of t.near) m.visible = !far;
+      for (const m of t.far) m.visible = far;
+    }
   }
 }

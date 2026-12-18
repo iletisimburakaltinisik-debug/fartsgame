@@ -23,7 +23,7 @@ const AO_TEXT_BUG = false;
 export class Game {
   constructor(canvas, opts, overlay) {
     this.canvas = canvas; this.opts = opts; this.physics = null; this.overlay = overlay;
-    this.me = 0; this.sel = []; this.groups = {}; this.paused = false; this.menuOpen = false; this.speed = opts.speed || 1;
+    this.me = 0; this.sel = []; this.groups = {}; this.paused = false; this.menuOpen = false; this.speed = opts.speed || 1; this.lastAlert = null; this.alertToggle = false;
     this.sfx = opts.sfx || new Sfx(); this.sfx.attach(this); this.torches = []; this.torchOn = false; this.torchT = 0; this.goldPopT = 0;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -87,7 +87,7 @@ export class Game {
     this.world.on((t, d) => this.onWorld(t, d));
     this.jumpToBase();
     if (this.arena) this.selectHero(false);
-    if (opts.cam) { this.camLock = false; this.cam.jump(opts.cam[0], opts.cam[1] - 4); if (opts.cam[2]) this.cam.dist = opts.cam[2]; }
+    if (opts.cam) { this.camLock = false; this.cam.jump(opts.cam[0], opts.cam[1] - 4); if (opts.cam[2]) this.cam.dist = this.cam.distT = opts.cam[2]; }
     if (opts.physics) { try { this.physics = this.world.physics = new Physics(this.world); } catch (e) { console.warn('[physics] disabled', e); this.physics = null; } }
     this.fog.settle();
     this.last = performance.now();
@@ -193,7 +193,7 @@ export class Game {
     else if (type === 'sound') { if ((d.owner === undefined || d.owner === this.me) && !(this.arena && (d.name === 'victory' || d.name === 'defeat')) && Math.hypot(d.x - this.cam.tx, d.z - this.cam.tz) < 110) this.sfx.onSound(d, this); }
     else if (type === 'income') { if (d.owner === this.me && d.type === 'gold' && this.world.fx.on && this.world.textFxSafe && this.world.time - this.goldPopT > 0.35 && this.nearCamera(d.x, d.z)) { this.goldPopT = this.world.time; const gy = this.world.heightAt(d.x, d.z); this.world.fx.sp('gold_pop', { position: { x: d.x, y: gy + 1.6, z: d.z }, amount: d.n, groundY: gy }); } }
     else if (type === 'arena') this.onArena(d);
-    else if (type === 'underattack' && d.owner === this.me && !this.arena) { this.hud.toast('Your forces are under attack!', true); this.sfx.play('alert'); this.minimap.ping(d.x, d.z); }
+    else if (type === 'underattack' && d.owner === this.me && !this.arena) { this.lastAlert = { x: d.x, z: d.z, t: this.world.time };  this.hud.toast('Your forces are under attack!', true); this.sfx.play('alert'); this.minimap.ping(d.x, d.z); }
     else if (type === 'built') { /* hud refresh */ this.hud.refreshCard(true); }
     else if (type === 'trained' && d.b.owner === this.me) { this.sfx.play('train'); this.hud.refreshCard(true); }
     else if (type === 'gameover') {
@@ -217,6 +217,19 @@ export class Game {
   nearCamera(x, z) { return Math.hypot(x - this.cam.tx, z - this.cam.tz) < 45; }
 
   msg(t) { this.hud.toast(t); }
+  /** Space: the last alert (if any, within 40 s), pressing again returns to the base */
+  jumpToAlert() {
+    const a = this.lastAlert;
+    if (!this.arena && a && !this.alertToggle && this.world.time - a.t < 60) { this.cam.jump(a.x, a.z); this.alertToggle = true; return; }
+    this.alertToggle = false; this.jumpToBase();
+  }
+  /** period key / HUD button: select the next idle worker and centre on it */
+  selectIdleWorker() {
+    const l = this.world.idleWorkers(this.me);
+    if (!l.length) { this.msg('No idle workers'); return; }
+    this.idleIdx = ((this.idleIdx ?? -1) + 1) % l.length;
+    const u = l[this.idleIdx]; this.setSel([u]); this.cam.jump(u.x, u.z);
+  }
   jumpToBase() {
     if (this.arena) { const u = this.arena.playerUnit(); if (u) { this.cam.jump(u.x, u.z); return; } }
     const b = this.world.buildings.find((b) => b.owner === this.me && !b.dead && b.def.dropoff) || this.world.buildings.find((b) => b.owner === this.me && !b.dead);
@@ -298,6 +311,8 @@ export class Game {
     if (!this.stage) { this.sun.position.set(t.tx + 22, t.ty + 42, t.tz + 14); this.sun.target.position.set(t.tx, t.ty, t.tz); }
     const sc = Math.min(48, 20 + t.dist * 0.6); const c = this.sun.shadow.camera;
     if (c.right !== sc) { c.left = -sc; c.right = sc; c.top = sc; c.bottom = -sc; c.updateProjectionMatrix(); }
+    this.lodT = (this.lodT || 0) - dt;
+    if (this.lodT <= 0) { this.lodT = 0.2; this.props.update(t.tx, t.tz, this.opts.lod === false ? 1e9 : 14 + t.dist * 0.35); }   // far LOD (clustered trees) beyond ~40 m of the camera target
     this.fog.update(this.paused ? 0 : dt);
     this.visuals.update(this.paused ? 0 : dt);
     this.physics?.update(this.paused ? 0 : dt * this.speed);

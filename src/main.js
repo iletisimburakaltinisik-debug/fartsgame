@@ -14,6 +14,7 @@ async function optional(glob, key, name) {
   try { return await f(); } catch (e) { console.warn(`[${name}] unavailable`, e); return null; }
 }
 let savedAtmo = true; try { savedAtmo = localStorage.getItem('bannerfall.atmo') !== '0'; } catch { /* ignore */ }
+let savedSpeed = 1.25; try { const v = +localStorage.getItem('bannerfall.speed'); if ([1, 1.25, 1.5].includes(v)) savedSpeed = v; } catch { /* ignore */ }
 let savedQ = 'high'; try { savedQ = localStorage.getItem('bannerfall.gfx') || 'high'; } catch { /* ignore */ }
 const overlay = new Overlay();
 const sfx = new Sfx();   // procedural audio engine (src/audio); the AudioContext starts on the first pointer / key input
@@ -37,7 +38,7 @@ async function begin(cfg) {
   const arena = cfg.mode === 'arena' ? { hero: cfg.hero, size: Math.max(1, Math.min(3, +String(cfg.teams || '1v1')[0] || 1)), enemy: cfg.enemy, aivsai: q.get('aivsai') === '1' } : null;
   const opts = {
     arena, playerFaction: cfg.playerFaction, aiFaction: cfg.aiFaction,
-    seed: +(q.get('seed') || 1), aivsai: q.get('aivsai') === '1', speed: +(q.get('speed') || 1), fog: q.get('fog') !== '0', physics, mods, quality: ['high', 'medium', 'low'].includes(q.get('quality')) ? q.get('quality') : savedQ,
+    seed: +(q.get('seed') || 1), aivsai: q.get('aivsai') === '1', speed: q.get('speed') ? +q.get('speed') || 1 : savedSpeed,   // ?speed= overrides the saved menu option (Normal 1 / Fast 1.25 / Faster 1.5) fog: q.get('fog') !== '0', physics, mods, lod: q.get('lod') !== '0', quality: ['high', 'medium', 'low'].includes(q.get('quality')) ? q.get('quality') : savedQ,
     atmo: q.get('atmo') ? q.get('atmo') !== '0' : savedAtmo, ambient: q.get('ambient') !== '0', grade: q.get('grade') || null,
     sfx, time: q.get('time') !== null && q.get('time') !== '' ? +q.get('time') : 0.3, daySpeed: q.get('daySpeed') !== null ? +q.get('daySpeed') : 1,
     cam: q.get('cam') ? q.get('cam').split(',').map(Number) : null,

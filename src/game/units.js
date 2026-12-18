@@ -10,20 +10,40 @@ export function face(u, x, z, dt) {
   const want = Math.atan2(x - u.x, z - u.z);
   let d = want - u.facing;
   while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-  // angular velocity with limited angular acceleration (no snapping)
-  const maxT = u.def?.turn ?? 9, tv = u.turnVel || 0;
-  const wantRate = Math.max(-maxT, Math.min(maxT, d * 9));
-  const dv = 48 * dt;
+  // feel pass: ~745 deg/s, essentially direct (angular accel 400 rad/s^2), no slow arcs
+  const maxT = u.def?.turn ?? 13, tv = u.turnVel || 0;
+  const wantRate = Math.max(-maxT, Math.min(maxT, d * 24));
+  const dv = 400 * dt;
   u.turnVel = tv + Math.max(-dv, Math.min(dv, wantRate - tv));
   let step = u.turnVel * dt;
   if (Math.abs(step) >= Math.abs(d)) { step = d; u.turnVel = 0; }
   u.facing += step;
 }
 
-const ACCEL = 9, DECEL = 12;   // m/s^2 (steering: ramp up to speed, brake into the last waypoint)
+const ACCEL = 24, DECEL = 56;   // m/s^2: full speed in ~0.15 s, crisp stops (steering ramp, brake into the last waypoint)
+const START_V = 1.5;           // m/s kick on the very first step of a move: motion starts the same frame
+
+// Move toward the goal in a straight line while the A* result is still pending (orders never visibly wait).
+function straightStep(w, u, dt) {
+  const gl = u.goal; if (!gl) return 'wait';
+  const dx = gl.x - u.x, dz = gl.z - u.z, d = Math.hypot(dx, dz);
+  if (d < 0.2) return 'wait';
+  let speed = u.speedCap ? Math.min(u.speedCap, u.def.speed) : u.def.speed;
+  if (u.slowT > 0) speed *= u.slowF || 0.6;
+  const v0 = u.vel || 0;
+  u.vel = Math.min(speed, Math.max(v0, START_V) + ACCEL * dt);
+  const step = Math.min(u.vel * dt, Math.max(0, d - (gl.rect ? 0 : 0.1)));
+  const nx = u.x + (dx / d) * step, nz = u.z + (dz / d) * step;
+  const g = w.grid;
+  // only walk into cells that are walkable AND not a dead-end wall: stay put otherwise (the path arrives within a frame or two)
+  if (g.walkableAt(nx, nz)) { u.x = nx; u.z = nz; }
+  face(u, gl.x, gl.z, dt);
+  u.moving = true;
+  return 'wait';
+}
 
 function stepMove(w, u, dt) {
-  if (u.pathReq) return 'wait';
+  if (u.pathReq && !u.path) return straightStep(w, u, dt);   // path still queued: head for the goal right away, refine after
   if (u.pathFail) { u.pathFail = false; return 'fail'; }
   if (!u.path) return 'arrived';
   let wp = u.path[u.pi];
@@ -38,12 +58,12 @@ function stepMove(w, u, dt) {
   if (u.slowT > 0) speed *= u.slowF || 0.6;       // arena slows (Blood Roar, Grave Chill)
   // acceleration / deceleration; slow down while the body is still turning towards the waypoint
   let vt = speed;
-  if (last) vt = Math.min(vt, Math.max(0.9, Math.sqrt(2 * DECEL * d)));
+  if (last) vt = Math.min(vt, Math.max(1.2, Math.sqrt(2 * DECEL * d)));
   let ae = Math.abs(Math.atan2(dx, dz) - u.facing); if (ae > Math.PI) ae = Math.PI * 2 - ae;
-  vt *= Math.max(0.3, 1 - Math.max(0, ae - 0.35) / 2.2);
+  vt *= Math.max(0.55, 1 - Math.max(0, ae - 0.6) / 3);
   const v0 = u.vel || 0;
   u.vel = v0 < vt ? Math.min(vt, v0 + ACCEL * dt) : Math.max(vt, v0 - DECEL * dt);
-  if (u.vel < 0.5 && vt >= 0.5) u.vel = Math.min(vt, 0.5);
+  if (u.vel < START_V && vt >= START_V) u.vel = START_V;   // instant kick-off
   const step = Math.min(u.vel * dt, d);
   const ox = u.x, oz = u.z;
   const nx = u.x + (dx / d) * step, nz = u.z + (dz / d) * step;
@@ -68,7 +88,9 @@ function stepMove(w, u, dt) {
 function startSwing(w, u, target, spellOrder) {
   const dur = spellOrder ? 1.1 : u.def.cooldown / (1 + (u.auraAS || 0) + (u.xAS || 0) + (u.buffAS || 0));
   const hit = u.animator?.hitTime ? u.animator.hitTime('attack') : 0.5;
-  u.atk = { t: 0, dur, hitAt: Math.max(0.05, hit * dur), fired: false, target, spell: spellOrder || null };
+  // feel pass: short wind-up (<= 0.25 s); the attack clip is played faster so its damage frame lands exactly at hitAt
+  const hitAt = Math.max(0.05, Math.min(hit * dur, spellOrder ? 0.35 : 0.25));
+  u.atk = { t: 0, dur, hitAt, animDur: Math.min(dur, hitAt / Math.max(0.15, hit)), fired: false, target, spell: spellOrder || null };
   u.atkSerial++;
 }
 
@@ -126,7 +148,7 @@ export function updateUnit(w, u, dt) {
   if (u.summonLife) { u.summonLife -= dt; if (u.summonLife <= 0) { if (w.fx.on) w.fx.at('death_soul', u.x, u.z, { color: 0x7dffb0, scale: 0.8 }); else w.fx.burst(u.x, u.gy + 1, u.z, { color: 0x66ffaa, count: 14, speed: 1.5, life: 0.7, up: 2, gravity: 1 }); w.kill(u, null); return; } }
   if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + MANA_REGEN * dt);
   if (u.spellCd > 0) u.spellCd -= dt;
-  if (u.moving) { /* velocity kept from last step */ } else if (u.vel) u.vel = Math.max(0, u.vel - DECEL * 1.5 * dt);
+  if (u.moving) { /* velocity kept from last step */ } else if (u.vel) u.vel = Math.max(0, u.vel - DECEL * 2 * dt);
   u.moving = false; u.working = false;
   if (u.isHero && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + dt + (u.itemRegen || 0) * dt);
   if (u.auraRegen && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + u.auraRegen * dt);
@@ -158,12 +180,22 @@ export function updateUnit(w, u, dt) {
       if (!u.def.worker && !u.atk && !(u.camp && w.campAsleep(u.camp))) {
         u.scanT -= dt;
         if (u.scanT <= 0) {
-          u.scanT = 0.3 + Math.random() * 0.1;
+          u.scanT = 0.15 + Math.random() * 0.05;
           const e = w.findEnemy(u, u.camp ? CREEP_AGGRO : AGGRO_RANGE);
           if (e) w.setOrder(u, { type: 'attack', target: e, auto: true, from: { x: u.x, z: u.z } });
         }
       }
       break;
+    case 'hold': {   // hold position: never walks, fights whatever comes into range
+      u.path = null; u.pathReq = false;
+      if (u.atk) break;
+      const t = o.target;
+      if (t && !t.dead && w.dist(u, t) <= u.def.range + (t.kind === 'building' ? 0.4 : 0.3)) { face(u, t.x, t.z, dt); startSwing(w, u, t, null); break; }
+      o.target = null;
+      u.scanT -= dt;
+      if (u.scanT <= 0 && u.def.damage) { u.scanT = 0.15; const e = w.findEnemy(u, u.def.range + 0.3); if (e && w.dist(u, e) <= u.def.range + 0.3) o.target = e; }
+      break;
+    }
     case 'move': {
       const r = stepMove(w, u, dt);
       if (r === 'arrived' || r === 'fail') w.setOrder(u, { type: 'idle' });
@@ -175,7 +207,7 @@ export function updateUnit(w, u, dt) {
       if (!u.atk) {
         u.scanT -= dt;
         if (u.scanT <= 0) {
-          u.scanT = 0.3 + Math.random() * 0.1;
+          u.scanT = 0.15 + Math.random() * 0.05;
           const e = w.findEnemy(u, u.camp ? CREEP_AGGRO : AGGRO_RANGE);
           if (e) { o.target = e; u.path = null; u.pathReq = false; u.repathT = 0; break; }
         }
@@ -240,7 +272,7 @@ function gatherStep(w, u, o, dt) {
   let res = o.res;
   const type = res.kind === 'tree' ? 'lumber' : 'gold';
   const cfg = GATHER[type];
-  if (o.phase !== 'return' && u.carry && u.carry.n >= cfg.amount) { o.phase = 'return'; u.path = null; u.pathReq = false; o.retry = 0; }
+  if (o.phase !== 'return' && u.carry && u.carry.n >= cfg.amount - 0.01) { o.phase = 'return'; u.path = null; u.pathReq = false; o.retry = 0; }
   if (res.dead && o.phase !== 'return') {
     const nt = res.kind === 'tree' ? w.nearestTree(res.x, res.z, 25) : null;
     if (nt) { o.res = res = nt; o.phase = 'goto'; o.retry = 0; u.path = null; u.pathReq = false; } else { w.setOrder(u, { type: 'idle' }); return; }
@@ -270,7 +302,12 @@ function gatherStep(w, u, o, dt) {
 
 function buildStep(w, u, o, dt) {
   const b = o.b;
-  if (!b || b.dead || b.built) { w.setOrder(u, { type: 'idle' }); return; }
+  if (!b || b.dead || b.built) {
+    const res = u.resume; u.resume = null;
+    w.setOrder(u, { type: 'idle' });   // pops a queued order if any
+    if (u.order.type === 'idle' && res && !res.dead && !u.dead) w.orderGather([u], res);   // back to work after building
+    return;
+  }
   if (approach(w, u, o, b.rect, b.x, b.z, 1.5, dt)) {
     u.working = true; face(u, b.x, b.z, dt);
     if ((u.sndT = (u.sndT || 0) - dt) <= 0) { u.sndT = 0.9 + Math.random() * 0.3; w.emit('sound', { name: 'hammer', x: b.x, z: b.z, owner: u.owner }); }

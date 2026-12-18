@@ -3,6 +3,20 @@ import * as THREE from 'three';
 
 const CAP = 2000;
 
+// Soft round sprite (procedural DataTexture, Node-safe). Without a map, THREE.Points render as flat SQUARE quads: these were the
+// scattered square orange / green particles seen in battle screenshots (burn sparks, stun sparks, summon fade, fallback bursts).
+let spriteTex = null;
+function softSprite() {
+  if (spriteTex) return spriteTex;
+  const N = 32, d = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const r = Math.hypot((x + 0.5) / N * 2 - 1, (y + 0.5) / N * 2 - 1), a = Math.max(0, 1 - r), k = Math.round(255 * a * a * (3 - 2 * a));
+    const i = (y * N + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = k;
+  }
+  spriteTex = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); spriteTex.needsUpdate = true; spriteTex.colorSpace = THREE.SRGBColorSpace;
+  return spriteTex;
+}
+
 export class Effects {
   constructor(scene, heightAt = () => 0) {
     this.scene = scene; this.h = heightAt;
@@ -14,7 +28,7 @@ export class Effects {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
-    const m = new THREE.PointsMaterial({ size: 0.45, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true });
+    const m = new THREE.PointsMaterial({ size: 0.55, map: softSprite(), alphaTest: 0.01, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true });
     this.points = new THREE.Points(g, m); this.points.frustumCulled = false; scene.add(this.points);
     this.items = []; // transient objects {obj, t, life, update(t01), done}
     this.ringGeo = new THREE.RingGeometry(0.85, 1, 40); this.ringGeo.rotateX(-Math.PI / 2);

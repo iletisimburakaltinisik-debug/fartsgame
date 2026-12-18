@@ -18,6 +18,7 @@ export class Input {
     window.addEventListener('mouseup', (e) => this.onUp(e));
     window.addEventListener('mousemove', (e) => this.onMove(e));
     c.addEventListener('contextmenu', (e) => e.preventDefault());
+    c.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
     c.addEventListener('wheel', (e) => { e.preventDefault(); game.cam.zoom(e.deltaY); }, { passive: false });
     document.addEventListener('mouseleave', () => { game.cam.mouse.inside = false; });
     document.addEventListener('mouseenter', () => { game.cam.mouse.inside = true; });
@@ -37,7 +38,7 @@ export class Input {
       if (ray.intersectBox(box, hitV)) { const d = hitV.distanceTo(ray.origin); if (d < bd) { bd = d; best = e; } }
     };
     const fg = g.fog;
-    for (const u of w.units) { if (u.dead || (fg && !fg.unitVisible(u))) continue; const r = Math.max(u.selRadius, 0.5); test(u, u.x - r, u.gy, u.z - r, u.x + r, u.gy + u.height + 0.2, u.z + r); }
+    for (const u of w.units) { if (u.dead || (fg && !fg.unitVisible(u))) continue; const r = Math.max(u.selRadius, 0.5, u.selRZ ? Math.min(u.selRZ, 2.2) : 0); test(u, u.x - r, u.gy, u.z - r, u.x + r, u.gy + u.height + 0.2, u.z + r); }
     for (const it of w.items) if (!fg || fg.vis(it.x, it.z)) test(it, it.x - 0.6, it.gy, it.z - 0.6, it.x + 0.6, it.gy + 1.3, it.z + 0.6);
     for (const b of w.buildings) if (!b.dead && (!fg || fg.buildingKnown(b))) test(b, b.gx, b.gy, b.gz, b.gx + b.w, b.gy + Math.max(2, b.height), b.gz + b.d);
     for (const m of w.mines) if (!m.dead) test(m, m.gx, m.gy, m.gz, m.gx + 3, m.gy + 3, m.gz + 3);
@@ -95,6 +96,10 @@ export class Input {
     const cam = this.g.cam;
     cam.mouse.x = e.clientX; cam.mouse.y = e.clientY; cam.mouse.inside = true;
     if (this.mode?.type === 'build') this.updateGhost(e);
+    if (this.midDrag) {   // middle-button drag pans the camera (ground follows the cursor)
+      const m = this.midDrag, k = cam.dist * 0.0012;
+      cam.panBy(-(e.clientX - m.x) * k, -(e.clientY - m.y) * k * 1.6); m.x = e.clientX; m.y = e.clientY;
+    }
     if (this.drag) {
       const d = this.drag; d.x1 = e.clientX; d.y1 = e.clientY;
       const x0 = Math.min(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
@@ -112,6 +117,7 @@ export class Input {
       this.rightClick(nx, ny, e);
       return;
     }
+    if (e.button === 1) { e.preventDefault(); this.midDrag = { x: e.clientX, y: e.clientY }; return; }
     if (e.button !== 0) return;
     if (this.mode) { this.modeClick(nx, ny, e); return; }
     this.drag = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, moved: false, shift: e.shiftKey };
@@ -119,6 +125,7 @@ export class Input {
 
   onUp(e) {
     const g = this.g;
+    if (e.button === 1) { this.midDrag = null; return; }
     if (e.button !== 0 || !this.drag) return;
     const d = this.drag; this.drag = null; this.selbox.style.display = 'none';
     if (g.paused) return;
@@ -128,7 +135,7 @@ export class Input {
     const now = performance.now();
     if (!ent) { if (!e.shiftKey) g.setSel([]); return; }
     if (ent.kind === 'unit' && ent.owner === g.me) {
-      if (now - this.lastClick.t < 380 && this.lastClick.type === ent.type) { g.setSel(g.onScreenUnits(g.me).filter((u) => u.type === ent.type)); }
+      if (now - this.lastClick.t < 450 && this.lastClick.type === ent.type) { g.setSel(g.onScreenUnits(g.me).filter((u) => u.type === ent.type)); }
       else if (e.shiftKey) g.toggleSel(ent);
       else g.setSel([ent]);
       this.lastClick = { t: now, type: ent.type };
@@ -154,10 +161,10 @@ export class Input {
     const g = this.g, m = this.mode, w = g.world;
     const p = this.groundPoint(nx, ny);
     const own = this.ownUnits();
-    if (m.type === 'move') { w.orderMove(own, p.x, p.z); this.mark(p, 0x40ff60); g.sfx.play('order'); }
+    if (m.type === 'move') { this.issue(own, e.shiftKey, (us) => w.orderMove(us, p.x, p.z)); this.mark(p, 0x40ff60); g.sfx.play('order'); }
     else if (m.type === 'attackmove') {
       const ent = this.pick(nx, ny);
-      if (ent && (ent.kind === 'unit' || ent.kind === 'building') && ent.owner !== g.me) w.orderAttack(own, ent); else w.orderAttackMove(own, p.x, p.z);
+      if (ent && (ent.kind === 'unit' || ent.kind === 'building') && ent.owner !== g.me) this.issue(own, e.shiftKey, (us) => w.orderAttack(us, ent)); else this.issue(own, e.shiftKey, (us) => w.orderAttackMove(us, p.x, p.z));
       this.mark(p, 0xff4040); g.sfx.play('order');
     } else if (m.type === 'build') {
       const gh = this.ghost; if (!gh) return;
@@ -171,7 +178,7 @@ export class Input {
     } else if (m.type === 'abil') {
       g.hud.castAt(m.key, p, this.pick(nx, ny)); this.setMode(null);
     }
-    if (m.type !== 'build' && m.type !== 'spell') this.setMode(null);
+    if (m.type !== 'build' && m.type !== 'spell' && !(e.shiftKey && (m.type === 'move' || m.type === 'attackmove'))) this.setMode(null);
   }
 
   castAt(spellId, nx, ny, p) {
@@ -197,7 +204,14 @@ export class Input {
     this.setMode(null);
   }
 
-  mark(p, color) { const fx = this.g.world.fx; if (fx.on) fx.at('selection_pulse', p.x, p.z, { color, radius: 1.1 }); else fx.ring(p.x, p.z, 1.2, color, 0.45); }
+  /** run an order for `units`: Shift appends to each unit's queue, otherwise the queue is cleared and the order starts this frame */
+  issue(units, shift, fn) {
+    const w = this.g.world;
+    if (shift) w.queueFor(units, (u) => fn([u]));
+    else { w.clearQueue(units); fn(units); }
+  }
+
+  mark(p, color) { this.g.visuals.marker(p.x, p.z, color); }
 
   rightClick(nx, ny, e) {
     const g = this.g, w = g.world;
@@ -205,7 +219,9 @@ export class Input {
     const ent = this.pick(nx, ny);
     const units = this.ownUnits();
     if (units.length) {
-      const kind = w.smartOrder(units, p.x, p.z, ent);
+      let kind;
+      if (e.shiftKey) { kind = 'move'; w.queueFor(units, (u) => w.smartOrder([u], p.x, p.z, ent)); if (ent && ent.owner !== g.me && (ent.kind === 'unit' || ent.kind === 'building')) kind = 'attack'; else if (ent && (ent.kind === 'mine' || ent.kind === 'tree')) kind = 'gather'; }
+      else { w.clearQueue(units); kind = w.smartOrder(units, p.x, p.z, ent); }
       this.mark(p, kind === 'attack' ? 0xff4040 : kind === 'gather' ? 0xffd040 : 0x40ff60);
       g.sfx.play('order');
       return;
@@ -239,7 +255,11 @@ export class Input {
     if (k.startsWith('Arrow') || k === ' ') e.preventDefault();
     if (g.arena && this.arenaKey(e, k)) return;
     if (k === 'Escape') { if (this.mode) this.setMode(null); else if (g.hud?.menu) g.hud.setMenu(null); else g.togglePause(); return; }
-    if (k === ' ') { g.jumpToBase(); return; }
+    if (k === ' ') { g.jumpToAlert(); return; }
+    if (k === 'Home') { g.jumpToBase(); return; }
+    if (k === '.' && !g.arena) { g.selectIdleWorker(); return; }
+    if ((k === 'h' || k === 'H') && !e.ctrlKey && !e.metaKey && !g.arena && g.hud?.menu !== 'build') { const us = this.ownUnits(); if (us.length) { g.world.orderHold(us); g.sfx.play('order'); g.msg('Hold position'); return; } }
+    if ((k === 's' || k === 'S') && !e.ctrlKey && !e.metaKey && !g.arena) { const us = this.ownUnits(); if (us.length && g.sel[0]?.kind === 'unit') { g.world.orderStop(us); g.sfx.play('order'); return; } }
     if (e.altKey && /^Digit[1-6]$/.test(e.code)) {
       const h = g.sel[0];
       if (h?.isHero && h.owner === g.me) { e.preventDefault(); g.hud.slotAction(h, +e.code.slice(5) - 1, false); }

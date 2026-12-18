@@ -23,6 +23,8 @@ export class HUD {
     this.el.sound.textContent = game.sfx.muted ? 'Sound: Off' : 'Sound: On';
     this.el.sound.onclick = () => { const m = game.sfx.toggle(); this.el.sound.textContent = m ? 'Sound: Off' : 'Sound: On'; };
     this.el.menu.onclick = () => game.togglePause();
+    this.el.idle = document.getElementById('btn-idle');
+    if (this.el.idle) this.el.idle.onclick = () => game.selectIdleWorker();
     this.el.card.addEventListener('mouseleave', () => { this.el.tip.style.display = 'none'; });
     this.el.info.addEventListener('click', (e) => {
       const q = e.target.closest('[data-q]'), s = e.target.closest('[data-s]');
@@ -99,6 +101,7 @@ export class HUD {
       orderBtn(0, 'Move', 'M', 'Move', 'Move to a location. Then left-click the ground.', () => g.input.setMode({ type: 'move' }));
       orderBtn(1, 'Stop', 'S', 'Stop', 'Halt all orders.', () => { w.orderStop(units); g.sfx.play('order'); });
       orderBtn(2, 'Attack', 'A', 'Attack', 'Attack-move: fight anything met on the way. Then left-click.', () => g.input.setMode({ type: 'attackmove' }));
+      orderBtn(6, 'Hold', 'H', 'Hold position', 'Stand still and fight only what comes into range.', () => { w.orderHold(units); g.sfx.play('order'); });
       if (units.some((u) => u.def.worker)) {
         slots[3] = { label: 'Build', glyph: 'Bd', key: 'B', enabled: true, color: '#a08850', tip: { title: 'Build structure (B)', lines: ['Opens the construction menu.'] }, run: () => this.setMenu('build') };
         const wk = units.filter((u) => u.def.worker);
@@ -214,6 +217,7 @@ export class HUD {
     this.el.gold.textContent = Math.floor(p.gold); this.el.lumber.textContent = Math.floor(p.lumber);
     this.el.supply.textContent = `${p.supplyUsed} / ${p.supplyCap}`;
     this.el.supply.parentElement.classList.toggle('warn', p.supplyUsed >= p.supplyCap);
+    if (this.el.idle) { const n = g.world.idleWorkers(g.me).length; this.el.idle.style.display = n ? '' : 'none'; if (n !== this.idleN) { this.idleN = n; this.el.idle.textContent = `Idle workers: ${n} (.)`; } }
     const s = Math.floor(g.world.time); this.el.clock.innerHTML = clockHtml(g, s);
     const h = this.infoHtml();
     if (h !== this.infoSig) {

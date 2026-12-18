@@ -29,11 +29,32 @@ export class Visuals {
     this.hitDir = new THREE.Vector3();
   }
 
-  ring(x, z, r, mat) {
+  /** order click marker: a ring that contracts and fades (pooled, no VFX module needed) */
+  marker(x, z, color) {
+    const pool = this.markers || (this.markers = []);
+    let m = pool.find((q) => !q.mesh.visible);
+    if (!m) {
+      if (pool.length >= 10) m = pool[0];
+      else { const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthWrite: false, depthTest: false }); const mesh = new THREE.Mesh(ringGeo, mat); mesh.renderOrder = 9; this.scene.add(mesh); m = { mesh, t: 0 }; pool.push(m); }
+    }
+    m.t = 0; m.x = x; m.z = z; m.mesh.material.color.setHex(color); m.mesh.visible = true;
+  }
+  updateMarkers(dt) {
+    for (const m of this.markers || []) {
+      if (!m.mesh.visible) continue;
+      m.t += dt; const k = m.t / 0.55;
+      if (k >= 1) { m.mesh.visible = false; continue; }
+      const r = 1.35 - 0.85 * k;
+      m.mesh.position.set(m.x, this.g.world.heightAt(m.x, m.z) + 0.12, m.z); m.mesh.scale.set(r, 1, r); m.mesh.material.opacity = 1 - k * k;
+    }
+  }
+
+  ring(x, z, r, mat, rz, rot, off) {
+    if (rz) { const c = Math.cos(rot), sn = Math.sin(rot); x += sn * off; z += c * off; }
     const gy = this.g.world.heightAt(x, z);
     let m = this.rings[this.ringUsed];
     if (!m) { m = new THREE.Mesh(ringGeo, mat); m.renderOrder = 5; this.scene.add(m); this.rings.push(m); }
-    m.material = mat; m.visible = true; m.position.set(x, gy + 0.07, z); m.scale.set(r, 1, r);
+    m.material = mat; m.visible = true; m.position.set(x, gy + 0.07, z); m.scale.set(r, 1, rz || r); m.rotation.y = rz ? rot : 0;
     this.ringUsed++;
   }
 
@@ -56,7 +77,7 @@ export class Visuals {
       p.mesh.visible = p.owner === fg.owner || fg.vis(p.pos.x, p.pos.z);
       if (p.trail && !fg.vis(p.pos.x, p.pos.z)) { w.fx.vfx?.stop(p.trail); p.trail = null; }   // no trails in the dark
     }
-    this.syncRings();
+    this.syncRings(); this.updateMarkers(dt);
     w.fx.update(dt);
   }
 
@@ -83,7 +104,7 @@ export class Visuals {
       else if (u.atk) want = 'attack'; else if (u.moving) want = 'walk'; else if (u.working) want = 'work';
       if (want === 'levelup') { /* one-shot clip is playing */ }
       else if (want === 'attack') {
-        if (u.animSerial !== u.atkSerial) { u.animSerial = u.atkSerial; u.anim = 'attack'; if (a) { try { a.play('attack', { fade: 0.08, duration: u.atk.dur }); } catch { /* ignore */ } } }
+        if (u.animSerial !== u.atkSerial) { u.animSerial = u.atkSerial; u.anim = 'attack'; if (a) { try { a.play('attack', { fade: 0.08, duration: u.atk.animDur || u.atk.dur }); } catch { /* ignore */ } } }
       } else if (want === 'walk') {
         if (a?.setMoveSpeed) { if (u.anim !== 'walk') u.anim = 'walk'; /* speed blended below via setMoveSpeed */ }
         else this.setAnim(u, 'walk', { speed: Math.max(0.5, (u.speedCap ? Math.min(u.speedCap, u.def.speed) : u.def.speed) / (u.model.strideSpeed || u.animator?.strideSpeed || 1.7)) });
@@ -205,9 +226,16 @@ export class Visuals {
       const mat = e.kind === 'tree' || e.kind === 'mine' || e.kind === 'item' ? this.mats.neutral : e.owner === g.me ? this.mats.own : this.mats.enemy;
       if (e.kind === 'unit') {
         const r = e.selRadius * 1.15 + 0.1;
+        if (e.selRZ) {   // long mount / worm: ellipse sized to the visual
+          const rx = e.selRX * 1.15 + 0.1, rz = e.selRZ * 1.1 + 0.15;
+          this.ring(e.x, e.z, rx, mat, rz, e.facing, e.selOZ);
+          const tc = g.world.players[e.owner]?.teamColor;
+          if (tc !== null && tc !== undefined) this.ring(e.x, e.z, rx * 1.12, teamRingMat(tc), rz * 1.08, e.facing, e.selOZ);
+        } else {
         this.ring(e.x, e.z, r, mat);
         const tc = g.world.players[e.owner]?.teamColor;
         if (tc !== null && tc !== undefined) this.ring(e.x, e.z, r * 1.22, teamRingMat(tc));
+        }
         if (e.isHero) this.ring(e.x, e.z, r * 1.45, goldRing);
       }
       else if (e.kind === 'item') this.ring(e.x, e.z, 0.7, this.mats.neutral);

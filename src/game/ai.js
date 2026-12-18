@@ -3,7 +3,7 @@ import { UNITS, BUILDINGS, FACTION_TECH, SPELLS, SPELL_OF } from './data.js';
 import { nearestCorpse } from './spells.js';
 import { heroTrainInfo, campAlive } from './heroes.js';
 
-const WORKER_TARGET = 14;
+const WORKER_TARGET = 16;
 
 export class AI {
   constructor(world, owner) {
@@ -39,7 +39,17 @@ export class AI {
     }
     const gatherers = { gold: 0, lumber: 0 };
     for (const u of workers) if (u.order.type === 'gather') gatherers[u.order.res.kind === 'tree' ? 'lumber' : 'gold']++;
-    const wantGold = Math.ceil(workers.length * 0.58);
+    // gold / lumber split follows the stockpile (feel pass: gathering is much faster, lumber is the usual bottleneck)
+    const lumberShare = p.lumber < 160 && p.gold > 250 ? 0.7 : p.gold < 120 && p.lumber > 300 ? 0.2 : 0.45;
+    const wantGold = Math.ceil(workers.length * (1 - lumberShare));
+    if (workers.length >= 6) {
+      const fromKind = gatherers.gold > wantGold + 1 ? 'mine' : gatherers.lumber > workers.length - wantGold + 1 ? 'tree' : null;
+      if (fromKind) {
+        const mover = workers.find((u) => u.order.type === 'gather' && u.order.res.kind === fromKind && !u.carry && u.order.phase === 'goto');
+        const res = mover && (fromKind === 'mine' ? w.nearestTree(base.x, base.z, 40) : nearestMineFor(w, base));
+        if (mover && res) { w.orderGather([mover], res); gatherers[fromKind === 'mine' ? 'gold' : 'lumber']--; gatherers[res.kind === 'tree' ? 'lumber' : 'gold']++; }
+      }
+    }
     const unfinished = blds.filter((b) => !b.built && !workers.some((u) => u.order.type === 'build' && u.order.b === b));
     for (const u of workers) {
       if (u.order.type !== 'idle') continue;
@@ -53,6 +63,12 @@ export class AI {
       if (res) { w.orderGather([u], res); gatherers[res.kind === 'tree' ? 'lumber' : 'gold']++; }
     }
 
+    // ---- expansion: a completed second hall gets its own miners ----
+    if (halls.length > 1 && !this.expanded) {
+      const h2 = halls[1], m2 = nearestMineFor(w, h2);
+      if (m2) { this.expanded = true; const mv = workers.filter((u) => u.order.type === 'gather' && u.order.res.kind === 'mine' && !u.carry).slice(0, 6); if (mv.length) w.orderGather(mv, m2); }
+    }
+
     // ---- construction ----
     const constructing = blds.filter((b) => !b.built).length;
     const buildingNow = workers.filter((u) => u.order.type === 'build').length;
@@ -64,7 +80,9 @@ export class AI {
     else if (!gotBarracks && workers.length >= 6) want = tech.barracks;
     else if (gotBarracks && !gotMagic && workers.length >= 8 && count(tech.barracks, true)) want = tech.magic;
     else if (gotMagic && farms >= 2 && towers < 2 && w.time > 150) want = tech.tower;
-    else if (gotBarracks < 2 && w.time > 240 && p.gold > 450) want = tech.barracks;
+    else if (count(tech.hall) < 2 && w.time > 240 && p.gold > 450 && p.lumber > 230 && gotBarracks >= 2 && this.expandMine(base)) want = tech.hall;
+    else if (gotBarracks < 3 && w.time > 170 && p.gold > 450) want = tech.barracks;
+    else if (gotMagic < 2 && w.time > 300 && p.gold > 700) want = tech.magic;
     else if (w.time > 420 && towers < 3 && p.gold > 600) want = tech.tower;
     if (want && buildingNow < 2 && constructing < 2 && w.canAfford(p, BUILDINGS[want].cost)) {
       const cand = workers.filter((u) => u.order.type !== 'build' && !(u.carry && u.carry.n)).sort((a, b) => Math.hypot(a.x - base.x, a.z - base.z) - Math.hypot(b.x - base.x, b.z - base.z));
@@ -73,7 +91,8 @@ export class AI {
         const role = BUILDINGS[want].role;
         const dist = role === 'tower' ? 11 : role === 'farm' ? 0 : 8;
         const ang = role === 'farm' ? toward + Math.PI : toward;
-        const spot = this.findSpot(want, base.x + Math.cos(ang) * dist, base.z + Math.sin(ang) * dist, role === 'hall' ? 0 : 3, 18);
+        const em = role === 'hall' && count(tech.hall) ? this.expandMine(base) : null;
+        const spot = em ? this.findSpot(want, em.x, em.z, 6, 16) : this.findSpot(want, base.x + Math.cos(ang) * dist, base.z + Math.sin(ang) * dist, role === 'hall' ? 0 : 3, 18);
         if (spot) w.orderPlace(o, [builder], want, spot[0], spot[1]);
       }
     }
@@ -148,6 +167,18 @@ export class AI {
     // ---- spells ----
     for (const u of army) if (SPELL_OF[u.type]) this.autoCast(u);
     if (hero) this.heroLogic(hero);
+  }
+
+  /** nearest gold mine that is far from our hall and has no hall of ours next to it (expansion target) */
+  expandMine(base) {
+    const w = this.w; let best = null, bd = Infinity;
+    for (const m of w.mines) {
+      if (m.dead || m.amount < 2000) continue;
+      const d = Math.hypot(m.x - base.x, m.z - base.z);
+      if (d < 22 || w.buildings.some((b) => !b.dead && b.def.dropoff && Math.hypot(b.x - m.x, b.z - m.z) < 16)) continue;
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best;
   }
 
   itemNear(h) {

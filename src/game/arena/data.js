@@ -11,9 +11,9 @@ export const START_GOLD = 650;
 export const PASSIVE_GOLD = 3.4;            // per second per hero
 export const SKILL_MAX = { Q: 4, W: 4, E: 3, R: 3 };
 export const skillReq = (key, rank) => (key === 'R' ? 6 + 3 * (rank - 1) : 2 * rank - 1);   // hero level needed for the next rank
-export const respawnTime = (level) => 4 + 2 * level;
+export const respawnTime = (level) => +((4 + 2 * level) * 0.8).toFixed(1);   // feel pass: x0.8
 
-export const WAVE = { first: 14, interval: 30, melee: 3, ranged: 1, casterEvery: 3 };
+export const WAVE = { first: 14, interval: 25, melee: 3, ranged: 1, casterEvery: 3 };
 export const CREEP_BOUNTY = { melee: 36, ranged: 42, caster: 56, siege: 90 };
 export const CREEP_XP = { melee: 62, ranged: 62, caster: 88, siege: 130 };
 // late-game breaker (stalemates): from 10:00 creeps gain `perMin` extra HP / damage per minute and every 3rd wave adds a siege beast
@@ -30,7 +30,7 @@ export const TOWER_TIERS = {
 };
 export const CORE_DEF = { hp: 2300, armor: 7, sight: 14 };
 export const TOWER_FRACTIONS = { 1: 0.38, 2: 0.26, 3: 0.14 };   // along a lane, from the owner's base
-export const FOUNTAIN = { radius: 8.5, dmgRadius: 5.4, heal: 0.16, mana: 0.12, damage: 150, tick: 0.6, shopRange: 11 };
+export const FOUNTAIN = { radius: 8.5, dmgRadius: 5.4, heal: 0.16, mana: 0.12, damage: 150, tick: 0.6, shopRange: 13.5 };
 
 // ---------------------------------------------------------------- items
 // price roughly follows ITEM_RARITY: common 50-160, magic 280-360, rare 600-760, legendary 1250-1400.

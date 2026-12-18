@@ -3,9 +3,10 @@ import { UNIT_VISUALS, BUILDING_VISUALS, ITEM_VISUALS, ITEM_VISUALS_P8, ITEM_RAR
 
 export const START_RESOURCES = { gold: 500, lumber: 250 };
 export const SUPPLY_MAX = 80;
+// Feel pass: gather trip ~x0.6 (faster harvest, a bit more carried; unit speeds are +35 % on top)
 export const GATHER = {
-  gold: { amount: 10, time: 1.6 },
-  lumber: { amount: 10, time: 2.8 },
+  gold: { amount: 12, time: 1.15 },
+  lumber: { amount: 12, time: 2.0 },
 };
 export const MINE_GOLD = 12000;
 export const TREE_LUMBER = 60;
@@ -49,6 +50,15 @@ for (const [id, vis] of Object.entries(UNIT_VISUALS)) {
   UNITS[id] = { id, role, name: vis.name, faction: vis.faction, projectile: vis.projectile, ...structuredClone(ROLE[role]), ...structuredClone(OVERRIDES[id] || {}) };
 }
 
+// ---- feel pass: global tuning multipliers (originals: infantry 3.0-3.1, mounted 4.8-5.6, heroes 3.3-3.5 m/s) ----
+export const TUNE = { infantry: 1.35, mounted: 1.25, hero: 1.3, cooldown: 0.8, train: 0.6, build: 0.6, research: 0.7 };
+for (const u of Object.values(UNITS)) {
+  u.speed = +(u.speed * (u.role === 'mounted' ? TUNE.mounted : u.role === 'hero' ? TUNE.hero : TUNE.infantry)).toFixed(2);
+  u.cooldown = +(u.cooldown * TUNE.cooldown).toFixed(2);
+  if (u.time) u.time = Math.max(4, Math.round(u.time * TUNE.train));
+  u.turn = 13;            // rad/s (745 deg/s)
+}
+
 const BROLE = {
   hall:     { hp: 2200, armor: 5, cost: { gold: 400, lumber: 200 }, time: 60, supply: 10, dropoff: true, trains: ['worker'] },
   barracks: { hp: 1300, armor: 3, cost: { gold: 180, lumber: 60 },  time: 35, supply: 0, trains: ['melee', 'ranged', 'mounted'] },
@@ -63,6 +73,8 @@ for (const [id, vis] of Object.entries(BUILDING_VISUALS)) {
   const role = MAGIC.includes(id.split('_')[1]) ? 'magic' : id.split('_')[1];
   const b = { id, role, name: vis.name, faction: vis.faction, footprint: vis.footprint, projectile: vis.projectile, ...structuredClone(BROLE[role]) };
   b.trains = (b.trains || []).map((r) => Object.keys(ROLE_OF).find((u) => ROLE_OF[u] === r && UNITS[u].faction === vis.faction));
+  b.time = Math.round(b.time * TUNE.build);
+  if (b.attack) b.attack.cooldown = +(b.attack.cooldown * TUNE.cooldown).toFixed(2);
   BUILDINGS[id] = b;
 }
 
@@ -103,7 +115,7 @@ export const AURAS = {
   undead_hero: { name: 'Grave Vigor', regen: 2.5, desc: 'Allies within 8 m regenerate 2.5 HP per second.' },
 };
 export const reviveCost = (level) => ({ gold: 150 + 100 * level, lumber: 50 + 10 * level });
-export const reviveTime = (level) => 20 + 6 * level;
+export const reviveTime = (level) => Math.round((20 + 6 * level) * TUNE.train);
 
 SPELLS.rallying_strike = { id: 'rallying_strike', name: 'Rallying Strike', caster: 'human_hero', hotkey: 'F', cost: 60, range: 1, radius: 4.5, damage: 55, stun: 1.8, cooldown: 12, target: 'self', desc: 'Slams the ground, damaging and stunning every enemy around the hero. Stronger at levels 3 and 5.' };
 SPELLS.earthshaker_slam = { id: 'earthshaker_slam', name: 'Earthshaker Slam', caster: 'orc_hero', hotkey: 'F', cost: 70, range: 1, radius: 5, damage: 60, knock: 4, stun: 0.6, cooldown: 14, target: 'self', desc: 'A shattering blow that damages enemies around the hero and hurls them back. Stronger at levels 3 and 5.' };

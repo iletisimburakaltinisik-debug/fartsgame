@@ -2,7 +2,7 @@
 // lives in units.js, spells in spells.js, AI in ai.js.
 import * as THREE from 'three';
 import { Grid, distToRect } from './grid.js';
-import { UNITS, BUILDINGS, FACTION_TECH, START_RESOURCES, TREE_LUMBER, MINE_GOLD, SUPPLY_MAX, AGGRO_RANGE } from './data.js';
+import { UNITS, BUILDINGS, FACTION_TECH, START_RESOURCES, TREE_LUMBER, MINE_GOLD, SUPPLY_MAX, AGGRO_RANGE, GATHER } from './data.js';
 import { FACTIONS, TEAM_COLORS, DAY_CYCLE } from '../contracts.js';
 import { generateMap, MAP_W, MAP_H } from './mapgen.js';
 import { generateArenaMap } from './arena/mapgen.js';
@@ -20,6 +20,7 @@ let NEXT_ID = 1;
 
 import { LATE } from './arena/data.js';
 const PROJ_SND = { fireball: 'explosion', spirit: 'cast', shadow: 'shadow' };
+const _bb = new THREE.Box3();
 const GLB_VISUAL_SCALE = { undead_rider: 0.75 };
 export class World {
   constructor(scene, opts) {
@@ -150,7 +151,14 @@ export class World {
     const vs = model.root.userData.source === 'glb' ? GLB_VISUAL_SCALE[type] : 0;
     if (vs) { model.root.scale.setScalar(vs); model.radius = (model.radius || 0.45) * vs; model.height = (model.height || 1.8) * vs; }
     this.scene.add(model.root);
+    // selection footprint from the visual: long mounts / worms get an elliptical ring along their facing (rx across, rz along, offset oz)
+    let selRX = 0, selRZ = 0, selOZ = 0;
+    { model.root.updateMatrixWorld(true); let z0 = 1e9, z1 = -1e9, x0 = 1e9, x1 = -1e9;
+      model.root.traverse((o) => { if (o.isMesh && o.geometry && !o.userData.noSel) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const bb = _bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); z0 = Math.min(z0, bb.min.z); z1 = Math.max(z1, bb.max.z); x0 = Math.min(x0, bb.min.x); x1 = Math.max(x1, bb.max.x); } });
+      const hz = (z1 - z0) / 2, hx = (x1 - x0) / 2;
+      if (isFinite(hz) && hz > (model.radius || 0.45) * 1.5 && hz > 1.1) { selRZ = hz * 0.92; selRX = Math.max(model.radius || 0.45, hx * 1.05); selOZ = (z0 + z1) / 2; } }
     const u = {
+      selRX, selRZ, selOZ,
       kind: 'unit', id: NEXT_ID++, type, def, owner, x, z, facing: opts.facing ?? Math.PI, hp: def.hp, maxHp: def.hp,
       mana: def.mana ? def.mana * 0.5 : 0, maxMana: def.mana || 0, order: { type: 'idle' }, path: null, pi: 0, goal: null, pathReq: false, pathFail: false,
       stuck: 0, repaths: 0, repathT: 0, atk: null, atkCd: 0, atkSerial: 0, scanT: Math.random() * 0.4, carry: null, working: false, moving: false, speedCap: 0,
@@ -284,11 +292,24 @@ export class World {
   // ---------------- orders ----------------
   setOrder(u, order) {
     if (u.dead) return;
+    if (order.type === 'move' || order.type === 'attackmove' || order.type === 'attack' || order.type === 'hold') u.resume = null;
     u.order = order; u.path = null; u.pathReq = false; u.pathFail = false; u.goal = null; u.repaths = 0; u.stuck = 0; u.speedCap = 0;
     if (order.type !== 'attack' && order.type !== 'cast') u.atk = null;
-    if (order.type === 'idle') u.carryWork = false;
+    if (order.type === 'idle') { u.carryWork = false; if (u.queue?.length) { const next = u.queue.shift(); next(u); } }
   }
-  orderStop(units) { for (const u of units) this.setOrder(u, { type: 'idle' }); }
+  orderStop(units) { for (const u of units) { u.queue = null; this.setOrder(u, { type: 'idle' }); } }
+  orderHold(units) { for (const u of units) { if (u.dead) continue; u.queue = null; this.setOrder(u, { type: 'hold' }); } }
+  /** plain (non-shift) orders cancel the queue */
+  clearQueue(units) { for (const u of units) u.queue = null; }
+  /** Shift-order: run `fn(u)` now when the unit is idle, else append it to the unit's order queue (max 12). */
+  queueFor(units, fn) {
+    for (const u of units) {
+      if (u.dead) continue;
+      if (u.order.type === 'idle' && !u.queue?.length) fn(u);
+      else { (u.queue || (u.queue = [])).push(fn); if (u.queue.length > 12) u.queue.shift(); }
+    }
+  }
+  idleWorkers(owner) { return this.units.filter((u) => !u.dead && u.owner === owner && u.def.worker && u.order.type === 'idle' && !u.atk); }
 
   formationSlots(units, x, z) {
     const n = units.length;
@@ -327,7 +348,7 @@ export class World {
     for (const u of units) {
       if (u.dead || !u.def.worker) continue;
       const kept = u.carry && u.carry.type === (res.kind === 'tree' ? 'lumber' : 'gold') ? u.carry : null;
-      this.setOrder(u, { type: 'gather', res, phase: kept && kept.n >= 10 ? 'return' : 'goto', t: 0 });
+      this.setOrder(u, { type: 'gather', res, phase: kept && kept.n >= GATHER[kept.type].amount - 0.01 ? 'return' : 'goto', t: 0 });
       u.carry = kept;
     }
   }
@@ -337,7 +358,7 @@ export class World {
   dropFromSlot(u, slot) { return dropFromSlot(this, u, slot); }
   pickupItem(u, it) { return pickupItem(this, u, it); }
   orderBuild(units, b) {
-    for (const u of units) { if (u.dead || !u.def.worker) continue; this.setOrder(u, { type: 'build', b }); }
+    for (const u of units) { if (u.dead || !u.def.worker) continue; if (u.order.type === 'gather') u.resume = u.order.res; this.setOrder(u, { type: 'build', b }); }
   }
   orderCast(units, spellId, x, z, target) {
     for (const u of units) { if (!u.dead) this.setOrder(u, { type: 'cast', spell: spellId, x, z, target, phase: 'go' }); }
@@ -384,7 +405,7 @@ export class World {
 
   // ---------------- pathing ----------------
   requestPath(u, x, z, rect) {
-    u.goal = { x, z, rect }; u.pathReq = true; u.path = null;
+    u.goal = { x, z, rect }; u.pathReq = true;   // keep following the old path until the new one arrives
     if (!u.queued) { u.queued = true; this.pathQueue.push(u); }
   }
 
@@ -495,7 +516,7 @@ export class World {
     const mesh = makeProjectileVisual(kind || 'arrow');
     mesh.position.copy(from); this.scene.add(mesh);
     const magic = kind === 'fireball' || kind === 'spirit' || kind === 'shadow';
-    const p = { mesh, target, damage, owner: src.owner, src, speed: magic ? 14 : 20, kind, tx: target.x, tz: target.z, pos: from.clone(), d0: 0, arc: magic ? 0.07 : kind === 'bolt' ? 0.1 : 0.2 };
+    const p = { mesh, target, damage, owner: src.owner, src, speed: magic ? 19.6 : 28, kind, tx: target.x, tz: target.z, pos: from.clone(), d0: 0, arc: magic ? 0.07 : kind === 'bolt' ? 0.1 : 0.2 };
     const aim = this.aimPoint(target, new THREE.Vector3());
     p.d0 = Math.max(1, aim.distanceTo(from));
     p.trail = this.fx.trail(kind || 'arrow', mesh);
